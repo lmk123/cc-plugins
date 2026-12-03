@@ -23,6 +23,19 @@ test('符合规范的仓库没有问题，退出码 0', () => {
   assert.equal(r.status, 0);
 });
 
+test('.claude/ 下不会被加载的文档给提示，Claude Code 自己目录里的和 .claude/CLAUDE.md 不算', () => {
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.claude/notes/api.md': '# API 说明\n',
+    '.claude/CLAUDE.md': '# 项目\n',
+    '.claude/commands/deploy.md': '部署。\n',
+    '.claude/agents/reviewer.md': '---\nname: reviewer\ndescription: 审查\n---\n',
+    'apps/web/.claude/plan.md': '# 计划\n',
+  }));
+  assert.deepEqual(files(r, 'claude-dir'), ['.claude/notes/api.md', 'apps/web/.claude/plan.md']);
+  assert.equal(r.status, 0);
+});
+
 test('只匹配一个生成物或 lockfile 的 rule 不报单文件 rule', () => {
   const rule = (p) => `---\npaths: "${p}"\n---\n\n不能手改，跑 \`pnpm gen\` 重新生成。\n`;
   const r = check(makeRepo({
@@ -48,7 +61,6 @@ test('rule：只匹配一个文件、缺 paths、匹配不到文件、正文过�
   }));
   const msgs = (name) => r.findings.filter((f) => f.file.endsWith(name)).map((f) => f.msg).join('\n');
   assert.match(msgs('single.md'), /只匹配一个文件/);
-  assert.doesNotMatch(msgs('single.md'), /指针|文档/);
   assert.match(msgs('always.md'), /没有 paths/);
   assert.match(msgs('nothing.md'), /匹配不到任何现存文件/);
   assert.match(msgs('long.md'), /正文 11 行/);

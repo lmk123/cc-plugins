@@ -465,6 +465,14 @@ for (const s of skills) {
   if (!fm || !fm.description) add('error', 'skill', s, '缺少 description，Claude 不知道什么时候该用它');
 }
 
+// ---------- .claude/ 下的文档 ----------
+// 不在 rules/、skills/ 这类 Claude Code 自己的目录里的 Markdown 不会被加载。别的工具也往 .claude/ 放文件，只给提示
+const CLAUDE_OWN_RE = /(^|\/)\.claude\/(rules|skills|commands|agents|agent-memory(-local)?|output-styles|hooks|worktrees)\//;
+for (const f of OWN) {
+  if (!/\.(md|mdx|markdown)$/i.test(f) || CLAUDE_MD_RE.test(f) || segmentIndex(f, '.claude/') === -1 || CLAUDE_OWN_RE.test(f)) continue;
+  add('info', 'claude-dir', f, '放在 `.claude/` 下的文档：Claude Code 不会从这里加载它。要 Claude 知道的结论按判据阶梯写到 CLAUDE.md、rule、注释或 skill；别的工具放的文件不动，由用户确认');
+}
+
 // ---------- @ import ----------
 
 for (const f of [...claudeMds, ...rules]) {

@@ -196,7 +196,7 @@
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [路径] [--comments]
 ```
 
-检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 被 `.gitignore` 忽略。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。
+检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 被 `.gitignore` 忽略；放在 `.claude/` 下、又不在 rules、skills、agents、commands 这类 Claude Code 自己的目录里的文档（提示：Claude Code 不会加载它）。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。
 
 **修剪候选**另列一块，按「准入门槛」和「记录的单位」找可能该删的东西，不计入错误、警告的计数，也不影响退出码：
 
