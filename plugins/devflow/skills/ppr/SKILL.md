@@ -21,7 +21,7 @@ allowed-tools:
 
 # 推送并同步 PR 描述
 
-用户输入 `/wf:ppr` 就是同意推送，也同意在需要时修改 PR 标题和描述，这两步都不用再问。
+用户输入 `/devflow:ppr` 就是同意推送，也同意在需要时修改 PR 标题和描述，这两步都不用再问。
 
 调用参数：`$ARGUMENTS`（可能为空）。
 
@@ -34,7 +34,7 @@ gh pr view [PR 号] --json number,url,title,body,state,baseRefName,headRefName,h
 
 参数里给了 PR 号就带上；没给就不带，gh 会按当前分支去找。
 
-- 找不到 PR：告诉用户，停下，不要替用户创建 PR。本地分支名和 PR 的 head 分支名不一样、又没设 upstream 时，gh 也会找不到，这时提示用户可以用 `/wf:ppr <PR 号>` 指定。
+- 找不到 PR：告诉用户，停下，不要替用户创建 PR。本地分支名和 PR 的 head 分支名不一样、又没设 upstream 时，gh 也会找不到，这时提示用户可以用 `/devflow:ppr <PR 号>` 指定。
 - PR 已合并或已关闭：告诉用户，停下。
 - 工作区有未提交的改动：告诉用户这些改动不会被推送，问要不要先提交；用户说不用再继续。
 
@@ -53,7 +53,7 @@ git fetch <head-remote> <headRefName>
 git log --oneline FETCH_HEAD..HEAD
 ```
 
-把这些提交列给用户，说明会推到 PR #<number> 的 `<headRefName>` 分支，并把当前分支的 upstream 改过去，得到同意再推。用户在 `/wf:ppr` 里同意的是推送「这个 PR 的分支」，当前分支是不是它不确定时，这一步要问。
+把这些提交列给用户，说明会推到 PR #<number> 的 `<headRefName>` 分支，并把当前分支的 upstream 改过去，得到同意再推。用户在 `/devflow:ppr` 里同意的是推送「这个 PR 的分支」，当前分支是不是它不确定时，这一步要问。
 
 **然后推送**。不管 upstream 原来是什么，一律用这个固定形式；`-u` 会把 upstream 改成 PR 的 head 分支，这是有意的：
 
