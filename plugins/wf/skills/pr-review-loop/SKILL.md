@@ -16,9 +16,7 @@ allowed-tools:
   - Bash(gh pr list:*)
   - Bash(gh pr checks:*)
   - Bash(gh repo view:*)
-  - Bash(gh pr merge:*)
   - Bash(git worktree remove:*)
-  - Bash(git branch -D:*)
 ---
 
 # 子会话完成任务 + 三轮 code review + 合并清理
@@ -59,7 +57,8 @@ allowed-tools:
 1. 用 `mcp__ccd_pr__get_status`（`session_id` 填任务会话的 id）查它绑定的 PR。查不到时再看它的分支（`mcp__ccd_session_mgmt__get_session` 里有）：`gh pr list --head <分支> --state open --json number,url`。
 2. 还没有 PR：说明它停在等用户（审批计划、回答问题）或者还没做完。告诉用户一句它在等什么、去哪里处理，结束这一轮。不要替用户回答它。
 3. 有 PR：调用 `mcp__ccd_pr__bind_pr` 绑定到当前会话。绑定后**不要**开启 Auto-fix 或自动合并：后面三轮 review 会往 PR 分支推送，Auto-fix 会和它们抢着改。
-4. 确认它们确实关着：用 `mcp__ccd_pr__get_status` 分别查当前会话（`session_id` 不填）和任务会话，看 `auto_fix`、`auto_merge`。当前会话的 `auto_fix` 开着就用 `mcp__ccd_pr__set_monitor`（`auto_fix: false`，带上 PR 的 `url`）关掉；任一处 `auto_merge` 开着就用 `mcp__ccd_pr__set_auto_merge`（`enabled: false`）关掉。任务会话的 `auto_fix` 开着，当前会话关不了它：告诉用户去任务会话里把 Auto-fix 关掉，结束这一轮，等用户说关好了再开第 1 轮 review。
+4. 确认它们确实关着：用 `mcp__ccd_pr__get_status` 分别查当前会话（`session_id` 不填）和任务会话，看 `auto_fix`、`auto_merge`。当前会话的 `auto_fix` 开着就用 `mcp__ccd_pr__set_monitor`（`auto_fix: false`，带上 PR 的 `url`）关掉；任一处 `auto_merge` 开着就用 `mcp__ccd_pr__set_auto_merge`（`enabled: false`，带上 PR 的 `url`）关掉。任务会话的 `auto_fix` 开着，当前会话关不了它：告诉用户去任务会话里把 Auto-fix 关掉，结束这一轮，等用户说关好了再开第 1 轮 review。
+5. 同时看当前会话的 `auto_archive_on_close`：开着就用 `mcp__ccd_pr__set_monitor`（`auto_archive_on_close: false`）关掉。它开着的话，第 5 步一合并 PR，应用就会把当前会话归档，后面的清理都做不了。任务会话的 `auto_archive_on_close` 当前会话改不了，不用管，第 5 步会处理它被自动归档的情况。
 
 用 `gh pr view <number> --json number,url,headRefName,headRefOid,headRepository,baseRefName` 记下 PR 的信息，再对照 `git remote -v` 找出两个远程：URL 指向 head 仓库（`headRepository`）的记作 `<head-remote>`，指向 PR 目标仓库（`url` 里的 `<owner>/<repo>`）的记作 `<base-remote>`。同仓库 PR 两者通常都是 `origin`。比对 URL 时不区分 SSH / HTTPS 写法，忽略末尾的 `.git`。任一个找不到：告诉用户缺哪个 `<owner>/<repo>` 的远程，停下，不要拿别的远程凑数。
 
@@ -92,7 +91,7 @@ allowed-tools:
 - 它停下来问用户问题，或者推送被拒：把情况告诉用户，结束这一轮，等用户处理完再继续，不要跳过这一轮。
 - 正常完成：记下这一轮的结果，接着开下一轮。
 
-如果应用拒绝在被唤醒的这一轮里开新会话（结果里会说），就改用 `initiation: "own_initiative"` 提出同样的会话卡片，请用户点一下启动。其他参数照旧，但要去掉 `wake_when_done`：它不能和 `own_initiative` 一起用，带上会被拒绝。用户点卡片启动后，它结束一轮时应用照样会唤醒当前会话。
+如果应用拒绝在被唤醒的这一轮里开新会话（结果里会说），就改用 `initiation: "own_initiative"` 提出同样的会话卡片，请用户点一下启动。其他参数照旧，但要去掉 `wake_when_done`：它不能和 `own_initiative` 一起用，带上会被拒绝。用户点卡片启动的会话，结束一轮时应用不一定会唤醒当前会话。所以提出卡片后就结束这一轮，并告诉用户：点卡片启动它，等它做完后回到这里说一声「继续」。
 
 ## 4. 总结，等用户确认
 
@@ -103,7 +102,7 @@ allowed-tools:
 - 每一轮：发现几条、修了什么、没修的和理由、有没有改标题或描述
 - CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <number>`）、能否合并；CI 失败或有冲突要标出来
 - 确认后将要做的事，逐项列出：
-  - 用哪种方式合并：`gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看仓库允许什么，优先用 merge commit，不允许再依次用 squash、rebase
+  - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork），优先用 merge commit，不允许再依次用 squash、rebase
   - 要归档的子会话（子会话名单里的全部会话，归档会顺带删除它们的 worktree）
   - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`
 
@@ -113,12 +112,15 @@ allowed-tools:
 
 用户确认后：
 
+0. 合并前先做两件事。一是用 `mcp__ccd_pr__get_status` 再看一次当前会话的 `auto_archive_on_close`，开着就照第 2 步关掉，关不掉就告诉用户，停下，不要合并。二是用 `mcp__ccd_session_mgmt__get_session` 记下名单里每个会话的分支和 worktree 路径：任务会话也绑着这个 PR，一合并就可能被应用自动归档，归档后可能查不到。
 1. 合并的提交是第 4 步总结里写出的 `<confirmed-oid>`（「2. 等 PR 出来」那一节记下的 `headRefOid` 是三轮 review 推送之前的，已经过时，不能用）。先再查一次 `gh pr view <number> --json headRefOid`：和 `<confirmed-oid>` 不一样，说明用户看过总结后又有新提交推上来，不要合并，告诉用户，重新给第 4 步的总结。一样就 `git fetch <head-remote> <headRefName>` 把它取到本地，然后合并：`gh pr merge <number> --merge --match-head-commit <confirmed-oid>`（或第 4 步定下的 `--squash` / `--rebase`）。`--match-head-commit` 保证合并期间 head 又变了时 GitHub 会拒绝，不会合进用户没看过的提交；被拒就照上面的「不一样」处理。**不要**加 `--delete-branch`：PR 分支正被任务会话的 worktree 检出，gh 删本地分支会失败。合并后用 `gh pr view <number> --json state` 确认是 `MERGED`，不是就把报错告诉用户，停下，不做后面的清理。
-2. 归档子会话：归档前先用 `mcp__ccd_session_mgmt__get_session` 记下名单里每个会话的分支和 worktree 路径（归档后可能查不到），再对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户。
+2. 归档子会话：对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。合并后已经被应用自动归档的会话（`get_session` 显示已归档，或归档调用说它已归档）也算归档成功，照常走下面的清理。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户。分支和 worktree 路径用第 0 步记下的。
 3. 清理残留 worktree：**只处理归档成功的会话**。归档失败的会话还活着，它的 worktree 和分支（第 4 步）一律不动，只在最后的汇报里列出来，说明原因，请用户处理完再说。对归档成功的会话，`git worktree list` 看它们的 worktree 是否还在。还在的，直接 `git worktree remove <path>`（**不要**加 `--force`）：worktree 里有未提交或未跟踪的文件时 git 会拒绝删除，这一步本身就是检查。被拒的就把路径和报错列给用户，问过再删。
 4. 删本地分支：对每个归档成功的子会话的分支，先 `git merge-base --is-ancestor <分支> <confirmed-oid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
 5. 删远程分支：`git ls-remote --heads <head-remote> <headRefName>` 还有输出（仓库没开合并后自动删分支）就 `git push <head-remote> --delete <headRefName>`，然后 `git fetch --prune <head-remote>`。
 
 只清理这个流程里产生的东西：不动当前会话自己的 worktree 和分支，不动主 checkout，不动 base 分支。
+
+`gh pr merge`、`git branch -D`、`git push … --delete` 有意不放进免确认列表，执行时会弹权限确认。免确认列表按前缀匹配，放进去后 `gh pr merge --admin`、`git branch -D <base 分支>` 这类命令也会直接放行。用户在总结后的确认只批准了总结里列出的那几项，每条破坏性命令都要再经过一次权限确认，这是有意的。命令只能用上面写出的形式：合并不加 `--admin`，只删第 0 步记下的子会话分支。
 
 最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话、删了哪些本地分支 / worktree / 远程分支，以及哪些没清理成功、为什么。
