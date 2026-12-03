@@ -1,0 +1,17 @@
+{
+  "name": "feedback",
+  "version": "0.1.0",
+  "description": "在用 cc-plugins 插件卡壳、绕路的那个对话里调用：复盘问题出在插件哪里，把通用的改进写回 cc-plugins 仓库并开 PR",
+  "author": {
+    "name": "lmk123",
+    "url": "https://github.com/lmk123"
+  },
+  "repository": "https://github.com/lmk123/cc-plugins",
+  "license": "MIT",
+  "keywords": [
+    "feedback",
+    "pull-request",
+    "skills",
+    "plugins"
+  ]
+}
