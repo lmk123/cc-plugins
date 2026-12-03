@@ -1,0 +1,204 @@
+---
+name: upgrade-deps
+description: 把 pnpm 项目里 package.json 的依赖全部升级到最新版本，连同全局 pnpm、项目里钉的 pnpm 版本，以及依赖用到的浏览器一起升级
+argument-hint: "[可选：补充说明，例如跳过某些包、只升级某个子包]"
+disable-model-invocation: true
+allowed-tools:
+  - Bash(git status:*)
+  - Bash(git diff:*)
+  - Bash(git log:*)
+  - Bash(git ls-files:*)
+  - Bash(which -a pnpm)
+  - Bash(command -v:*)
+  - Bash(realpath:*)
+  - Bash(pnpm --version)
+  - Bash(pnpm outdated:*)
+  - Bash(pnpm view:*)
+  - Bash(pnpm list:*)
+  - Bash(pnpm why:*)
+  - Bash(pnpm update:*)
+  - Bash(pnpm install:*)
+  - Bash(npm view:*)
+  - Bash(npm root -g)
+  - Bash(brew --prefix)
+  - Bash(brew list:*)
+  - Bash(brew info:*)
+  - Bash(brew upgrade pnpm)
+  - Bash(defaults read:*)
+---
+
+# 升级依赖、pnpm 和浏览器
+
+用户输入 `/wf:upgrade-deps` 就是同意：全局 pnpm 升级到最新、项目里钉的 pnpm 版本跟着改、`package.json` 里的依赖全部升到最新（包括跨大版本）、依赖用到的浏览器升到最新。这些都不用再问。**不提交、不推送**，改动留在工作区给用户看。
+
+调用参数：`$ARGUMENTS`（可能为空）。里面要求跳过某些包、只升级某个子包、或者别的特别要求，以它为准。
+
+顺序固定：先 pnpm，再依赖，再浏览器，最后验证。pnpm 放在最前面，是为了让锁文件由新版 pnpm 生成；浏览器放在依赖后面，是因为 Playwright 这类包的浏览器版本由包的版本决定。
+
+## 1. 摸清现状
+
+```bash
+git status --short --branch
+git ls-files '*package.json' 'pnpm-workspace.yaml' 'pnpm-lock.yaml' 'package-lock.json' 'yarn.lock' 'bun.lock' 'bun.lockb'
+```
+
+- 不是 git 仓库：照常做，汇报时说明没法用 git 对比改动。
+- `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml` 有未提交的改动：告诉用户升级会和这些改动混在一起，问要不要继续。其他文件有改动不用管。
+- 没有 `pnpm-lock.yaml`，`packageManager` 也不是 `pnpm@…`，而是有别的包管理器的锁文件：告诉用户这个 skill 只管 pnpm 项目，停下。
+- 有 `pnpm-workspace.yaml` 就是 workspace（monorepo）。记下它的 `packages`，以及有没有 `catalog:` / `catalogs:`，后面要用。
+
+在项目根目录记下升级前的状态，汇报时要对比：
+
+```bash
+pnpm outdated -r
+```
+
+（非 workspace 去掉 `-r`。有过期的包时这条命令退出码不为 0，不是出错。）
+
+pnpm 的参数随版本变化，下面写到的参数不确定时先看 `pnpm <命令> --help`，以帮助为准。
+
+## 2. 升级 pnpm
+
+### 2.1 全局 pnpm
+
+最新版本以 npm registry 的 `latest` 为准：
+
+```bash
+npm view pnpm version
+```
+
+（没装 npm 就用 `pnpm view pnpm version`。）
+
+找出正在用的 pnpm 是怎么装的：
+
+```bash
+which -a pnpm
+realpath "$(command -v pnpm)"
+```
+
+在项目里跑 `pnpm --version`，看到的可能是 `packageManager` 钉的版本（pnpm 会自动切到那个版本），不是全局装的那个。要看全局版本，到项目外面跑：`(cd "$(mktemp -d)" && pnpm --version)`。下面所有全局升级命令也都这样在项目外跑，免得 pnpm 顺手改了项目的 `packageManager`。
+
+按 `realpath` 的结果判断安装方式，用对应的方式升级：
+
+| 判断依据 | 安装方式 | 升级命令 |
+| --- | --- | --- |
+| 路径在 `$(brew --prefix)/Cellar/pnpm/` 下，`brew list --formula pnpm` 成功 | Homebrew | `brew upgrade pnpm` |
+| 路径里有 `corepack` | Corepack | `corepack install -g pnpm@latest` |
+| 路径在 `$(npm root -g)` 下 | npm 全局包 | `npm install -g pnpm@latest` |
+| 路径在 `$PNPM_HOME` 下（macOS 默认 `~/Library/pnpm`，Linux 默认 `~/.local/share/pnpm`） | 官方安装脚本 | `pnpm self-update` |
+| 路径在 `~/.volta` 下 | Volta | `volta install pnpm@latest` |
+
+- 对不上上面任何一种（mise、asdf、nix 等）：告诉用户识别到的路径和你打算用的命令，问过再升级。
+- `which -a` 列出不止一个、而且 `realpath` 指向不同的安装：只升级排在第一个、正在生效的那个，汇报时提醒用户还有哪些被遮住的旧安装。
+- Homebrew 的 formula 可能比 npm 晚几天：`brew upgrade pnpm` 之后版本仍低于 `npm view` 的结果，照实汇报「brew 还没跟上」，**不要**换别的方式装，用户要的就是用 brew 管。
+
+升级完再在项目外跑一次 `pnpm --version` 确认。
+
+### 2.2 项目里钉的 pnpm 版本
+
+把所有被 git 跟踪的 `package.json`（workspace 里每个子包都看）里写了 pnpm 版本的地方升级到 2.1 查到的最新版本。只改原本就写了的，没写的不要加：
+
+- `packageManager`：`pnpm@<版本>` 改成新版本。原来带 `+sha512.<hex>` 哈希的，要换成新版本的哈希，不能留旧哈希：
+
+  ```bash
+  npm view pnpm@<新版本> dist.integrity
+  ```
+
+  得到 `sha512-<base64>`，转成十六进制：`printf '%s' '<base64>' | base64 -d | xxd -p | tr -d '\n'`，写成 `pnpm@<新版本>+sha512.<hex>`。原来带的是别的算法（`sha256.`、`sha1.` 等）就换成同样的写法，算不出来就去掉哈希，汇报时说明。
+- `devEngines.packageManager`（`name` 是 `pnpm` 的那项）的 `version`。
+- `engines.pnpm`。
+
+精确版本直接换成新版本；范围保留原来的写法，只把版本号换掉，例如 `^9.15.0` → `^<新版本>`、`>=9` → `>=<新大版本>`。
+
+pnpm 版本还常钉在别处，和 `packageManager` 不一致时 CI 会报错（`pnpm/action-setup` 同时给了 `version` 和 `packageManager` 且不相同就会失败）。用 `git ls-files` 加 grep 找下面这些，写了具体 pnpm 版本的一起改：
+
+- `.github/workflows/*.yml` 里 `pnpm/action-setup` 的 `version`
+- `.tool-versions`、`mise.toml`、`.mise.toml` 里的 `pnpm`
+- `Dockerfile*` 里的 `corepack prepare pnpm@…`、`npm i -g pnpm@…`
+
+改完在项目里跑 `pnpm --version`，应当显示新版本。
+
+## 3. 升级依赖
+
+在项目根目录：
+
+```bash
+pnpm update --latest -r
+```
+
+（非 workspace 去掉 `-r`。参数里要求跳过某些包，用 `pnpm update --latest -r '!<包名>'` 这类排除写法，或者只列要升级的包，具体写法以 `pnpm update --help` 为准。）
+
+`--latest` 会把 `dependencies`、`devDependencies`、`optionalDependencies` 都升到最新，并按原来的写法（`^`、`~`、精确版本）改写 `package.json`。跑完逐项核对：
+
+- **workspace 依赖**：`workspace:` 开头的版本必须原样不变。被改成了 registry 上的版本号就改回去。
+- **catalog**：用了 `catalog:` 的，看 `pnpm-workspace.yaml` 里 catalog 的版本有没有跟着升。没升就用 `pnpm view <包> version` 查到最新版，按原写法改进 `pnpm-workspace.yaml`，再 `pnpm install`。
+- **`@types/node`**：它要跟项目实际运行的 Node 大版本走（看 `.nvmrc`、`.node-version`、`engines.node`、`.tool-versions`、CI 里 `setup-node` 的 `node-version`），升到这个大版本里的最新版，不要越过它。项目里完全看不出 Node 版本时才升到最新。汇报时说明。
+- **不升的**：`peerDependencies` 是兼容范围声明，不改；git、`file:`、`link:`、tarball URL 这类依赖不改；`pnpm.overrides`、`overrides`、`resolutions` 不改。这些都在汇报里列出来，让用户自己决定。
+
+然后再查一遍：
+
+```bash
+pnpm outdated -r
+```
+
+除了上面说的不升的那几类，应当没有剩下的。还有剩的，看是什么原因（比如 catalog 漏了、包被参数排除了），能补就补上。
+
+留意 `pnpm install` / `pnpm update` 输出里的：
+
+- **peer dependency 警告**：新冒出来的记下，汇报时列出（常见于一个包升了大版本，但依赖它的插件还没跟上）。
+- **被忽略的构建脚本**（`Ignored build scripts` 之类）：新加进来的包需要跑 postinstall 时 pnpm 默认不跑。列给用户，不要自己去改 `onlyBuiltDependencies` / `allowBuilds` 之类的配置；第 4 步要用的浏览器下载会单独跑命令，不靠 postinstall。
+
+## 4. 升级依赖用到的浏览器
+
+先找出哪些依赖要用浏览器。逐个看 workspace 里各个 `package.json` 的依赖，对照下面的表；表里没有、但看名字或 README 像是要启动浏览器的（测试运行器、截图、爬虫、浏览器扩展开发工具），用 `pnpm view <包> readme` 或包 CLI 的 `--help` 确认。
+
+浏览器有两种来源，升级方式不同：
+
+**包自己下载、版本跟着包走的**：包升级后，跑它的安装命令下载配套版本。在依赖它的那个子包目录里跑（workspace 用 `pnpm --filter <子包> exec …`）。
+
+| 包 | 命令 |
+| --- | --- |
+| `playwright`、`@playwright/test`，以及用 playwright 做 provider 的 `@vitest/browser` | `pnpm exec playwright install <浏览器…>`，浏览器按 `playwright.config.*` 里 `projects` 用到的写（`chromium`、`firefox`、`webkit`），看不出来就不写，装默认全套。Linux 上加 `--with-deps` |
+| `puppeteer` | `pnpm exec puppeteer browsers install chrome`；代码里用了 `headless: 'shell'` 的再装 `chrome-headless-shell` |
+| `cypress` | `pnpm exec cypress install`，再 `pnpm exec cypress verify` |
+
+**用系统里装的浏览器的**：比如 `extension`（Extension.js，启动 Chrome / Edge / Firefox）、`web-ext`（Firefox）、`selenium-webdriver`、`webdriverio` / `@wdio/*`、`karma-*-launcher`、`chrome-launcher`、`lighthouse`、`testcafe`。先确认用到的是哪几个浏览器：看 `scripts` 里的 `--browser` 之类参数和工具的配置文件（例如 `extension.config.*`），没指定就是工具的默认浏览器（通常是 Chrome）。如果工具的 `--help` 里有自己下载浏览器的命令，按上一种处理。
+
+系统浏览器在 macOS 上这样升级：
+
+1. 看是不是 Homebrew 装的：`brew list --cask <cask>`（`google-chrome`、`microsoft-edge`、`firefox`，用 beta / dev 版的对应 `google-chrome@beta` 等）。
+2. 是的话 `brew upgrade --cask --greedy <cask>`。这几个浏览器会自动更新，brew 默认跳过它们，所以要带 `--greedy`。浏览器正开着也能升级，**不要**替用户关掉浏览器，汇报时提醒重启浏览器才会生效。
+3. 不是 brew 装的（直接拖进「应用程序」的）：没法在命令行里升级。读出当前版本（`defaults read "/Applications/Google Chrome.app/Contents/Info" CFBundleShortVersionString`，其他浏览器换应用名），和最新稳定版比较：
+   - Chrome：`curl -s https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions` 的第一个 `version`
+   - Firefox：`curl -s https://product-details.mozilla.org/1.0/firefox_versions.json` 的 `LATEST_FIREFOX_VERSION`
+   - Edge：`brew info --cask microsoft-edge` 里的版本（装了 brew 的话）
+
+   落后了就告诉用户去浏览器的「关于」页面更新。不要用 `brew install --cask --force` 去覆盖用户自己装的浏览器。
+
+不是 macOS 的话，按系统的包管理器升级（Linux 上通常是 `apt` / `dnf`，要 sudo 的命令交给用户自己跑）。
+
+项目里没有任何依赖要用浏览器，就跳过这一步，汇报时说一句。
+
+## 5. 验证
+
+看根目录和各子包 `package.json` 的 `scripts`，跑类型检查、lint、单元测试、构建这几类（名字通常是 `typecheck` / `type-check` / `tsc`、`lint`、`test`、`build`、`check`）。workspace 用 `pnpm -r run <script>`，或者项目用 turbo / nx 时用它们的命令。不要跑 `dev`、`start`、`deploy`、`release`、`publish` 这类会起服务或往外发东西的脚本。耗时长的放到后台跑。
+
+e2e 测试（Playwright、Cypress 等）如果就在上面这些脚本里，照跑，正好验证新浏览器；单独的 e2e 脚本要起服务、耗时长，不跑，汇报时告诉用户可以自己跑哪条命令。
+
+有失败的：
+
+- 从报错判断是不是升级引起的（报错指向升级了大版本的包、API 改名、类型变了等），对应到具体的包，查它的 changelog / release notes 里的 breaking changes（`pnpm view <包> repository.url` 找仓库）。
+- 把失败的脚本、关键报错、你判断的原因包和它的版本变化列给用户，问要修代码适配新版本，还是把那个包退回原来的大版本（`pnpm update <包>@<原大版本> -r`）。用户决定后再动手，不要自己改业务代码，也不要自己回退。
+- 看不出是升级引起的（比如报错和升级的包毫无关系），照实说可能是升级前就有的问题。
+
+## 6. 汇报
+
+不提交。几句话加几张表说清：
+
+- **pnpm**：安装方式、全局版本从几升到几（brew 没跟上最新的照实说）；项目里改了哪些地方的版本号（`packageManager`、CI 等）。
+- **依赖**：跨大版本升级的逐个列出（包名、旧版本 → 新版本、在哪些子包）；小版本和补丁升级只给个数，不用逐个列。
+- **浏览器**：哪些包用了什么浏览器、怎么升级的、升到几；没法自动升级的、需要重启浏览器的提醒用户。
+- **没升的和要注意的**：`peerDependencies`、overrides、git 依赖等没动的；`@types/node` 停在哪个大版本；新的 peer 警告；被忽略的构建脚本。
+- **验证结果**：跑了哪些脚本、通过还是失败；没跑的 e2e 给出命令。
+
+最后提醒用户改动都在工作区里，看过 `git diff` 没问题再自己提交。
