@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const { LEAN_CONTEXT_COMMENT_HOOK, CONTEXT_KEEPER_COMMENT_HOOK, ...HOOK_FREE_ENV } = process.env;
+const { LEAN_CONTEXT_COMMENT_HOOK, ...HOOK_FREE_ENV } = process.env;
 
 export const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts');
 

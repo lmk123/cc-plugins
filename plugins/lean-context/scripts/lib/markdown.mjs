@@ -10,16 +10,8 @@ export const LOCAL_MD_RE = /(^|\/)CLAUDE\.local\.md$/;
 export const SKILL_RE = /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/;
 // skill 目录下的 Markdown（SKILL.md 和它的参考文件）：用到 skill 时才读，同样只该写结论
 export const SKILL_MD_RE = /(^|\/)\.claude\/skills\/.+\.(md|mdx|markdown)$/i;
-// 子代理和命令的定义：同样是 Claude 会加载的文字，里面指向旧版文档的行也是指针
-export const AGENT_MD_RE = /(^|\/)\.claude\/(agents|commands)\/.+\.(md|mdx|markdown)$/i;
-export const MARKDOWN_RE = /\.(md|mdx|markdown)$/i;
-// 0.9.x 及更早的插件建的项目文档目录（0.7.x 及更早是点开头的那个）：0.10.0 起整个迁走
-export const LEGACY_DOC_DIRS = ['context-docs', '.context'];
-// 0.9.x 的领域索引 rule：登记旧版文档用的，随文档一起迁走
-export const INDEX_RULE_RE = /(^|\/)\.claude\/rules\/[^/]+\/context-index\.md$/;
-const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// 注释扫描和 comment-hook 都不管的目录：旧版文档目录、.claude/、node_modules/。分隔符两种都认（hook 拿到的可能是 Windows 路径）
-export const NOT_CODE_DIR_RE = new RegExp(String.raw`(^|[\\/])(${[...LEGACY_DOC_DIRS, '.claude', 'node_modules'].map(reEscape).join('|')})[\\/]`);
+// 注释扫描和 comment-hook 都不管的目录：.claude/、node_modules/。分隔符两种都认（hook 拿到的可能是 Windows 路径）
+export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|node_modules)[\\/]/;
 
 // ---------- Markdown 正文 ----------
 
@@ -66,19 +58,11 @@ export function proseLines(text) {
 
 // ---------- 路径段 ----------
 
-// marker 在 s 里作为一个路径段的开头出现的所有位置。默认（s 是路径）前一个字符是 `/` 或 s 的开头才算；
-// loose 为 true 时（s 是一段正文），前一个字符不是路径名里的字符就算，空白、引号、`(`、中文都行。
-// 两种都不认 `user-context-docs/` 中间的那一截；反斜杠后面的也不认：那是正则里转义的点，不是路径。
-// 点开头的目录名前面是 `)`、`]`、`?` 的也不认：那是代码里取属性再做除法（`getApp().context/2`、`a?.context/n`）
-const NAME_CHAR_RE = /[A-Za-z0-9_.\\-]/;
-const atSegment = (s, i, loose) => i === 0
-  || (loose ? !NAME_CHAR_RE.test(s[i - 1]) && !(s[i] === '.' && /[)\]?]/.test(s[i - 1])) : s[i - 1] === '/');
-export function segmentIndexes(s, marker, loose = false) {
-  const out = [];
+// marker 在路径 s 里作为一个完整路径段的开头第一次出现的位置（前一个字符是 `/` 或 s 的开头），没有返回 -1。
+// 不认 `my.claude/` 这种名字中间的那一截
+export function segmentIndex(s, marker) {
   for (let i = s.indexOf(marker); i !== -1; i = s.indexOf(marker, i + 1)) {
-    if (atSegment(s, i, loose)) out.push(i);
+    if (i === 0 || s[i - 1] === '/') return i;
   }
-  return out;
+  return -1;
 }
-// 第一个位置，没有返回 -1
-export const segmentIndex = (s, marker, loose = false) => segmentIndexes(s, marker, loose)[0] ?? -1;

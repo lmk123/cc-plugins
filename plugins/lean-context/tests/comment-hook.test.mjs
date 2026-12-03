@@ -29,20 +29,15 @@ test('已有的长注释里只改一行不提醒，一半以上是新写的才�
   assert.ok(commentHook(t, { file: 'src/a.ts', tool: 'Edit', response: patch([' // 一', '+// 二', '+// 三', '+// 改过的']) }));
 });
 
-test('旧版文档目录和 .claude/ 下的文件不管', () => {
+test('.claude/ 下的文件不管', () => {
   const t = makeRepo({ '.claude/hooks/a.sh': '# 一\n# 二\n# 三\n# 四\necho 1\n' });
   assert.equal(commentHook(t, { file: '.claude/hooks/a.sh', response: created }), null);
 });
 
-test('环境变量关 hook：新名设了值以新名为准，没设（或为空）才看旧名', () => {
+test('环境变量 LEAN_CONTEXT_COMMENT_HOOK=0 关 hook', () => {
   const t = makeRepo({ 'src/long.ts': '// 一\n// 二\n// 三\n// 四\nconst A = 1;\n' });
   const run = (env) => commentHook(t, { file: 'src/long.ts', response: created, env });
-  const OLD = ['CONTEXT', 'KEEPER', 'COMMENT', 'HOOK'].join('_');
   assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '0' }), null);
-  assert.equal(run({ [OLD]: '0' }), null);
-  assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '', [OLD]: '0' }), null);
-  assert.ok(run({ LEAN_CONTEXT_COMMENT_HOOK: '1', [OLD]: '0' }));
-  assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '0', [OLD]: '1' }), null);
   assert.ok(run({ LEAN_CONTEXT_COMMENT_HOOK: '1' }));
   assert.ok(run({}));
 });

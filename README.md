@@ -24,8 +24,6 @@ claude plugin install lean-context@lmk123
 claude plugin marketplace update lmk123
 ```
 
-> context-keeper 已在 1.0.0 改名为 lean-context。装过 context-keeper 的，先卸载旧插件再更新市场，步骤见 [lean-context 的迁移说明](plugins/lean-context/README.md#从-context-keeper-改名)。
-
 ### 在项目中共享插件
 
 以项目范围（`--scope project`）安装插件时，Claude Code 只会往项目的 `.claude/settings.json` 写入 `enabledPlugins`，不会记录市场来源。换一台没添加过本市场的电脑打开项目，Claude Code 不认识 `lmk123`，会直接跳过这些插件，也不会提示安装。

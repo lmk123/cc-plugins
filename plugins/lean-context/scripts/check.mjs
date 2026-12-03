@@ -13,10 +13,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { analyzeComments, langFor, scanSource } from './lib/comments.mjs';
+import { analyzeComments, langFor } from './lib/comments.mjs';
 import {
-  AGENT_MD_RE, CLAUDE_MD_RE, INDEX_RULE_RE, LEGACY_DOC_DIRS, LOCAL_MD_RE, MARKDOWN_RE, NOT_CODE_DIR_RE, RULE_RE, SKILL_MD_RE, SKILL_RE,
-  proseLines, segmentIndex, segmentIndexes,
+  CLAUDE_MD_RE, LOCAL_MD_RE, NOT_CODE_DIR_RE, RULE_RE, SKILL_MD_RE, SKILL_RE, proseLines, segmentIndex,
 } from './lib/markdown.mjs';
 
 const argv = process.argv.slice(2);
@@ -95,7 +94,6 @@ function listFiles() {
 
 const { files: LISTED, tracked: TRACKED } = listFiles();
 const FILES = LISTED.sort();
-const FILE_SET = new Set(FILES);
 // 这个仓库自己的文件：所有检查都只看它们。FILES 只在算 rule 的 glob 匹配到哪些文件时用（rule 可以指向第三方目录里的文件）
 const OWN = FILES.filter((f) => !isThirdParty(f));
 
@@ -130,7 +128,7 @@ function readRaw(f) {
   }
 }
 
-// 只缓存 rule、文档、CLAUDE.md 这类会被多处检查读到的小文件，源码一律用 readRaw 读、不进缓存
+// 只缓存 rule、skill、CLAUDE.md 这类会被多处检查读到的小文件，源码一律用 readRaw 读、不进缓存
 const cache = new Map();
 function read(f) {
   if (!cache.has(f)) cache.set(f, readRaw(f));
@@ -159,10 +157,6 @@ const findings = [];
 const add = (level, category, file, msg, line) => {
   if (inScope(file)) findings.push({ level, category, file, line, msg });
 };
-// 挂在目录上的发现：路径参数落在这个目录里面（只看其中一个领域）时也要报
-const addDir = (level, category, dir, msg) => {
-  if (inScope(dir) || FILTER.startsWith(dir)) findings.push({ level, category, file: dir, line: undefined, msg });
-};
 
 // ---------- 分类 ----------
 
@@ -183,23 +177,7 @@ function emphasisCount(body) {
   return n;
 }
 
-// s 里第一个作为路径段开头出现的旧版文档目录，返回 [位置, 目录名]，没有返回 null。
-// s 是文件路径时按完整的目录名认；loose 为 true 时 s 是一行正文（见 segmentIndex）
-function firstLegacy(s, loose = false) {
-  let best = null;
-  for (const d of LEGACY_DOC_DIRS) {
-    const i = segmentIndex(s, `${d}/`, loose);
-    if (i !== -1 && (!best || i < best[0])) best = [i, d];
-  }
-  return best;
-}
-// 文件所在的旧版文档目录（带结尾的 /），不在旧版文档目录里返回 null
-function legacyDirOf(f) {
-  const hit = firstLegacy(f);
-  return hit ? f.slice(0, hit[0] + hit[1].length + 1) : null;
-}
-
-const rules = OWN.filter((f) => RULE_RE.test(f) && !legacyDirOf(f));
+const rules = OWN.filter((f) => RULE_RE.test(f));
 const isLocalMd = (f) => LOCAL_MD_RE.test(f);
 // 被 .gitignore 正确忽略的 CLAUDE.local.md 不在 FILES 里，单独列出来，否则体检时看不到里面只留本机的内容。
 // --directory：整个被忽略的目录（dist/、node_modules/、别的 worktree）只给出目录名、不往里走，里面的不算这份 checkout 的
@@ -209,7 +187,7 @@ function ignoredLocalMds() {
   return r.stdout.split('\0').filter((f) => isLocalMd(f) && !isThirdParty(f) && fs.existsSync(path.join(ROOT, f)));
 }
 const listedLocal = new Set(OWN.filter(isLocalMd));
-const claudeMds = [...OWN.filter((f) => CLAUDE_MD_RE.test(f)), ...ignoredLocalMds()].filter((f) => !legacyDirOf(f)).sort();
+const claudeMds = [...OWN.filter((f) => CLAUDE_MD_RE.test(f)), ...ignoredLocalMds()].sort();
 const skills = OWN.filter((f) => SKILL_RE.test(f));
 const skillMds = OWN.filter((f) => SKILL_MD_RE.test(f));
 
@@ -398,10 +376,6 @@ for (const rule of rules) {
   // 规模汇总、正文长度和强调都在任何 continue 之前算：没有 paths、会常驻的 rule 成本最高，不能漏
   const bodyLines = body.filter((l) => l.trim()).length;
   ruleBodyLines.set(rule, bodyLines);
-  if (INDEX_RULE_RE.test(rule)) {
-    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /lean-context:organize 处理）');
-    continue;
-  }
   if (bodyLines > RULE_MAX_LINES) {
     add('warn', 'rule', rule, `正文 ${bodyLines} 行（上限 ${RULE_MAX_LINES}）：命中时整份加载。先删经过、状态、数字表和没过准入门槛的行；还写不下，按「谁需要知道」拆成几条窄 rule 或几处注释，流程写成 skill。不要挪到别的文件里`);
   }
@@ -491,6 +465,14 @@ for (const s of skills) {
   if (!fm || !fm.description) add('error', 'skill', s, '缺少 description，Claude 不知道什么时候该用它');
 }
 
+// ---------- .claude/ 下的文档 ----------
+// 不在 rules/、skills/ 这类 Claude Code 自己的目录里的 Markdown 不会被加载。别的工具也往 .claude/ 放文件，只给提示
+const CLAUDE_OWN_RE = /(^|\/)\.claude\/(rules|skills|commands|agents|agent-memory(-local)?|output-styles|hooks|worktrees)\//;
+for (const f of OWN) {
+  if (!/\.(md|mdx|markdown)$/i.test(f) || CLAUDE_MD_RE.test(f) || segmentIndex(f, '.claude/') === -1 || CLAUDE_OWN_RE.test(f)) continue;
+  add('info', 'claude-dir', f, '放在 `.claude/` 下的文档：Claude Code 不会从这里加载它。要 Claude 知道的结论按判据阶梯写到 CLAUDE.md、rule、注释或 skill；别的工具放的文件不动，由用户确认');
+}
+
 // ---------- @ import ----------
 
 for (const f of [...claudeMds, ...rules]) {
@@ -508,18 +490,6 @@ for (const f of [...claudeMds, ...rules]) {
       if (isFile) add('error', 'import', f, `\`@${ref}\` 是 import，启动时会整份展开进 context；改成自然语言写路径`, i + 1);
     }
   }
-}
-
-// ---------- 指向旧版文档目录的行 ----------
-
-const mentionsLegacy = (line) => firstLegacy(line, true) !== null;
-// 一行里每一处旧版文档目录出现的位置（作为路径段的开头）
-const legacyPositions = (line) => LEGACY_DOC_DIRS.flatMap((d) => segmentIndexes(line, `${d}/`, true));
-// Markdown 文件 f 的正文里提到旧版文档目录的行（0 起的下标）。带原因、叙述形态、旧版指针三项检查共用，每个文件只算一次
-const legacyLineCache = new Map();
-function legacyLines(f) {
-  if (!legacyLineCache.has(f)) legacyLineCache.set(f, new Set((prose(f) || []).filter(([line]) => mentionsLegacy(line)).map(([, i]) => i)));
-  return legacyLineCache.get(f);
 }
 
 // ---------- CLAUDE.md ----------
@@ -540,10 +510,8 @@ for (const f of claudeMds) {
   if (isLocalMd(f)) continue;
   const seen = new Set();
   reasonLines.set(f, seen);
-  const legacy = legacyLines(f);
   for (const [line, i] of prose(f)) {
-    // 指向旧版文档的行另报「旧版指针」
-    if (legacy.has(i) || !REASON_RE.test(line)) continue;
+    if (!REASON_RE.test(line)) continue;
     seen.add(i);
     add('warn', 'claude-md', f, `疑似带原因：「${line.trim().slice(0, 60)}」——CLAUDE.md 一条一行，只写做什么。原因过不了准入门槛的删掉；能挂到代码上的整条移进 rule 或注释`, i + 1);
   }
@@ -573,16 +541,15 @@ const NARRATIVE_RE = new RegExp([
 ].join('|'));
 const narrativeSources = [
   ...claudeMds.filter((f) => !isLocalMd(f)),
-  ...rules.filter((f) => !INDEX_RULE_RE.test(f)),
+  ...rules,
   ...skillMds,
 ];
 for (const f of narrativeSources) {
   if (!inScope(f)) continue;
   const skip = reasonLines.get(f) || new Set();
-  const legacy = legacyLines(f);
   const hits = [];
   for (const [line, i] of prose(f) || []) {
-    if (skip.has(i) || legacy.has(i)) continue;
+    if (skip.has(i)) continue;
     if (NARRATIVE_RE.test(line.replace(/`[^`]*`/g, ''))) hits.push(i + 1);
   }
   if (hits.length) {
@@ -591,215 +558,20 @@ for (const f of narrativeSources) {
 }
 
 // ---------- 作用域 ----------
-// 仓库根，以及所有有 `.claude/` 或旧版文档目录的目录。被忽略的文件不在 ls-files 里，另外问一次 git
+// 仓库根，以及所有有 `.claude/` 的目录。被忽略的文件不在 ls-files 里，另外问一次 git
 
 const scopes = new Set(['']);
-const ignoredLegacyDirs = new Set(); // 被忽略的旧版文档目录：里面的文件不在 ls-files 里
-// 目录里（往下两层，对应 <领域>/<slug>.md）有没有 Markdown：被忽略的同名目录也可能是别的工具的缓存目录
-function hasMarkdown(dir, depth = 2) {
-  try {
-    return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).some((e) => (e.isFile() && MARKDOWN_RE.test(e.name))
-      || (e.isDirectory() && depth > 1 && hasMarkdown(`${dir}${e.name}/`, depth - 1)));
-  } catch {
-    return false;
-  }
-}
 if (IS_GIT) {
   const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']);
-  const checked = new Set();
   for (const p of r.stdout.split('\0').filter(Boolean)) {
     const segs = p.replace(/\/$/, '').split('/');
-    // 只认目录：`--directory` 给出的目录带结尾的 `/`，或者是目录下的文件。被忽略的同名普通文件不算
-    const k = segs.findIndex((x, j) => LEGACY_DOC_DIRS.includes(x) && (j < segs.length - 1 || p.endsWith('/')));
-    if (k !== -1) {
-      const dir = segs.slice(0, k + 1).map((x) => `${x}/`).join('');
-      if (!checked.has(dir)) {
-        checked.add(dir);
-        if (!isThirdParty(dir) && hasMarkdown(dir)) ignoredLegacyDirs.add(dir);
-      }
-    }
     const c = segs.indexOf('.claude');
     if (c !== -1) scopes.add(segs.slice(0, c).map((x) => `${x}/`).join(''));
   }
 }
-
-// ---------- 旧版文档 ----------
-
-const legacyDocs = new Map(); // 旧版文档目录 -> 其中的 Markdown 文件
-for (const f of OWN) {
-  if (!MARKDOWN_RE.test(f)) continue;
-  const dir = legacyDirOf(f);
-  if (!dir) continue;
-  if (!legacyDocs.has(dir)) legacyDocs.set(dir, []);
-  legacyDocs.get(dir).push(f);
-}
 for (const f of OWN) {
   const i = segmentIndex(f, '.claude/');
-  if (i !== -1 && !legacyDirOf(f)) scopes.add(f.slice(0, i));
-}
-for (const dir of [...legacyDocs.keys(), ...ignoredLegacyDirs]) {
-  scopes.add(dir.slice(0, dir.slice(0, -1).lastIndexOf('/') + 1));
-}
-for (const [dir, list] of legacyDocs) {
-  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /lean-context:organize 处理，文档多的按领域分批）`);
-}
-for (const dir of ignoredLegacyDirs) {
-  if (legacyDocs.has(dir)) continue;
-  addDir('warn', 'legacy', dir, '旧版文档目录，被 .gitignore 忽略了：0.10.0 起不再有项目文档。里面过得了准入门槛的结论放回原处；是不是只当本地草稿、要不要删，交给用户决定');
-}
-
-// 放在 `.claude/` 下、又不是 rule、skill、子代理记忆这类 Claude Code 自己的文件的文档，以及按类型分目录的文档（decisions/、adr/）。
-// 更早的插件版本往这两种地方放过文档，但团队自己的 ADR、别的工具的文件也长这样：只给提示，是不是旧版文档由人确认
-const CLAUDE_OWN = /(^|\/)\.claude\/(rules|skills|commands|agents|agent-memory(-local)?|output-styles|hooks|worktrees)\//;
-const typeDirs = new Map(); // 目录 -> 文档数
-for (const f of OWN) {
-  if (!MARKDOWN_RE.test(f) || legacyDirOf(f) || CLAUDE_MD_RE.test(f)) continue;
-  if (/(^|\/)\.claude\//.test(f) && !CLAUDE_OWN.test(f)) {
-    add('info', 'legacy', f, '放在 `.claude/` 下的文档：Claude Code 不会从这里加载它。是旧版插件留下的项目文档才按旧版文档处理；团队自己或别的工具放的不动，由用户确认');
-    continue;
-  }
-  const m = f.match(/^(.*?(?:^|\/)(?:context\/(?:decisions|data)|decisions|adrs?)\/)/);
-  if (m) typeDirs.set(m[1], (typeDirs.get(m[1]) || 0) + 1);
-}
-for (const [dir, n] of typeDirs) {
-  addDir('info', 'legacy', dir, `疑似按类型分的文档目录（${n} 份）：是旧版插件建的（有「重点 + 路径」的指针指向它）才按旧版文档处理；团队自己维护的 ADR、被代码读取的不动，由用户确认`);
-}
-
-// ---------- 旧版指针 ----------
-// Claude 会加载的 Markdown（CLAUDE.md、rule、skill、子代理和命令的定义）里，以及源码注释里提到旧版文档目录的行。
-// 这些 Markdown 的代码块里提到的不算指针，但多半是要照着执行的命令（`cat <文档>`），删了文档就指空，另列提示。
-// 源码按所在语言的注释语法认注释（含行尾注释、跨行块注释的每一行）；命令参数、字符串、配置值里的路径不是指针，另列「代码字符串」。
-// 别的 Markdown（README、对外文档）不是指针，但删了文档链接会指空。这两类都只在仓库里还有旧版文档时提示：
-// 没有文档可删时，`.gitignore` 里的一行同名目录、历史记录里的旧路径不用再提。
-// 先用 git grep 筛（范围与 ls-files 一致），不用把整个仓库读进内存
-
-const legacyPointerLines = new Map(); // 文件 -> 指向旧版文档的行数，规模汇总用
-const MD_SOURCES = new Set([...claudeMds, ...rules, ...skillMds, ...OWN.filter((f) => AGENT_MD_RE.test(f) && !legacyDirOf(f))]);
-function othersMentioningLegacy() {
-  const wanted = (f) => !MD_SOURCES.has(f) && !legacyDirOf(f) && !isThirdParty(f);
-  if (IS_GIT) {
-    const r = git(['grep', '-lIz', '--untracked', '-F', ...LEGACY_DOC_DIRS.flatMap((d) => ['-e', `${d}/`])]);
-    if (r.status === 0 || r.status === 1) return r.stdout.split('\0').filter((f) => FILE_SET.has(f) && wanted(f));
-  }
-  return FILES.filter(wanted);
-}
-function reportLegacyPointers(f, hits) {
-  if (!hits.length) return;
-  legacyPointerLines.set(f, hits.length);
-  if (INDEX_RULE_RE.test(f)) return; // 整条 rule 已经报了「旧版领域索引 rule」
-  add('warn', 'legacy-pointer', f, `旧版指针：${hits.length} 处指向旧版文档目录：${lineList(hits)}。只留重点（重点是经过或状态的改写成结论或删掉），删掉「什么时候读 + 路径」`, hits[0]);
-}
-for (const f of MD_SOURCES) {
-  reportLegacyPointers(f, [...legacyLines(f)].map((i) => i + 1));
-  const text = read(f);
-  if (text === null || INDEX_RULE_RE.test(f)) continue;
-  const proseIdx = new Set(prose(f).map(([, i]) => i));
-  const code = [];
-  text.split(/\r?\n/).forEach((line, i) => { if (!proseIdx.has(i) && mentionsLegacy(line)) code.push(i + 1); });
-  if (code.length) {
-    add('info', 'legacy-code-block', f, `代码块里有 ${code.length} 行提到旧版文档目录：${lineList(code)}。文档删掉后这些路径会指空：是要照着执行的命令（读文件、传路径）就改掉，只是示例的不用动`, code[0]);
-  }
-}
-// ---------- 插件旧名 ----------
-// 1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉 -context 后缀。Claude 会加载的 Markdown 里还写着旧名的行
-// （主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装、找不到 skill。
-// 代码块里的也报：多半是照着执行的安装命令或配置。organize-context 连同照旧名半改的 lean-context:organize-context 一起认。
-// 项目自己有同名 skill / 命令时，不带插件前缀的 record-context、organize-context 指的是它，不报。
-// 只认这个仓库里的（skill 按目录名和 frontmatter 的 name 都认）；用户级 ~/.claude 下的不读，结果不随机器变。
-// 文件路径里的不算（scripts/organize-context.sh、.claude/skills/record-context/）：那是项目自己的文件，照对应改名会指空
-const OLD_NAME_RE = /(?<![\w-]|[\w.-]\/)(?:(lean-context:)?(record-context|organize-context)|context-keeper)(?![\w-]|\.\w|\/)/gi;
-const ownCommandNames = new Set(OWN.flatMap((f) => {
-  const m = f.match(/(?:^|\/)\.claude\/(?:skills\/([^/]+)\/SKILL\.md|commands\/(?:.+\/)?([^/]+)\.(?:md|mdx|markdown))$/i);
-  if (!m) return [];
-  const names = [m[1] || m[2]];
-  if (m[1]) { const fm = parseFrontmatter(read(f) ?? ''); if (fm?.name) names.push(fm.name); }
-  return names.map((n) => n.toLowerCase());
-}));
-const mentionsOldName = (line) => [...line.matchAll(OLD_NAME_RE)].some(([, prefix, skill]) => !skill || prefix || !ownCommandNames.has(skill.toLowerCase()));
-const ROOT_CLAUDE_MD_RE = /^(\.claude\/)?CLAUDE\.md$/;
-// 「更多上下文」一节的行号（从 1 起）：到下一个同级或更高级的标题为止，代码块里的 # 不算标题
-function moreContextLines(f) {
-  const out = new Set();
-  let level = 0;
-  for (const [line, i] of prose(f) ?? []) {
-    const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
-    if (h && (!level || h[1].length <= level)) { level = h[2].includes('更多上下文') ? h[1].length : 0; continue; }
-    if (level) out.add(i + 1);
-  }
-  return out;
-}
-for (const f of MD_SOURCES) {
-  const text = read(f);
-  if (text === null) continue;
-  const hits = [];
-  text.split(/\r?\n/).forEach((line, i) => { if (mentionsOldName(line)) hits.push(i + 1); });
-  if (!hits.length) continue;
-  const section = ROOT_CLAUDE_MD_RE.test(f) ? moreContextLines(f) : new Set();
-  const template = hits.some((n) => section.has(n)) ? '；「更多上下文」里的写入约定按 templates.md 的模板整行换掉' : '';
-  const who = isLocalMd(f) ? '只留本机的文件，由用户自己改' : '由用户输入 /lean-context:organize 处理，也可以手动改';
-  add('warn', 'legacy-name', f, `${lineList(hits)}还写着插件旧名：1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉了 -context 后缀，照旧名 Claude 找不到插件和 skill。按整个写法换，不要逐词替换：record-context 连同前面的 context-keeper: 或 lean-context: 前缀换成 lean-context:record，organize-context 连同前缀和 / 换成 /lean-context:organize，剩下的 context-keeper 换成 lean-context${template}（${who}）`, hits[0]);
-}
-// settings 里启用的还是旧名时，市场更新后 Claude Code 直接跳过这个插件、不提示，队友那边插件悄悄失效。按文本逐行找，带注释的 JSON 也能查。
-// settings.local.json 一般被 .gitignore 忽略（--scope local 装的写在这里），不在 OWN 里，像 CLAUDE.local.md 一样单独列出来。值是 false 的已经停用，不报。
-// 整个 .claude/ 被忽略时 --directory 只给出目录名，要自己拼上文件名；别的被忽略的目录（dist/、别的 worktree）不往里找
-const SETTINGS_RE = /(^|\/)\.claude\/settings(\.local)?\.json$/;
-function ignoredSettings() {
-  if (!IS_GIT) return [];
-  const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--', '*.claude/settings.local.json', '*.claude/settings.json']);
-  return r.stdout.split('\0')
-    .flatMap((f) => (/(^|\/)\.claude\/$/.test(f) ? [`${f}settings.json`, `${f}settings.local.json`] : [f]))
-    .filter((f) => SETTINGS_RE.test(f) && !isThirdParty(f) && fs.existsSync(path.join(ROOT, f)));
-}
-for (const f of [...new Set([...OWN.filter((x) => SETTINGS_RE.test(x)), ...ignoredSettings()])].sort()) {
-  const lines = (read(f) ?? '').split(/\r?\n/);
-  const plugin = [], env = [], perm = [];
-  lines.forEach((line, i) => {
-    if (/"context-keeper@[^"]*"(?!\s*:\s*false\b)/i.test(line)) plugin.push(i + 1);
-    if (/\bCONTEXT_KEEPER_COMMENT_HOOK\b/.test(line)) env.push(i + 1);
-    // 权限规则 Skill(context-keeper:record-context) 这类：改名后匹配不上新 skill，会重新弹确认
-    if (/(?<![\w-])context-keeper:/i.test(line)) perm.push(i + 1);
-  });
-  if (plugin.length) {
-    add('warn', 'legacy-name', f, `${lineList(plugin)}启用的还是 context-keeper@…：1.0.0 起改名为 lean-context，市场里已经没有旧名，Claude Code 会直接跳过它、不提示。改成 lean-context@<同一个市场名>（settings 由用户自己改）`, plugin[0]);
-  }
-  if (env.length) {
-    add('info', 'legacy-name', f, `${lineList(env)}用的是旧环境变量名 CONTEXT_KEEPER_COMMENT_HOOK：现在仍然认，建议改成 LEAN_CONTEXT_COMMENT_HOOK（settings 由用户自己改）`, env[0]);
-  }
-  if (perm.length) {
-    add('info', 'legacy-name', f, `${lineList(perm)}还写着 context-keeper:… 的权限规则：改名后匹配不上 lean-context 的 skill，Claude 用到时会重新弹确认。context-keeper:record-context 改成 lean-context:record，context-keeper:organize-context 改成 lean-context:organize（settings 由用户自己改）`, perm[0]);
-  }
-}
-
-const hasLegacyDocs = legacyDocs.size > 0 || ignoredLegacyDirs.size > 0;
-for (const f of othersMentioningLegacy()) {
-  const text = readRaw(f);
-  if (!text) continue;
-  if (MARKDOWN_RE.test(f)) {
-    // 文档都删完以后剩下的（CHANGELOG 里的历史记录、讲这个目录本身的说明）不用再提
-    if (!hasLegacyDocs) continue;
-    const hits = proseLines(text).filter(([line]) => mentionsLegacy(line)).map(([, i]) => i + 1);
-    if (hits.length) {
-      add('info', 'legacy-mention', f, `别的 Markdown 里有 ${hits.length} 行提到旧版文档目录：${lineList(hits)}。Claude 不会主动加载它，不算指针；删了文档这些链接、路径会指空，随文档一起改掉（CHANGELOG 这类历史记录不用动）`, hits[0]);
-    }
-    continue;
-  }
-  const lines = text.split(/\r?\n/);
-  const { spans } = scanSource(lines, langFor(f));
-  const hits = [];
-  const strings = [];
-  lines.forEach((line, i) => {
-    const at = legacyPositions(line);
-    if (!at.length) return;
-    // 每一处各自判断：`const P = '<文档>'; // 见 <文档>` 这一行既有字符串里的路径，也有注释里的指针
-    const inComment = at.map((p) => spans[i].some(([from, to]) => p >= from && p < to));
-    if (inComment.includes(true)) hits.push(i + 1);
-    if (inComment.includes(false)) strings.push(i + 1);
-  });
-  reportLegacyPointers(f, hits);
-  // 可执行的行（命令参数、字符串、配置值、ignore 规则）提到旧版文档：删了文档它们就指空，而改它们要动可执行代码
-  if (strings.length && hasLegacyDocs) {
-    add('info', 'legacy-string', f, `代码（不是注释）里有 ${strings.length} 行提到旧版文档目录：${lineList(strings)}。删这些文档前，先由用户决定这些行怎么改`, strings[0]);
-  }
+  if (i !== -1) scopes.add(f.slice(0, i));
 }
 
 // ---------- .claude/rules/、.claude/skills/ 能否进 git ----------
@@ -833,21 +605,19 @@ if (WANT_COMMENTS) {
 }
 
 // ---------- 规模 ----------
-// 每个作用域的 rule 条数和正文行数、skill 数、旧版文档数、指向旧版文档的行数：整理前后各跑一次，对比效果。
+// 每个作用域的 rule 条数和正文行数、skill 数：整理前后各跑一次，对比效果。
 // 文件归到离它最近的那个作用域
 
 const scopeList = [...scopes].sort((a, b) => b.length - a.length);
 const scopeFor = (f) => scopeList.find((s) => f.startsWith(s)) ?? '';
 const scaleMap = new Map();
 const scaleOf = (s) => {
-  if (!scaleMap.has(s)) scaleMap.set(s, { scope: s || null, rules: 0, ruleLines: 0, skills: 0, legacyDocs: 0, legacyPointers: 0 });
+  if (!scaleMap.has(s)) scaleMap.set(s, { scope: s || null, rules: 0, ruleLines: 0, skills: 0 });
   return scaleMap.get(s);
 };
 scaleOf('');
 for (const [r, n] of ruleBodyLines) { const x = scaleOf(scopeFor(r)); x.rules++; x.ruleLines += n; }
 for (const s of skills) scaleOf(scopeFor(s)).skills++;
-for (const list of legacyDocs.values()) for (const d of list) scaleOf(scopeFor(d)).legacyDocs++;
-for (const [f, n] of legacyPointerLines) scaleOf(scopeFor(f)).legacyPointers += n;
 // 带路径时只列和这个路径有交集的作用域：路径所在的那一个，以及路径下的
 const filterScope = FILTER ? scopeFor(FILTER) : '';
 // 路径所在的作用域什么都没有时也列出来（全是 0）：整理前的基线要有这一行
@@ -876,10 +646,7 @@ if (WANT_JSON) {
   console.log(`lean-context check：${ROOT}${FILTER ? `（只看 ${FILTER}）` : ''}`);
   const stats = claudeMdStats.filter((s) => inScope(s.file));
   if (stats.length) console.log(`CLAUDE.md 行数：${stats.map((s) => `${s.file} ${s.lines}`).join('；')}`);
-  console.log(`规模：${scale.map((x) => {
-    const legacy = x.legacyDocs || x.legacyPointers ? `，旧版文档 ${x.legacyDocs}，旧版指针 ${x.legacyPointers}` : '';
-    return `${x.scope ? x.scope.slice(0, -1) : '仓库根'} rule ${x.rules} 条 / 正文 ${x.ruleLines} 行，skill ${x.skills}${legacy}`;
-  }).join('；')}`);
+  console.log(`规模：${scale.map((x) => `${x.scope ? x.scope.slice(0, -1) : '仓库根'} rule ${x.rules} 条 / 正文 ${x.ruleLines} 行，skill ${x.skills}`).join('；')}`);
   console.log('');
   const print = (f) => console.log(`[${label[f.level]}] ${f.file}${f.line ? `:${f.line}` : ''}  ${f.msg}`);
   const regular = findings.filter((f) => !isPrune(f));

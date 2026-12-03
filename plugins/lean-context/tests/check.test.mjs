@@ -5,10 +5,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeRepo, check, SCRIPTS } from './helpers.mjs';
 
-// 旧版文档目录名拆开写：本仓库自己跑检查脚本时，测试文件里的这些路径不该被当成旧版指针
-const DOCS = ['context', 'docs'].join('-');
-const DOT = ['', 'context'].join('.');
-
 const of = (r, category) => r.findings.filter((f) => f.category === category);
 const files = (r, category) => of(r, category).map((f) => f.file).sort();
 
@@ -24,6 +20,19 @@ const CLEAN = {
 test('符合规范的仓库没有问题，退出码 0', () => {
   const r = check(makeRepo(CLEAN));
   assert.deepEqual(r.findings, []);
+  assert.equal(r.status, 0);
+});
+
+test('.claude/ 下不会被加载的文档给提示，Claude Code 自己目录里的和 .claude/CLAUDE.md 不算', () => {
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.claude/notes/api.md': '# API 说明\n',
+    '.claude/CLAUDE.md': '# 项目\n',
+    '.claude/commands/deploy.md': '部署。\n',
+    '.claude/agents/reviewer.md': '---\nname: reviewer\ndescription: 审查\n---\n',
+    'apps/web/.claude/plan.md': '# 计划\n',
+  }));
+  assert.deepEqual(files(r, 'claude-dir'), ['.claude/notes/api.md', 'apps/web/.claude/plan.md']);
   assert.equal(r.status, 0);
 });
 
@@ -52,7 +61,6 @@ test('rule：只匹配一个文件、缺 paths、匹配不到文件、正文过�
   }));
   const msgs = (name) => r.findings.filter((f) => f.file.endsWith(name)).map((f) => f.msg).join('\n');
   assert.match(msgs('single.md'), /只匹配一个文件/);
-  assert.doesNotMatch(msgs('single.md'), /指针|文档/);
   assert.match(msgs('always.md'), /没有 paths/);
   assert.match(msgs('nothing.md'), /匹配不到任何现存文件/);
   assert.match(msgs('long.md'), /正文 11 行/);
@@ -96,306 +104,44 @@ test('--comments 不扫认得出是生成物的文件', () => {
   assert.deepEqual(files(r, 'comment-block'), ['src/api/long.ts']);
 });
 
-test('--comments 不扫旧版文档目录里的代码文件', () => {
-  const r = check(makeRepo({ ...CLEAN, [`${DOT}/api/sample.ts`]: '// 以前是 5 次\n// 后来出了事故\n// 试过熔断\n// 放弃了\nconst A = 1;\n' }), ['--comments']);
-  assert.deepEqual(of(r, 'comment-block'), []);
+test('--comments 不扫 .claude/ 下的代码文件', () => {
+  const long = '# 一\n# 二\n# 三\n# 四\necho 1\n';
+  const r = check(makeRepo({ ...CLEAN, '.claude/hooks/a.sh': long, 'scripts/a.sh': long }), ['--comments']);
+  assert.deepEqual(files(r, 'comment-block'), ['scripts/a.sh']);
 });
 
-test('带路径时只报告该路径下的问题', () => {
-  const t = makeRepo({ ...CLEAN, 'src/api/b.ts': `// 改 B 前读 ${DOCS}/api/b.md\nconst B = 1;\n`, [`${DOCS}/api/b.md`]: '# b\n' });
-  assert.equal(check(t, ['src/styles']).findings.length, 0);
-  assert.deepEqual(check(t, ['src/api']).findings.map((f) => f.file), ['src/api/b.ts']);
-  // 路径落在旧版文档目录里面（只看其中一个领域）时，目录本身照报
-  assert.deepEqual(files(check(t, [`${DOCS}/api`]), 'legacy'), [`${DOCS}/`]);
-});
-
-// ---------- 旧版文档 ----------
-
-test('旧版文档目录每个作用域报一次，带文档份数；点开头的旧目录也算', () => {
-  const r = check(makeRepo({
-    ...CLEAN,
-    [`${DOCS}/README.md`]: '# 入口\n',
-    [`${DOCS}/api/a.md`]: '# a\n',
-    [`${DOCS}/api/b.md`]: '# b\n',
-    [`apps/web/${DOT}/api/old.md`]: '# 旧\n',
-  }));
-  const legacy = of(r, 'legacy');
-  assert.deepEqual(legacy.map((f) => f.file).sort(), [`apps/web/${DOT}/`, `${DOCS}/`]);
-  assert.match(legacy.find((f) => f.file === `${DOCS}/`).msg, /^旧版文档目录（3 份文档）/);
-});
-
-test('被 .gitignore 忽略的旧版文档目录也报；同名文件、缓存目录、vendor 下的不算', () => {
-  const ignoredDir = check(makeRepo({ ...CLEAN, '.gitignore': `${DOCS}/\n`, [`${DOCS}/api/old.md`]: '# 旧\n' }));
-  assert.deepEqual(files(ignoredDir, 'legacy'), [`${DOCS}/`]);
-  assert.match(of(ignoredDir, 'legacy')[0].msg, /\.gitignore/);
-  const mdx = check(makeRepo({ ...CLEAN, '.gitignore': `${DOCS}/\n`, [`${DOCS}/api/old.mdx`]: '# 旧\n' }));
-  assert.deepEqual(files(mdx, 'legacy'), [`${DOCS}/`]);
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.gitignore': `${DOT}\npkg/${DOT}/\n`,
-    [DOT]: 'some tool state\n',
-    [`pkg/${DOT}/cache.json`]: '{}\n',
-    [`vendor/lib/${DOT}/api/x.md`]: '# 第三方\n',
-  }));
-  assert.deepEqual(of(r, 'legacy'), []);
-});
-
-test('进了 git 的 build/、target/ 这类目录是仓库自己的：里面的旧版文档、指针、长注释照查，vendor/ 下的不查', () => {
+test('进了 git 的 build/、target/ 这类目录是仓库自己的：长注释照查，vendor/ 下的不查', () => {
   const long = '// 以前是 5 次\n// 后来出了事故\n// 试过熔断\n// 放弃了\nconst A = 1;\n';
   const r = check(makeRepo({
     ...CLEAN,
-    [`packages/build/${DOCS}/api/a.md`]: '# a\n',
-    'packages/build/src/a.ts': `// 改之前读 packages/build/${DOCS}/api/a.md\nexport const a = 1;\n`,
+    'packages/build/src/long.ts': long,
     'packages/target/src/long.ts': long,
     'vendor/lib/src/long.ts': long,
     'vendor/lib/CLAUDE.md': '- 不用 squash，因为要保留历史\n',
-    'vendor/lib/docs/adr/0001.md': '# adr\n',
   }), ['--comments']);
-  assert.deepEqual(files(r, 'legacy'), [`packages/build/${DOCS}/`]);
-  assert.deepEqual(files(r, 'legacy-pointer'), ['packages/build/src/a.ts']);
-  assert.deepEqual(files(r, 'comment-block'), ['packages/target/src/long.ts']);
+  assert.deepEqual(files(r, 'comment-block'), ['packages/build/src/long.ts', 'packages/target/src/long.ts']);
   assert.deepEqual(of(r, 'claude-md'), []);
 });
 
-test('旧版领域索引 rule 整条报一次，不再按 rule 的长度、指针另报', () => {
-  const lines = Array.from({ length: 12 }, (_, i) => `- 第 ${i} 条：改 X 前读 \`${DOCS}/styling/x${i}.md\``).join('\n');
-  const r = check(makeRepo({ ...CLEAN, '.claude/rules/styling/context-index.md': `---\npaths: "src/styles/*.css"\n---\n\n${lines}\n` }));
-  assert.deepEqual(r.findings.map((f) => [f.category, f.file]), [['legacy', '.claude/rules/styling/context-index.md']]);
-  assert.match(r.findings[0].msg, /旧版领域索引 rule/);
+test('带路径时只报告该路径下的问题', () => {
+  const t = makeRepo({
+    ...CLEAN,
+    '.claude/rules/api/nothing.md': '---\npaths: "src/nope/*.ts"\n---\n\n匹配不到。\n',
+    'src/api/long.ts': '// 一\n// 二\n// 三\n// 四\nconst A = 1;\n',
+  });
+  assert.equal(check(t, ['src/styles', '--comments']).findings.length, 0);
+  assert.deepEqual(check(t, ['src/api', '--comments']).findings.map((f) => f.file), ['src/api/long.ts']);
+  assert.deepEqual(check(t, ['.claude/rules/api']).findings.map((f) => f.file), ['.claude/rules/api/nothing.md']);
 });
 
-test('按类型分的文档目录、.claude/ 下的文档给提示，node_modules 下的不算', () => {
+// ---------- CLAUDE.md ----------
+
+test('CLAUDE.md 带原因的行报警告', () => {
   const r = check(makeRepo({
     ...CLEAN,
-    'tools/target/decisions/use-grpc.md': '# 用 gRPC\n',
-    'tools/target/decisions/use-rest.md': '# 用 REST\n',
-    '.claude/notes/history.md': '# 历史\n',
-    'node_modules/x/decisions/a.md': '# a\n',
-    // 子代理的项目级记忆是 Claude Code 自己的文件
-    '.claude/agent-memory/reviewer/MEMORY.md': '# 记忆\n',
-  }));
-  assert.deepEqual(files(r, 'legacy'), ['.claude/notes/history.md', 'tools/target/decisions/']);
-  assert.match(of(r, 'legacy').find((f) => f.file === 'tools/target/decisions/').msg, /2 份/);
-  // 只是提示，而且不直接叫人删：团队自己的 ADR 也长这样
-  assert.deepEqual(of(r, 'legacy').map((f) => f.level), ['info', 'info']);
-  assert.match(of(r, 'legacy').map((f) => f.msg).join('\n'), /由用户确认[\s\S]*由用户确认/);
-});
-
-test('旧版指针：CLAUDE.md、rule、skill 和它的参考文件、源码注释里的按文件汇总行号', () => {
-  const p = `${DOCS}/api/retry.md`;
-  const r = check(makeRepo({
-    ...CLEAN,
-    [p]: '# 重试\n',
-    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 做新需求前先看 \`${DOCS}/README.md\`\n`,
-    '.claude/rules/styling/tokens.md': `${CLEAN['.claude/rules/styling/tokens.md']}改 token 前读 ${p}\n`,
-    '.claude/skills/release/references/notes.md': `# 参考\n\n发布前读 apps/web/${DOCS}/x.md\n`,
-    'src/api/retry.ts': `// 重试上限 3。改重试次数前读 ${p}\nconst MAX_RETRY = 3; // 见 ${p}\nconst OUT = '${p}';\n/*\n * 块注释里也算：${p}\n */\n`,
-    'src/api/conf.env': `# 改之前读 ${p}\nLIMIT=3\n`,
-  }));
-  const by = Object.fromEntries(of(r, 'legacy-pointer').map((f) => [f.file, f]));
-  assert.deepEqual(Object.keys(by).sort(), ['.claude/rules/styling/tokens.md', '.claude/skills/release/references/notes.md', 'CLAUDE.md', 'src/api/conf.env', 'src/api/retry.ts']);
-  assert.match(by['src/api/retry.ts'].msg, /^旧版指针：3 处指向旧版文档目录：第 1、2、5 行/);
-  // 字符串里的另列提示：删文档前要由用户改
-  assert.deepEqual(of(r, 'legacy-string').map((f) => [f.file, f.line, f.level]), [['src/api/retry.ts', 3, 'info']]);
-  assert.equal(by['CLAUDE.md'].line, 7);
-});
-
-test('旧版指针：代码块里的示例、别的 Markdown、vendor 下的、名字里带旧版目录名的目录都不算', () => {
-  const r = check(makeRepo({
-    ...CLEAN,
-    'CLAUDE.md': `${CLEAN['CLAUDE.md']}\n\`\`\`\n读 ${DOCS}/api/x.md\n\`\`\`\n`,
-    'README.md': `# 说明\n\n读 ${DOCS}/api/x.md\n`,
-    'vendor/lib/index.js': `// 读 ${DOCS}/api/x.md\nexport const x = 1;\n`,
-    'src/api/a.ts': `// 读 user-${DOCS}/x.md\nexport const a = 1;\n`,
-  }));
-  assert.deepEqual(of(r, 'legacy-pointer'), []);
-  // Claude 会加载的 Markdown 的代码块里提到的另列提示：可能是要照着执行的命令。别的 Markdown 的不提
-  assert.deepEqual(of(r, 'legacy-code-block').map((f) => [f.file, f.line, f.level]), [['CLAUDE.md', 9, 'info']]);
-});
-
-test('旧版指针：可执行的行里的路径不是指针，按语言的注释语法分，另列代码字符串', () => {
-  const p = `${DOCS}/api/retry.md`;
-  const r = check(makeRepo({
-    ...CLEAN,
-    [p]: '# 重试\n',
-    'scripts/pack.sh': `#!/bin/sh\n# 打包前读 ${p}\nrsync -a --exclude ${DOCS}/ src/ dst/\ntar czf out.tgz \\\n  --exclude ${DOCS}/ .\n`,
-    '.github/workflows/ci.yml': `jobs:\n  x:\n    steps:\n      - run: prettier --check . --ignore-path ${DOCS}/x\n`,
-    '.prettierignore': `**/${DOCS}/\n`,
-    'src/api/b.ts': `const doc = base + " #see " + "${p}";\n`,
-    'infra/Caddyfile': `# 改转发规则前读 ${p}\nreverse_proxy x\n`,
-  }));
-  assert.deepEqual(of(r, 'legacy-pointer').map((f) => [f.file, f.line]), [['infra/Caddyfile', 1], ['scripts/pack.sh', 2]]);
-  assert.deepEqual(files(r, 'legacy-string'), ['.github/workflows/ci.yml', '.prettierignore', 'scripts/pack.sh', 'src/api/b.ts']);
-  assert.match(of(r, 'legacy-string').find((f) => f.file === 'scripts/pack.sh').msg, /2 行.*第 3、5 行/);
-});
-
-test('旧版指针：一行里字符串和行尾注释都提到时两边各算；紧贴语句的行尾注释也认；正则里转义的点不算', () => {
-  const p = `${DOCS}/api/retry.md`;
-  const r = check(makeRepo({
-    ...CLEAN,
-    [p]: '# 重试\n',
-    'src/api/b.ts': `const doc = "${p}"; // 见 ${p}\nconst a = 1;// 见 ${p}\nconst re = /\\${DOT}\//;\n`,
-    // 不从行首开始的块注释的续行、前面有落单引号的行尾注释都是注释；取属性再做除法不是路径
-    'src/api/c.ts': `const a = 1; /* 说明\n  见 ${p}\n*/\nfn<'a>(x); // 见 ${p}\nconst v = getApp()${DOT}/2;\n`,
-    'src/api/c.yml': `title: Don't panic # 见 ${p}\n`,
-  }));
-  assert.match(of(r, 'legacy-pointer').find((f) => f.file === 'src/api/c.ts').msg, /2 处.*第 2、4 行/);
-  assert.deepEqual(files(r, 'legacy-pointer'), ['src/api/b.ts', 'src/api/c.ts', 'src/api/c.yml']);
-  assert.deepEqual(files(r, 'legacy-string'), ['src/api/b.ts']);
-  assert.match(of(r, 'legacy-pointer').find((f) => f.file === 'src/api/b.ts').msg, /2 处.*第 1、2 行/);
-  assert.match(of(r, 'legacy-string').find((f) => f.file === 'src/api/b.ts').msg, /1 行.*第 1 行/);
-});
-
-test('代码字符串只在还有旧版文档时提示：没有文档可删时，ignore 文件里的同名目录不用提', () => {
-  const r = check(makeRepo({ ...CLEAN, '.dockerignore': `${DOT}/\n${DOCS}/\n`, 'src/api/b.ts': `const out = '${DOCS}/x.md';\n` }));
-  assert.deepEqual(r.findings, []);
-});
-
-test('旧版指针：子代理和命令的定义里的算指针；别的 Markdown 只在还有旧版文档时给提示', () => {
-  const p = `${DOCS}/api/retry.md`;
-  const others = {
-    '.claude/agents/reviewer.md': `---\nname: reviewer\ndescription: 评审\n---\n\n改重试前读 ${p}\n`,
-    '.claude/commands/fix.md': `改重试前读 ${p}\n`,
-    'docs/arch.md': `# 架构\n\n详见 [重试](../${p})\n\n\`\`\`\ncat ${p}\n\`\`\`\n`,
-  };
-  const r = check(makeRepo({ ...CLEAN, ...others, [p]: '# 重试\n' }));
-  assert.deepEqual(files(r, 'legacy-pointer'), ['.claude/agents/reviewer.md', '.claude/commands/fix.md']);
-  assert.deepEqual(of(r, 'legacy-mention').map((f) => [f.file, f.line, f.level]), [['docs/arch.md', 3, 'info']]);
-  assert.equal(r.scale[0].legacyPointers, 2);
-  // 文档删完以后，别的 Markdown 里剩下的不再提；Claude 会加载的照报
-  const after = check(makeRepo({ ...CLEAN, ...others }));
-  assert.deepEqual(of(after, 'legacy-mention'), []);
-  assert.deepEqual(files(after, 'legacy-pointer'), ['.claude/agents/reviewer.md', '.claude/commands/fix.md']);
-});
-
-test('CLAUDE.md 带原因的行报警告，指向旧版文档的行只报旧版指针', () => {
-  const r = check(makeRepo({
-    ...CLEAN,
-    'CLAUDE.md': `# 项目\n\n- 不用 squash，因为要保留迁移文件的历史\n- 改迁移前读 \`${DOCS}/db/x.md\`，因为会丢\n`,
+    'CLAUDE.md': '# 项目\n\n- 不用 squash，因为要保留迁移文件的历史\n- 提交信息用中文\n',
   }));
   assert.deepEqual(of(r, 'claude-md').map((f) => f.line), [3]);
-  assert.deepEqual(of(r, 'legacy-pointer').map((f) => f.line), [4]);
-});
-
-test('CLAUDE.md 里写着插件旧名的行按文件汇总报警告，名字里只是带着它的不算', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    'CLAUDE.md': `# 项目\n\n- 用 my-${OLD}-x 管理配置\n\n## 更多上下文\n- 记项目知识：流程写成 skill（装了 ${OLD} 插件就用 \`record-context\`）\n- 整理用 \`/${OLD}:organize-context\`\n`,
-    'pkg/CLAUDE.local.md': `- 装了 ${OLD.toUpperCase()} 插件\n`,
-    '.gitignore': 'CLAUDE.local.md\n',
-  }));
-  const hits = of(r, 'legacy-name');
-  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 6], ['pkg/CLAUDE.local.md', 1]]);
-  assert.match(hits[0].msg, /第 6、7 行/);
-  assert.match(hits[0].msg, /\/lean-context:organize，/);
-  assert.match(hits[0].msg, /templates\.md/);
-  assert.doesNotMatch(hits[1].msg, /templates\.md|organize 处理/);
-  assert.equal(r.counts.warn, 2);
-});
-
-test('rule、skill 里的旧 skill 名、照旧名半改的命令和代码块里的旧名也报', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.claude/rules/styling/tokens.md': '---\npaths:\n  - "src/styles/*.css"\n---\n\n改 token 后必须跑 `pnpm tokens:build`，新坑用 `record-context` 记。\n',
-    '.claude/skills/release/SKILL.md': `---\nname: release\ndescription: 发布到生产环境。用户要求发布时使用。\n---\n\n1. 跑 \`pnpm release\`\n2. 整理用 \`/lean-context:organize-context\`\n\n\`\`\`bash\nclaude plugin install ${OLD}@lmk123\n\`\`\`\n`,
-    '.claude/skills/notes/SKILL.md': '---\nname: notes\ndescription: 记会议纪要。用户要求记纪要时使用。\n---\n\n用 my-record-context-tool 导出\n',
-  }));
-  const hits = of(r, 'legacy-name');
-  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['.claude/rules/styling/tokens.md', 6], ['.claude/skills/release/SKILL.md', 7]]);
-  assert.match(hits[1].msg, /第 7、10 行/);
-  assert.doesNotMatch(hits[0].msg, /templates\.md/);
-});
-
-test('包级 CLAUDE.md 报插件旧名时不提「更多上下文」的模板，根 CLAUDE.md 才提', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 装了 ${OLD} 插件\n`,
-    'apps/web/CLAUDE.md': `# web\n\n- 用 ${OLD} 记\n`,
-  }));
-  assert.deepEqual(files(r, 'legacy-name'), ['CLAUDE.md', 'apps/web/CLAUDE.md']);
-  const msg = (file) => of(r, 'legacy-name').find((f) => f.file === file).msg;
-  assert.match(msg('CLAUDE.md'), /templates\.md/);
-  assert.doesNotMatch(msg('apps/web/CLAUDE.md'), /templates\.md/);
-});
-
-test('项目自己有同名 skill 或命令时，不带插件前缀的写法不报，带前缀的和插件旧名照报', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.claude/skills/record-context/SKILL.md': '---\nname: record-context\ndescription: 记录会话上下文。用户要求记录时使用。\n---\n\n1. 导出\n',
-    '.claude/commands/ops/organize-context.md': '整理运维上下文\n',
-    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 记录用 \`record-context\`，整理用 \`/organize-context\`\n- 旧的 \`/lean-context:organize-context\`\n- 旧的 ${OLD}:record-context\n`,
-  }));
-  const hits = of(r, 'legacy-name');
-  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 8]]);
-  assert.match(hits[0].msg, /第 8、9 行/);
-});
-
-test('settings.json 里启用旧插件名报警告，旧环境变量名报提示', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const ENV = ['CONTEXT', 'KEEPER', 'COMMENT', 'HOOK'].join('_');
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.claude/settings.json': `{\n  "env": { "${ENV}": "0" },\n  "enabledPlugins": {\n    "${OLD}@lmk123": true,\n    "${OLD}-extra@other": true\n  }\n}\n`,
-  }));
-  const hits = of(r, 'legacy-name');
-  assert.deepEqual(hits.map((f) => [f.level, f.file, f.line]), [['warn', '.claude/settings.json', 4], ['info', '.claude/settings.json', 2]]);
-  assert.match(hits[0].msg, /lean-context@/);
-  assert.equal(r.status, 0);
-});
-
-test('被 .gitignore 忽略的 settings.local.json 也查旧插件名，值为 false 的已停用、不报', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.gitignore': '.claude/settings.local.json\napps/web/.claude/settings.local.json\n',
-    '.claude/settings.local.json': `{\n  "enabledPlugins": {\n    "${OLD}@lmk123": true\n  }\n}\n`,
-    'apps/web/.claude/settings.local.json': `{\n  "enabledPlugins": { "${OLD}@lmk123": false }\n}\n`,
-    '.claude/settings.json': `{\n  "enabledPlugins": {\n    "${OLD}@lmk123" : false\n  }\n}\n`,
-  }));
-  assert.deepEqual(of(r, 'legacy-name').map((f) => [f.level, f.file, f.line]), [['warn', '.claude/settings.local.json', 3]]);
-});
-
-test('项目 skill 的 frontmatter name 和插件旧 skill 同名时，不带前缀的写法也不报', () => {
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.claude/skills/ctx/SKILL.md': '---\nname: record-context\ndescription: 记录会话上下文。用户要求记录时使用。\n---\n\n1. 导出\n',
-    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 记录用 \`record-context\`\n- 整理用 \`organize-context\`\n`,
-  }));
-  const hits = of(r, 'legacy-name');
-  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 8]]);
-  assert.match(hits[0].msg, /第 8 行还写着/);
-});
-
-test('文件路径里的旧名不报；根 CLAUDE.md 命中不在「更多上下文」里时不提模板，提示按整个写法换', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    'CLAUDE.md': `# 项目\n\n- 跑 scripts/organize-context.sh 导出\n- 见 docs/${OLD}.md 和 .claude/skills/record-context/SKILL.md\n- 用 ${OLD}:record-context 记\n- 整理用 \`/organize-context\`\n\n## 更多上下文\n- 各模块的专属约定会按路径通过 rule 自动加载\n\n\`\`\`bash\n# 更多上下文\n\`\`\`\n`,
-  }));
-  const hits = of(r, 'legacy-name');
-  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 5]]);
-  assert.match(hits[0].msg, /第 5、6 行/);
-  assert.match(hits[0].msg, /不要逐词替换/);
-  assert.doesNotMatch(hits[0].msg, /templates\.md/);
-});
-
-test('整个 .claude/ 被忽略时也查 settings.local.json；权限规则里的旧插件名报提示', () => {
-  const OLD = ['context', 'keeper'].join('-');
-  const r = check(makeRepo({
-    ...CLEAN,
-    '.gitignore': '.claude/settings*.json\napps/web/.claude/\n',
-    'apps/web/.claude/settings.local.json': `{\n  "enabledPlugins": { "${OLD}@lmk123": true }\n}\n`,
-    '.claude/settings.json': `{\n  "permissions": {\n    "allow": ["Skill(${OLD}:record-context)"]\n  }\n}\n`,
-  }));
-  assert.deepEqual(of(r, 'legacy-name').map((f) => [f.level, f.file, f.line]), [
-    ['warn', 'apps/web/.claude/settings.local.json', 2],
-    ['info', '.claude/settings.json', 3],
-  ]);
-  assert.match(of(r, 'legacy-name')[1].msg, /lean-context:record/);
 });
 
 test('没被 .gitignore 忽略的 CLAUDE.local.md 报警告，忽略了的不报', () => {
@@ -526,40 +272,36 @@ test('修剪候选单独计数，不进 counts、不影响退出码', () => {
 
 // ---------- 规模 ----------
 
-test('规模汇总：每个作用域的 rule 条数和正文行数、skill 数、旧版文档数和指针行数', () => {
+test('规模汇总：每个作用域的 rule 条数和正文行数、skill 数', () => {
   const r = check(makeRepo({
     ...CLEAN,
-    [`${DOCS}/api/retry.md`]: `# 重试\n\n见 ${DOCS}/api/other.md\n`,
     'apps/web/package.json': '{}\n',
-    'apps/web/src/a.ts': `// 上限 3。改上限前读 apps/web/${DOCS}/api/limits.md\nexport const A = 3;\n`,
+    'apps/web/src/a.ts': 'export const A = 3;\n',
     'apps/web/src/b.ts': 'export const B = 1;\n',
     'apps/web/.claude/rules/api/sync.md': '---\npaths:\n  - "src/*.ts"\n---\n\n改 a 要同步 b。\n不同步会静默算错。\n',
-    [`apps/web/${DOCS}/api/limits.md`]: '# 上限\n',
-    // 源码字符串里的路径不是指针，不计数
-    'apps/web/src/c.ts': `export const DOC = 'apps/web/${DOCS}/api/limits.md';\n`,
     // 没有 paths、常驻加载的 rule 也要算进规模
     '.claude/rules/always.md': '# 常驻\n\n第一行。\n第二行。\n',
   }));
   const by = Object.fromEntries(r.scale.map((x) => [x.scope ?? '', x]));
-  assert.deepEqual(by[''], { scope: null, rules: 2, ruleLines: 4, skills: 1, legacyDocs: 1, legacyPointers: 0 });
-  assert.deepEqual(by['apps/web/'], { scope: 'apps/web/', rules: 1, ruleLines: 2, skills: 0, legacyDocs: 1, legacyPointers: 1 });
+  assert.deepEqual(by[''], { scope: null, rules: 2, ruleLines: 4, skills: 1 });
+  assert.deepEqual(by['apps/web/'], { scope: 'apps/web/', rules: 1, ruleLines: 2, skills: 0 });
   const only = check(makeRepo({ ...CLEAN, 'apps/web/.claude/rules/x.md': '---\npaths: "a.ts"\n---\n\nx\n', 'apps/web/a.ts': '' }), ['apps/web']);
   assert.deepEqual(only.scale.map((x) => x.scope), ['apps/web/']);
   // 路径所在的作用域什么都没有时也有一行，全是 0
   const empty = check(makeRepo({ ...CLEAN, 'apps/web/.claude/settings.json': '{}\n', 'apps/web/a.ts': '' }), ['apps/web']);
-  assert.deepEqual(empty.scale, [{ scope: 'apps/web/', rules: 0, ruleLines: 0, skills: 0, legacyDocs: 0, legacyPointers: 0 }]);
+  assert.deepEqual(empty.scale, [{ scope: 'apps/web/', rules: 0, ruleLines: 0, skills: 0 }]);
 });
 
 // ---------- 路径参数 ----------
 
 test('路径参数在别的 git 仓库里时，检查那个仓库', () => {
-  const target = makeRepo({ ...CLEAN, [`${DOCS}/api/x.md`]: '# x\n' });
+  const target = makeRepo({ ...CLEAN, '.claude/rules/api/long.md': `---\npaths: "src/styles/*.css"\n---\n\n${'一行。\n'.repeat(11)}` });
   const here = makeRepo({ 'README.md': '# 别的仓库\n' });
   const run = spawnSync('node', [path.join(SCRIPTS, 'check.mjs'), target.repo, '--json'], { cwd: here.repo, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   const r = JSON.parse(run.stdout);
   assert.equal(r.root, target.repo);
-  assert.deepEqual(files(r, 'legacy'), [`${DOCS}/`]);
+  assert.deepEqual(files(r, 'rule'), ['.claude/rules/api/long.md']);
 });
 
 test('路径参数在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查', () => {
