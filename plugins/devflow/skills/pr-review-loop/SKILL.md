@@ -104,7 +104,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 - CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <pr-url>`）、能否合并；CI 失败或有冲突要标出来
 - 确认后将要做的事，逐项列出：
   - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork），优先用 merge commit，不允许再依次用 squash、rebase
-  - 要归档的子会话（子会话名单里的全部会话。归档时应用会删掉干净的 worktree；有未提交改动的 worktree 会被应用保留，不会自动删除）
+  - 要归档的子会话（子会话名单里的全部会话），以及归档后还留在磁盘上的 worktree 一并删掉（有未提交改动的，应用会弹卡片让用户再确认一次；worktree 里被 git 忽略的文件，如 `.env`、依赖目录、构建产物，也会一起永久删掉）
   - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`
 
 然后问用户是否确认合并并清理。**用户明确同意之前什么都不做**。用户要求再改的，按要求处理：需要改代码就再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录），不跑 `code-review`，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「review 会话回报后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。核对通过后重新给总结（重新取 `<confirmed-oid>`）。
@@ -116,12 +116,16 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 0. 合并前先做两件事。一是用 `mcp__ccd_pr__get_status` 再看一次当前会话的 `auto_archive_on_close`，开着就照第 2 步关掉，关不掉就告诉用户，停下，不要合并。二是用 `mcp__ccd_session_mgmt__get_session` 记下名单里每个会话的分支和 worktree 路径：任务会话也绑着这个 PR，一合并就可能被应用自动归档，归档后可能查不到。
 1. 合并的提交是第 4 步总结里写出的 `<confirmed-oid>`（「2. 等 PR 出来」那一节记下的 `headRefOid` 是三轮 review 推送之前的，已经过时，不能用）。先再查一次 `gh pr view <pr-url> --json headRefOid`：和 `<confirmed-oid>` 不一样，说明用户看过总结后又有新提交推上来，不要合并，告诉用户，重新给第 4 步的总结。一样就 `git fetch <head-remote> <headRefName>` 把它取到本地，然后合并：`gh pr merge <pr-url> --merge --match-head-commit <confirmed-oid>`（或第 4 步定下的 `--squash` / `--rebase`）。`--match-head-commit` 保证合并期间 head 又变了时 GitHub 会拒绝，不会合进用户没看过的提交；被拒就照上面的「不一样」处理。**不要**加 `--delete-branch`：PR 分支正被任务会话的 worktree 检出，gh 删本地分支会失败。合并后用 `gh pr view <pr-url> --json state` 确认是 `MERGED`。不是 `MERGED` 时都停下，不做后面的清理：`gh pr merge` 报了错，就把报错告诉用户；没报错却仍是 `OPEN`，通常是仓库开了 merge queue，PR 只是进了合并队列（`mcp__ccd_pr__get_status` 可以看它在不在队列里、为什么离开队列），告诉用户 PR 还没真正合并，等它合并后回来说一声「继续」，那时确认 `MERGED` 再从第 2 小步往下做；它被移出队列没合并的，告诉用户原因，重新给第 4 步的总结。
 2. 归档子会话：对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。合并后已经被应用自动归档的会话（`get_session` 显示已归档，或归档调用说它已归档）也算归档成功，照常走下面的清理。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户。分支和 worktree 路径用第 0 步记下的。
-3. 检查残留 worktree：**只处理归档成功的会话**。归档失败的会话还活着，它的 worktree 和分支（第 4 小步）一律不动，只在最后的汇报里列出来，说明原因，请用户处理完再说。对归档成功的会话，`git worktree list` 看它们的 worktree 是否还在。归档时应用会删掉干净的 worktree，还在的说明里面有未提交的改动，应用把它保留了下来。**不要**用 `git worktree remove` 自己删：应用还记着这个保留的 worktree，绕过应用删掉会让两边状态对不上，而且会丢掉这些改动。把会话、worktree 路径和 `git -C <path> status --short` 的输出列给用户；用户明确说不要这些改动了，才对那个会话调用 `mcp__ccd_host__discard_kept_worktree`（`session_id` 填它的会话 id，应用会弹卡片让用户再确认一次）。
-4. 删本地分支：worktree 还在的会话（第 3 小步留下的），分支正被它检出，`git branch -D` 会失败，跳过，和 worktree 一起列给用户；用户在第 3 小步让删掉 worktree 后，再照下面处理它的分支。对其余每个归档成功的子会话的分支，先 `git merge-base --is-ancestor <分支> <confirmed-oid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
+3. 删残留 worktree：**只处理归档成功的会话**。归档失败的会话还活着，它的 worktree 和分支（第 4 小步）一律不动，只在最后的汇报里列出来，说明原因，请用户处理完再说。对归档成功的会话，`git worktree list` 看它们的 worktree 是否还在，还在的直接删，不用再问用户：用户确认总结时已经同意了清理。删之前先看 `git worktree list --porcelain` 里它那一项：标着 `detached` 的，用 `git merge-base --is-ancestor <它的 HEAD> <confirmed-oid>` 确认 HEAD 已在 PR 里；不成立就说明 detached HEAD 上可能有不在任何分支上的提交，删掉 worktree 后再也找不回来，不要删，按下面「删不掉的」处理。其余的按 `git -C <path> status --short --untracked-files=normal` 的输出分两种（下面的 `status --short` 都指这条命令。`--untracked-files=normal` 不能省：用户配置了 `status.showUntrackedFiles=no` 时，省掉它就看不到未跟踪文件，`git worktree remove` 也会照样把这些文件删掉）：
+   - 输出为空：应用并没有保留它（对它调用 `mcp__ccd_host__discard_kept_worktree` 会被拒绝，说没有保留的 worktree），用 `git worktree remove <path>` 删。不加 `--force`：有未提交改动时它会拒绝，不会丢改动。被拒（比如 worktree 被锁定，或检查之后又有文件写进来）就不再尝试，按下面「删不掉的」处理：应用没有保留它，改调 `discard_kept_worktree` 也只会被拒绝。
+   - 有输出：应用把有未提交改动的 worktree 保留了下来。先在对话里列出会话、worktree 路径和 `status --short` 的输出（卡片上只有改动数，用户要靠这份清单判断改动还要不要），再对那个会话调用 `mcp__ccd_host__discard_kept_worktree`（`session_id` 填它的会话 id；没加载的先用 ToolSearch 按名字加载）。应用会弹卡片让用户再确认一次。
+   删不掉的（detached HEAD 不在 PR 里，用户在卡片上拒绝，`discard_kept_worktree` 被应用拒绝或加载不到（比如会话跑在 SSH / WSL 上），或 `git worktree remove` 被拒）：这个 worktree 和它的分支都留着，把路径、原因和当时 `status --short` 的输出列在汇报里，请用户自己处理。**不要**改用 `git worktree remove --force`（或 `-f -f`）、`git worktree unlock` 绕过去。
+   删掉的 worktree 里被 git 忽略的文件（依赖目录、构建产物、`.env` 等）也一起删掉了，汇报时提一句。
+4. 删本地分支：第 3 小步没删掉 worktree 的会话，分支跳过不删，和 worktree 一起列给用户。对其余每个归档成功的子会话的分支，先 `git merge-base --is-ancestor <分支> <confirmed-oid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
 5. 删远程分支：`git ls-remote --heads <head-remote> <headRefName>` 还有输出（仓库没开合并后自动删分支）就 `git push <head-remote> --delete <headRefName>`，然后 `git fetch --prune <head-remote>`。
 
 只清理这个流程里产生的东西：不动当前会话自己的 worktree 和分支，不动主 checkout，不动 base 分支。
 
-`gh pr merge`、`git branch -D`、`git push … --delete` 有意不放进免确认列表，执行时会弹权限确认。免确认列表按前缀匹配，放进去后 `gh pr merge --admin`、`git branch -D <base 分支>` 这类命令也会直接放行。同样的原因，`git worktree remove` 也不在列表里（放进去 `--force` 也会被放行），这个流程本来也不用它。用户在总结后的确认只批准了总结里列出的那几项，每条破坏性命令都要再经过一次权限确认，这是有意的。命令只能用上面写出的形式：合并不加 `--admin`，只删第 0 步记下的子会话分支。
+`gh pr merge`、`git branch -D`、`git push … --delete` 有意不放进免确认列表，执行时会弹权限确认。免确认列表按前缀匹配，放进去后 `gh pr merge --admin`、`git branch -D <base 分支>` 这类命令也会直接放行。同样的原因，`git worktree remove` 也不在列表里（放进去 `--force` 也会被放行）。用户在总结后的确认只批准了总结里列出的那几项，每条破坏性命令都要再经过一次权限确认，这是有意的。命令只能用上面写出的形式：合并不加 `--admin`，只删第 0 步记下的子会话分支。
 
-最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话、删了哪些本地分支 / worktree / 远程分支，以及哪些没清理成功、为什么。
+最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话、删了哪些本地分支 / worktree / 远程分支（删了 worktree 的，提一句里面被 git 忽略的文件也一起删了），以及哪些没清理成功、为什么。第 3 小步留下的 worktree 另外逐个列出路径、原因和 `status --short` 的输出，不受两三句话的限制。
