@@ -106,6 +106,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
   - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork），优先用 merge commit，不允许再依次用 squash、rebase
   - 要归档的子会话（子会话名单里的全部会话），以及归档后还留在磁盘上的 worktree 一并删掉（有未提交改动的，应用会弹卡片让用户再确认一次；worktree 里被 git 忽略的文件，如 `.env`、依赖目录、构建产物，也会一起永久删掉）
   - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`
+  - 把本地 `<baseRefName>` 快进到 `<base-remote>` 上的最新提交：只在本地有这个分支、能快进、它最多被一个 worktree 检出、且那个 worktree 没有已跟踪文件的改动时做，否则跳过并说明原因。它被检出时（写出检出它的目录，通常是主 checkout），那个目录里的文件会跟着更新
 
 然后问用户是否确认合并并清理。**用户明确同意之前什么都不做**。用户要求再改的，按要求处理：需要改代码就再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录），不跑 `code-review`，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「review 会话回报后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。核对通过后重新给总结（重新取 `<confirmed-oid>`）。
 
@@ -123,9 +124,20 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
    删掉的 worktree 里被 git 忽略的文件（依赖目录、构建产物、`.env` 等）也一起删掉了，汇报时提一句。
 4. 删本地分支：第 3 小步没删掉 worktree 的会话，分支跳过不删，和 worktree 一起列给用户。对其余每个归档成功的子会话的分支，先 `git merge-base --is-ancestor <分支> <confirmed-oid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
 5. 删远程分支：`git ls-remote --heads <head-remote> <headRefName>` 还有输出（仓库没开合并后自动删分支）就 `git push <head-remote> --delete <headRefName>`，然后 `git fetch --prune <head-remote>`。
+6. 更新本地 base 分支：
+   1. `git rev-parse --verify --quiet refs/heads/<baseRefName>` 没有输出，说明本地没有这个分支，跳过，不要新建。
+   2. `git fetch <base-remote> refs/heads/<baseRefName>`，再 `git rev-parse FETCH_HEAD`，结果记作 `<base-new-oid>`。源端要写全 `refs/heads/`：只写分支名时，远程有同名 tag 会先匹配到 tag。后面一律用这个 SHA，不要到别的 worktree 里用 `FETCH_HEAD`：`FETCH_HEAD` 是每个 worktree 各自的，当前会话 fetch 后，别的 worktree 里的 `FETCH_HEAD` 还是它自己上次 fetch 的结果，甚至不存在。
+   3. `git rev-parse refs/heads/<baseRefName>` 和 `<base-new-oid>` 相同就已是最新，跳过。不同就 `git merge-base --is-ancestor refs/heads/<baseRefName> <base-new-oid>`：不成立说明本地 base 不在远程的历史里（本地有没推到远程的提交，或者远程 base 被强推改写过），不能快进，跳过。
+   4. 在 `git worktree list --porcelain` 里找 `branch refs/heads/<baseRefName>` 的项（可能是主 checkout，也可能是别的 worktree，包括当前会话自己所在的目录）：
+      - 多于一项（用 `git worktree add -f` 之类让同一分支被多处检出）：跳过。只在一处快进，其余几处的工作区会落在分支后面，看起来像有一堆撤销新提交的改动。
+      - 恰好一项：它的路径记作 `<path>`。`git -C <path> status --porcelain --untracked-files=no` 报错（比如目录已不存在）就跳过；有输出，说明有已跟踪文件的改动，也跳过。命令成功且没有输出才 `git -C <path> merge --ff-only --no-overwrite-ignore <base-new-oid>`。`--no-overwrite-ignore` 不能省：merge 默认会直接覆盖被 git 忽略的文件，新提交开始跟踪某个本地被忽略的文件（如 `.env`）时，用户自己的版本会被悄悄换掉。被拒（比如有未跟踪或被忽略的文件会被覆盖）就跳过。
+      - 没有：`git fetch <base-remote> refs/heads/<baseRefName>:refs/heads/<baseRefName>` 直接更新分支引用。不能快进时 git 会拒绝，被拒就跳过。这次 fetch 拿到的可能比 `<base-new-oid>` 更新。分支正在某个目录里 rebase 或 bisect 时，那一项只显示 `detached`，也会落到这里，git 会报 `refusing to fetch into branch … checked out at <目录>` 拒绝：这种情况跳过时照实说明分支正在那个目录里 rebase / bisect，不要说成不能快进，请用户结束 rebase / bisect 后再自己快进。
+   5. 快进成功后，用 `git rev-parse --short refs/heads/<baseRefName>` 取实际结果写进汇报，不要直接写 `<base-new-oid>`。
 
-只清理这个流程里产生的东西：不动当前会话自己的 worktree 和分支，不动主 checkout，不动 base 分支。
+   绝不能动到用户手上的工作：不 stash、不 reset、不 checkout / switch 切分支，不用 `--force`、`+` 开头的 refspec 或 `--update-head-ok`，不 merge 非快进的提交。任何一步失败都只是跳过，不换别的办法绕过去。跳过的在汇报里写明原因，以及用户自己该怎么处理（比如处理完改动后在检出它的目录里 `git pull --ff-only <base-remote> refs/heads/<baseRefName>`，写全远程和分支，不依赖上游配置，分支同样写全 `refs/heads/`，否则远程有同名 tag 时会拉到 tag 并误报已是最新；不能快进的，先用 `git log --oneline <base-new-oid>..refs/heads/<baseRefName>` 看本地多出的提交，自己判断是本地有没推的提交还是远程被改写，再决定推送、rebase 还是对齐远程）。
 
-`gh pr merge`、`git branch -D`、`git push … --delete` 有意不放进免确认列表，执行时会弹权限确认。免确认列表按前缀匹配，放进去后 `gh pr merge --admin`、`git branch -D <base 分支>` 这类命令也会直接放行。同样的原因，`git worktree remove` 也不在列表里（放进去 `--force` 也会被放行）。用户在总结后的确认只批准了总结里列出的那几项，每条破坏性命令都要再经过一次权限确认，这是有意的。命令只能用上面写出的形式：合并不加 `--admin`，只删第 0 步记下的子会话分支。
+只清理这个流程里产生的东西：不动当前会话自己的 worktree 和分支（base 分支例外：它检出在当前会话所在目录时，同样按第 6 小步快进），不动主 checkout 里未提交的改动；base 分支只做第 6 小步那种安全的快进（base 检出在主 checkout 时，快进会更新那里的文件），其余情况照旧不动。
 
-最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话、删了哪些本地分支 / worktree / 远程分支（删了 worktree 的，提一句里面被 git 忽略的文件也一起删了），以及哪些没清理成功、为什么。第 3 小步留下的 worktree 另外逐个列出路径、原因和 `status --short` 的输出，不受两三句话的限制。
+`gh pr merge`、`git branch -D`、`git push … --delete` 有意不放进免确认列表，执行时会弹权限确认。免确认列表按前缀匹配，放进去后 `gh pr merge --admin`、`git branch -D <base 分支>` 这类命令也会直接放行。同样的原因，`git worktree remove` 也不在列表里（放进去 `--force` 也会被放行），`git -C <path> …` 开头的命令也一条都不放进去（`git -C` 前缀会放行任意 git 命令），第 6 小步的 `git -C <path> merge --ff-only` 执行时同样会弹权限确认。例外是第 6 小步里 base 没被检出时更新分支引用的那条 `git fetch`：它被 `Bash(git fetch:*)` 放行，不会弹确认。这可以接受，因为不带 `+` 时它只能快进，git 也会拒绝更新被检出的分支；但前缀匹配同样会放行 `+` 开头的 refspec、`--update-head-ok` 这类强制写法，所以这条命令只能用上面写出的形式。用户在总结后的确认只批准了总结里列出的那几项，每条破坏性命令都要再经过一次权限确认，这是有意的。命令只能用上面写出的形式：合并不加 `--admin`，只删第 0 步记下的子会话分支。
+
+最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话、删了哪些本地分支 / worktree / 远程分支（删了 worktree 的，提一句里面被 git 忽略的文件也一起删了），本地 `<baseRefName>` 快进到了哪个提交（短 SHA）或为什么跳过、用户该怎么处理，以及哪些没清理成功、为什么。第 3 小步留下的 worktree 另外逐个列出路径、原因和 `status --short` 的输出，不受两三句话的限制。
