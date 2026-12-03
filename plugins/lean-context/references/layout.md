@@ -182,16 +182,6 @@
 - **代码注释守本分**：只收"读这段代码的人此刻需要知道的"，1–3 行：做什么、坑、最多一句理由，紧贴相关代码。讲"这段代码在做什么、怎么用"的注释不受限制，不归本规范管。
 - **不碰用户级配置**：不改 `~/.claude/CLAUDE.md`、`~/.claude/settings.json`。
 
-## 旧版的项目文档
-
-0.9.x 及更早的插件会建项目文档目录 `context-docs/`（更早叫 `.context/`），在注释、rule、CLAUDE.md 里留「重点 + 什么时候读 + 路径」的指针，并用领域索引 rule（`.claude/rules/<领域>/context-index.md`）和文档入口（`context-docs/README.md`）登记文档。0.10.0 起不再有这些东西，整理时按下面处理（具体步骤在 `/lean-context:organize` 里，只能由用户输入调用；其他时候碰到这些不自己迁移，提醒用户跑它）：
-
-- **指针**：原处的「重点」就是结论，留下；「什么时候读 + 路径」删掉。重点本身是经过或状态的（「2026-10 起改成 X」「尚未部署」），按准入门槛重过，改写成结论或删掉。指到的文档已经不在了的指针同样处理。
-- **文档**：每份读一遍，找出其中过得了门槛、而原处的重点里还没有的结论，按判据阶梯放到原处或别处；其余（经过、状态、实测流水、表格）不迁移。然后删掉文档。文档全文留在 git 历史里，`git log --all -- <文档路径>` 找得回来。被代码字符串（日志、报错提示、测试数据）提到的文档，删之前先由用户改掉那些字符串：改它们要动可执行代码。
-- **领域索引 rule**：每一行的重点按判据阶梯重过一遍，过了门槛的放到该放的地方（多半是一条窄 rule 或某处注释），然后删掉索引 rule。
-- **文档入口、根 CLAUDE.md 里指向它的那一行，以及指向整个文档目录的行**（「本包的历史决策在 …」）：入口里的重点同上处理，然后一起删掉。
-- **按类型分目录的旧文档**（`context/decisions/`、`decisions/`、`adr/` 这类）和放在 `.claude/` 下的文档：更早的插件版本往这两种地方放过文档。有「重点 + 路径」的指针指向它、确认没有被代码读取的，同文档；团队自己维护的 ADR、别的工具放的文件不归本规范管，不动。
-
 ## hook
 
 插件带一个 hook，可以用环境变量关掉：
@@ -206,7 +196,7 @@
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [路径] [--comments]
 ```
 
-检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；CLAUDE.md、`CLAUDE.local.md`、rule、skill、子代理和命令的定义里还写着插件旧名的行（`context-keeper`、`record-context`、`organize-context`，代码块里的也算，文件路径里的不算；项目自己有同名 skill 或命令的，不带插件前缀的写法不算），`.claude/settings*.json`（被 `.gitignore` 忽略的也查）里启用的还是 `context-keeper@…`（警告，值为 `false` 的不算）、用着旧环境变量名 `CONTEXT_KEEPER_COMMENT_HOOK` 或还有 `context-keeper:…` 的权限规则（提示）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 被 `.gitignore` 忽略；旧版的项目文档目录（`context-docs/`、`.context/`），疑似按类型分的文档目录和放在 `.claude/` 下的文档（提示，是不是旧版文档由人确认）；CLAUDE.md、rule、skill、子代理和命令的定义、源码注释里指向旧版文档目录的指针（按文件汇总行号；源码按所在语言的注释语法认注释）；这些 Markdown 的代码块里提到旧版文档目录的行（提示）；仓库里还有旧版文档时，可执行的行（字符串、命令参数、配置值、ignore 规则）和别的 Markdown（README、对外文档）里提到它的行（提示）。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。
+检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 被 `.gitignore` 忽略。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。
 
 **修剪候选**另列一块，按「准入门槛」和「记录的单位」找可能该删的东西，不计入错误、警告的计数，也不影响退出码：
 
@@ -214,6 +204,6 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [路径] [--comments]
 - 强调泛滥（提示）：一条 rule 的正文里 ⚠ 和加粗加起来超过两处（常驻加载的 rule 也查）
 - 叙述形态（提示）：CLAUDE.md、rule、skill 里带完整日期（`2026-09-25`）、状态词（「已上线」「尚未部署」「待办」）或叙述词（「以前」「曾经」「后来」「当时」「一度」「改回」）的行，按文件汇总。只标年月的观测日期（「2026-11 实测」）不算
 
-输出开头是每个 CLAUDE.md 的行数（被 `.gitignore` 忽略的 `CLAUDE.local.md` 也列出来，整个被忽略的目录里的不算），然后是每个作用域的规模：rule 条数和正文行数（不算 frontmatter 和空行；没有 `paths`、常驻加载的 rule 也算在内）、skill 数、旧版文档数、指向旧版文档的指针行数。整理前后各跑一次，对比效果。
+输出开头是每个 CLAUDE.md 的行数（被 `.gitignore` 忽略的 `CLAUDE.local.md` 也列出来，整个被忽略的目录里的不算），然后是每个作用域的规模：rule 条数和正文行数（不算 frontmatter 和空行；没有 `paths`、常驻加载的 rule 也算在内）、skill 数。整理前后各跑一次，对比效果。
 
 脚本的判断是机械的：「警告」「提示」要结合上下文看（比如 glob 指向的生成物、确实该常驻的 rule），「错误」基本都要处理。有错误时退出码为 1。`node` 不可用时按本规范手工检查。脚本没有依赖，用户想接进 CI 时把 `check.mjs` 连同 `lib/` 目录一起复制进项目。

@@ -1,28 +1,13 @@
 // lib/ 里纯函数的单元测试：Markdown 正文行、路径段、源码里哪些位置是注释
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proseLines, segmentIndex, segmentIndexes } from '../scripts/lib/markdown.mjs';
+import { proseLines, segmentIndex } from '../scripts/lib/markdown.mjs';
 import { analyzeComments, langFor, scanSource } from '../scripts/lib/comments.mjs';
 
-// 旧版文档目录名拆开写，理由见 check.test.mjs
-const DOCS = ['context', 'docs'].join('-');
-const DOT = ['', 'context'].join('.');
-
 test('segmentIndex 只认完整的目录名', () => {
-  const p = `a/${DOCS}/x/user-${DOCS}/${DOCS}/y.md`;
-  assert.equal(segmentIndex(p, `${DOCS}/`), 2);
-  assert.equal(segmentIndex(`user-${DOCS}/y.md`, `${DOCS}/`), -1);
-  assert.equal(segmentIndex(`cat "user-${DOCS}/y.md"`, `${DOCS}/`, true), -1);
-  assert.equal(segmentIndex(`cat "${DOCS}/y.md"`, `${DOCS}/`, true), 5);
-  assert.equal(segmentIndex(`见（${DOCS}/y.md）`, `${DOCS}/`, true), 2);
-  // 一行里的每一处都要：同一行可以既有字符串里的路径，也有注释里的指针
-  assert.deepEqual(segmentIndexes(`"${DOCS}/a" // ${DOCS}/b x-${DOCS}/c`, `${DOCS}/`, true), [1, DOCS.length + 8]);
-  // 正则里转义的点后面的不是路径
-  assert.equal(segmentIndex(`re = /\\${DOT}\//`, `${DOT}/`, true), -1);
-  // 取属性再做除法不是路径；括号、引号里的路径照认
-  assert.equal(segmentIndex(`const v = getApp()${DOT}/2;`, `${DOT}/`, true), -1);
-  assert.equal(segmentIndex(`const v = a?${DOT}/n + b[0]${DOT}/n;`, `${DOT}/`, true), -1);
-  assert.equal(segmentIndex(`[文档](${DOT}/api/x.md)`, `${DOT}/`, true), 5);
+  assert.equal(segmentIndex('a/.claude/x/my.claude/y.md', '.claude/'), 2);
+  assert.equal(segmentIndex('.claude/rules/a.md', '.claude/'), 0);
+  assert.equal(segmentIndex('my.claude/y.md', '.claude/'), -1);
 });
 
 test('proseLines 跳过缩进代码块，列表项里缩进的续行不算代码块', () => {
