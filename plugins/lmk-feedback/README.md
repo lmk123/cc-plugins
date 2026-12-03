@@ -13,8 +13,6 @@ skill 在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会
 /plugin install lmk-feedback@lmk123
 ```
 
-装过旧名 `feedback` 的，先 `/plugin uninstall feedback@lmk123` 再装：改名后市场里没有 `feedback` 了，旧插件更新不到新版本。
-
 ## 用法
 
 ```
