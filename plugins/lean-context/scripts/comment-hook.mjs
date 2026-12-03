@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PostToolUse hook：Write / Edit / MultiEdit 新写入了长注释块时，提醒 Claude 注释只留一条结论和最多一句理由，经过留给 commit 和 PR。
-// 只提醒，不阻断。设环境变量 LEAN_CONTEXT_COMMENT_HOOK=0 可关闭；旧名 CONTEXT_KEEPER_COMMENT_HOOK=0 仍认，两个有一个是 0 就关。
+// 只提醒，不阻断。设环境变量 LEAN_CONTEXT_COMMENT_HOOK=0 可关闭；旧名 CONTEXT_KEEPER_COMMENT_HOOK 仍认，新名设了值时以新名为准。
 //
 // 做法：对写入后的整个文件找注释块，块里至少一半的行是这次新写的才提醒。
 // "新写的行"优先取 tool_response.structuredPatch 里的 `+` 行；改个别词、整段挪位置或改缩进都不算新写。
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { findCommentBlocks } from './lib/comments.mjs';
 import { NOT_CODE_DIR_RE } from './lib/markdown.mjs';
 
-if ([process.env.LEAN_CONTEXT_COMMENT_HOOK, process.env.CONTEXT_KEEPER_COMMENT_HOOK].includes('0')) process.exit(0);
+if ((process.env.LEAN_CONTEXT_COMMENT_HOOK || process.env.CONTEXT_KEEPER_COMMENT_HOOK) === '0') process.exit(0);
 
 let input;
 try {

@@ -308,6 +308,45 @@ test('rule、skill 里的旧 skill 名、照旧名半改的命令和代码块里
   assert.doesNotMatch(hits[0].msg, /templates\.md/);
 });
 
+test('包级 CLAUDE.md 报插件旧名时不提「更多上下文」的模板，根 CLAUDE.md 才提', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 装了 ${OLD} 插件\n`,
+    'apps/web/CLAUDE.md': `# web\n\n- 用 ${OLD} 记\n`,
+  }));
+  assert.deepEqual(files(r, 'legacy-name'), ['CLAUDE.md', 'apps/web/CLAUDE.md']);
+  const msg = (file) => of(r, 'legacy-name').find((f) => f.file === file).msg;
+  assert.match(msg('CLAUDE.md'), /templates\.md/);
+  assert.doesNotMatch(msg('apps/web/CLAUDE.md'), /templates\.md/);
+});
+
+test('项目自己有同名 skill 或命令时，不带插件前缀的写法不报，带前缀的和插件旧名照报', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.claude/skills/record-context/SKILL.md': '---\nname: record-context\ndescription: 记录会话上下文。用户要求记录时使用。\n---\n\n1. 导出\n',
+    '.claude/commands/ops/organize-context.md': '整理运维上下文\n',
+    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 记录用 \`record-context\`，整理用 \`/organize-context\`\n- 旧的 \`/lean-context:organize-context\`\n- 旧的 ${OLD}:record-context\n`,
+  }));
+  const hits = of(r, 'legacy-name');
+  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 8]]);
+  assert.match(hits[0].msg, /第 8、9 行/);
+});
+
+test('settings.json 里启用旧插件名报警告，旧环境变量名报提示', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const ENV = ['CONTEXT', 'KEEPER', 'COMMENT', 'HOOK'].join('_');
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.claude/settings.json': `{\n  "env": { "${ENV}": "0" },\n  "enabledPlugins": {\n    "${OLD}@lmk123": true,\n    "${OLD}-extra@other": true\n  }\n}\n`,
+  }));
+  const hits = of(r, 'legacy-name');
+  assert.deepEqual(hits.map((f) => [f.level, f.file, f.line]), [['warn', '.claude/settings.json', 4], ['info', '.claude/settings.json', 2]]);
+  assert.match(hits[0].msg, /lean-context@/);
+  assert.equal(r.status, 0);
+});
+
 test('没被 .gitignore 忽略的 CLAUDE.local.md 报警告，忽略了的不报', () => {
   const local = { 'CLAUDE.local.md': '- 定价先看竞品\n', 'apps/web/CLAUDE.local.md': '- 定价先看竞品\n' };
   const r = check(makeRepo({ ...CLEAN, ...local }));

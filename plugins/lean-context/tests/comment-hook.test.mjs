@@ -34,14 +34,15 @@ test('旧版文档目录和 .claude/ 下的文件不管', () => {
   assert.equal(commentHook(t, { file: '.claude/hooks/a.sh', response: created }), null);
 });
 
-test('环境变量关 hook：新名、旧名有一个是 0 就不提醒，都不是 0 照常提醒', () => {
+test('环境变量关 hook：新名设了值以新名为准，没设（或为空）才看旧名', () => {
   const t = makeRepo({ 'src/long.ts': '// 一\n// 二\n// 三\n// 四\nconst A = 1;\n' });
   const run = (env) => commentHook(t, { file: 'src/long.ts', response: created, env });
   const OLD = ['CONTEXT', 'KEEPER', 'COMMENT', 'HOOK'].join('_');
   assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '0' }), null);
   assert.equal(run({ [OLD]: '0' }), null);
   assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '', [OLD]: '0' }), null);
-  assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '1', [OLD]: '0' }), null);
+  assert.ok(run({ LEAN_CONTEXT_COMMENT_HOOK: '1', [OLD]: '0' }));
+  assert.equal(run({ LEAN_CONTEXT_COMMENT_HOOK: '0', [OLD]: '1' }), null);
   assert.ok(run({ LEAN_CONTEXT_COMMENT_HOOK: '1' }));
   assert.ok(run({}));
 });

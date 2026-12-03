@@ -118,10 +118,11 @@ claude plugin install lean-context@lmk123
 ```
 
 - 当初用 `--scope project` 或 `--scope local` 装的，卸载和安装都要带同样的 `--scope`，否则 `uninstall` 会报插件没装，`install` 会装到用户范围。
-- 项目 `.claude/settings.json` 的 `enabledPlugins` 里的 `context-keeper@lmk123` 改成 `lean-context@lmk123`。
+- 市场已经更新过（手动更新过，或开着自动更新）的，照样先跑 `uninstall`。它报错卸不掉的话，到对应范围的 settings 里把 `enabledPlugins` 中的 `context-keeper@lmk123` 那一项删掉：用户范围是 `~/.claude/settings.json`，`project` 是项目的 `.claude/settings.json`，`local` 是 `.claude/settings.local.json`。然后再装 lean-context。
+- 项目 `.claude/settings.json` 的 `enabledPlugins` 里的 `context-keeper@lmk123` 改成 `lean-context@lmk123`。检查脚本会报出来，但 `/lean-context:organize` 不改 settings，要你自己改。
 - 两个 skill 去掉了 `-context` 后缀：`record-context` 改为 `record`（全名 `lean-context:record`），整理命令改为 `/lean-context:organize`。
-- 关 comment hook 的环境变量改为 `LEAN_CONTEXT_COMMENT_HOOK=0`，旧名 `CONTEXT_KEEPER_COMMENT_HOOK` 暂时仍然认。
-- 根 CLAUDE.md「更多上下文」里的写入约定还写着「装了 context-keeper 插件」的，Claude 会以为插件没装。检查脚本会报「插件旧名」（CLAUDE.md、rule、skill 里写着旧名的行都报，代码块里的也算），下次跑 `/lean-context:organize` 时会换掉，也可以手动改：插件名换成 lean-context，`record-context` 换成 `lean-context:record`，`/context-keeper:organize-context` 换成 `/lean-context:organize`（不是 `/lean-context:organize-context`）。
+- 关 comment hook 的环境变量改为 `LEAN_CONTEXT_COMMENT_HOOK=0`，旧名 `CONTEXT_KEEPER_COMMENT_HOOK` 暂时仍然认；两个都设了的以新名为准。
+- 根 CLAUDE.md「更多上下文」里的写入约定还写着「装了 context-keeper 插件」的，Claude 会以为插件没装。检查脚本会报「插件旧名」（CLAUDE.md、rule、skill 里写着旧名的行都报，代码块里的也算；项目自己有叫 `record-context`、`organize-context` 的 skill 或命令时，不带插件前缀的同名写法不报），下次跑 `/lean-context:organize` 时会换掉，也可以手动改：插件名换成 lean-context，`record-context` 换成 `lean-context:record`，`/context-keeper:organize-context` 换成 `/lean-context:organize`（不是 `/lean-context:organize-context`）。
 
 ## 从 0.10.x 升级
 
