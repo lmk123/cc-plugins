@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// context-keeper 结构检查：把规范里能确定性校验的部分交给脚本，模型只处理需要判断的部分。
+// lean-context 结构检查：把规范里能确定性校验的部分交给脚本，模型只处理需要判断的部分。
 // 无第三方依赖。复制进项目接 CI 时连同 lib/ 目录一起复制。
 //
 // 用法：node check.mjs [路径] [--comments] [--json]
@@ -236,13 +236,13 @@ function parseFrontmatter(text) {
     const q = t.match(/^(["'])(.*?)\1/);
     return q ? q[0] : t.replace(/\s+#.*$/, '').replace(/^#.*$/, '');
   };
-  const res = { paths: null, description: null, body: lines.slice(end + 1) };
+  const res = { paths: null, description: null, name: null, body: lines.slice(end + 1) };
   for (let i = 0; i < fm.length; i++) {
-    const m = fm[i].match(/^(paths|description)\s*:\s*(.*)$/);
+    const m = fm[i].match(/^(paths|description|name)\s*:\s*(.*)$/);
     if (!m) continue;
     const [, key] = m;
     const rest = noComment(m[2]);
-    if (key === 'description') { res.description = unq(rest); continue; }
+    if (key === 'description' || key === 'name') { res[key] = unq(rest); continue; }
     if (rest.startsWith('[')) {
       res.paths = splitTopLevel(rest.replace(/^\[|\]$/g, '')).map(unq).filter(Boolean);
     } else if (rest) {
@@ -399,7 +399,7 @@ for (const rule of rules) {
   const bodyLines = body.filter((l) => l.trim()).length;
   ruleBodyLines.set(rule, bodyLines);
   if (INDEX_RULE_RE.test(rule)) {
-    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /context-keeper:organize-context 处理）');
+    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /lean-context:organize 处理）');
     continue;
   }
   if (bodyLines > RULE_MAX_LINES) {
@@ -641,7 +641,7 @@ for (const dir of [...legacyDocs.keys(), ...ignoredLegacyDirs]) {
   scopes.add(dir.slice(0, dir.slice(0, -1).lastIndexOf('/') + 1));
 }
 for (const [dir, list] of legacyDocs) {
-  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /context-keeper:organize-context 处理，文档多的按领域分批）`);
+  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /lean-context:organize 处理，文档多的按领域分批）`);
 }
 for (const dir of ignoredLegacyDirs) {
   if (legacyDocs.has(dir)) continue;
@@ -700,6 +700,76 @@ for (const f of MD_SOURCES) {
     add('info', 'legacy-code-block', f, `代码块里有 ${code.length} 行提到旧版文档目录：${lineList(code)}。文档删掉后这些路径会指空：是要照着执行的命令（读文件、传路径）就改掉，只是示例的不用动`, code[0]);
   }
 }
+// ---------- 插件旧名 ----------
+// 1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉 -context 后缀。Claude 会加载的 Markdown 里还写着旧名的行
+// （主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装、找不到 skill。
+// 代码块里的也报：多半是照着执行的安装命令或配置。organize-context 连同照旧名半改的 lean-context:organize-context 一起认。
+// 项目自己有同名 skill / 命令时，不带插件前缀的 record-context、organize-context 指的是它，不报。
+// 只认这个仓库里的（skill 按目录名和 frontmatter 的 name 都认）；用户级 ~/.claude 下的不读，结果不随机器变。
+// 文件路径里的不算（scripts/organize-context.sh、.claude/skills/record-context/）：那是项目自己的文件，照对应改名会指空
+const OLD_NAME_RE = /(?<![\w-]|[\w.-]\/)(?:(lean-context:)?(record-context|organize-context)|context-keeper)(?![\w-]|\.\w|\/)/gi;
+const ownCommandNames = new Set(OWN.flatMap((f) => {
+  const m = f.match(/(?:^|\/)\.claude\/(?:skills\/([^/]+)\/SKILL\.md|commands\/(?:.+\/)?([^/]+)\.(?:md|mdx|markdown))$/i);
+  if (!m) return [];
+  const names = [m[1] || m[2]];
+  if (m[1]) { const fm = parseFrontmatter(read(f) ?? ''); if (fm?.name) names.push(fm.name); }
+  return names.map((n) => n.toLowerCase());
+}));
+const mentionsOldName = (line) => [...line.matchAll(OLD_NAME_RE)].some(([, prefix, skill]) => !skill || prefix || !ownCommandNames.has(skill.toLowerCase()));
+const ROOT_CLAUDE_MD_RE = /^(\.claude\/)?CLAUDE\.md$/;
+// 「更多上下文」一节的行号（从 1 起）：到下一个同级或更高级的标题为止，代码块里的 # 不算标题
+function moreContextLines(f) {
+  const out = new Set();
+  let level = 0;
+  for (const [line, i] of prose(f) ?? []) {
+    const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
+    if (h && (!level || h[1].length <= level)) { level = h[2].includes('更多上下文') ? h[1].length : 0; continue; }
+    if (level) out.add(i + 1);
+  }
+  return out;
+}
+for (const f of MD_SOURCES) {
+  const text = read(f);
+  if (text === null) continue;
+  const hits = [];
+  text.split(/\r?\n/).forEach((line, i) => { if (mentionsOldName(line)) hits.push(i + 1); });
+  if (!hits.length) continue;
+  const section = ROOT_CLAUDE_MD_RE.test(f) ? moreContextLines(f) : new Set();
+  const template = hits.some((n) => section.has(n)) ? '；「更多上下文」里的写入约定按 templates.md 的模板整行换掉' : '';
+  const who = isLocalMd(f) ? '只留本机的文件，由用户自己改' : '由用户输入 /lean-context:organize 处理，也可以手动改';
+  add('warn', 'legacy-name', f, `${lineList(hits)}还写着插件旧名：1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉了 -context 后缀，照旧名 Claude 找不到插件和 skill。按整个写法换，不要逐词替换：record-context 连同前面的 context-keeper: 或 lean-context: 前缀换成 lean-context:record，organize-context 连同前缀和 / 换成 /lean-context:organize，剩下的 context-keeper 换成 lean-context${template}（${who}）`, hits[0]);
+}
+// settings 里启用的还是旧名时，市场更新后 Claude Code 直接跳过这个插件、不提示，队友那边插件悄悄失效。按文本逐行找，带注释的 JSON 也能查。
+// settings.local.json 一般被 .gitignore 忽略（--scope local 装的写在这里），不在 OWN 里，像 CLAUDE.local.md 一样单独列出来。值是 false 的已经停用，不报。
+// 整个 .claude/ 被忽略时 --directory 只给出目录名，要自己拼上文件名；别的被忽略的目录（dist/、别的 worktree）不往里找
+const SETTINGS_RE = /(^|\/)\.claude\/settings(\.local)?\.json$/;
+function ignoredSettings() {
+  if (!IS_GIT) return [];
+  const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--', '*.claude/settings.local.json', '*.claude/settings.json']);
+  return r.stdout.split('\0')
+    .flatMap((f) => (/(^|\/)\.claude\/$/.test(f) ? [`${f}settings.json`, `${f}settings.local.json`] : [f]))
+    .filter((f) => SETTINGS_RE.test(f) && !isThirdParty(f) && fs.existsSync(path.join(ROOT, f)));
+}
+for (const f of [...new Set([...OWN.filter((x) => SETTINGS_RE.test(x)), ...ignoredSettings()])].sort()) {
+  const lines = (read(f) ?? '').split(/\r?\n/);
+  const plugin = [], env = [], perm = [];
+  lines.forEach((line, i) => {
+    if (/"context-keeper@[^"]*"(?!\s*:\s*false\b)/i.test(line)) plugin.push(i + 1);
+    if (/\bCONTEXT_KEEPER_COMMENT_HOOK\b/.test(line)) env.push(i + 1);
+    // 权限规则 Skill(context-keeper:record-context) 这类：改名后匹配不上新 skill，会重新弹确认
+    if (/(?<![\w-])context-keeper:/i.test(line)) perm.push(i + 1);
+  });
+  if (plugin.length) {
+    add('warn', 'legacy-name', f, `${lineList(plugin)}启用的还是 context-keeper@…：1.0.0 起改名为 lean-context，市场里已经没有旧名，Claude Code 会直接跳过它、不提示。改成 lean-context@<同一个市场名>（settings 由用户自己改）`, plugin[0]);
+  }
+  if (env.length) {
+    add('info', 'legacy-name', f, `${lineList(env)}用的是旧环境变量名 CONTEXT_KEEPER_COMMENT_HOOK：现在仍然认，建议改成 LEAN_CONTEXT_COMMENT_HOOK（settings 由用户自己改）`, env[0]);
+  }
+  if (perm.length) {
+    add('info', 'legacy-name', f, `${lineList(perm)}还写着 context-keeper:… 的权限规则：改名后匹配不上 lean-context 的 skill，Claude 用到时会重新弹确认。context-keeper:record-context 改成 lean-context:record，context-keeper:organize-context 改成 lean-context:organize（settings 由用户自己改）`, perm[0]);
+  }
+}
+
 const hasLegacyDocs = legacyDocs.size > 0 || ignoredLegacyDirs.size > 0;
 for (const f of othersMentioningLegacy()) {
   const text = readRaw(f);
@@ -803,7 +873,7 @@ if (WANT_JSON) {
   console.log(JSON.stringify({ root: ROOT, filter: FILTER || null, claudeMd: claudeMdStats, scale, findings, counts, pruneCounts }, null, 2));
 } else {
   const label = { error: '错误', warn: '警告', info: '提示' };
-  console.log(`context-keeper check：${ROOT}${FILTER ? `（只看 ${FILTER}）` : ''}`);
+  console.log(`lean-context check：${ROOT}${FILTER ? `（只看 ${FILTER}）` : ''}`);
   const stats = claudeMdStats.filter((s) => inScope(s.file));
   if (stats.length) console.log(`CLAUDE.md 行数：${stats.map((s) => `${s.file} ${s.lines}`).join('；')}`);
   console.log(`规模：${scale.map((x) => {

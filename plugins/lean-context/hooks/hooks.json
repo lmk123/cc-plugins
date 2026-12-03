@@ -1,5 +1,5 @@
 {
-  "description": "写入长注释块时提醒注释只留一条结论和最多一句理由，经过、状态、数字表留给 commit 和 PR（CONTEXT_KEEPER_COMMENT_HOOK=0 关闭）",
+  "description": "写入长注释块时提醒注释只留一条结论和最多一句理由，经过、状态、数字表留给 commit 和 PR（LEAN_CONTEXT_COMMENT_HOOK=0 关闭）",
   "hooks": {
     "PostToolUse": [
       {
