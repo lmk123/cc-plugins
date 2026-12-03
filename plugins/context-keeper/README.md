@@ -75,7 +75,7 @@ monorepo 中，只涉及一个包的内容放进该包自己的 `CLAUDE.md`、`.
 
 **整理与体检**
 
-- `organize-context`：把现有项目整理成这套结构，已经在用的项目则做体检，默认以删减为目标。也会把旧版插件留下的 `context-docs/` 迁走：过得了门槛的结论放回原处，其余随文档一起删掉。始终在 plan mode 里出计划（不在会先进入），批准后才动文件。也能把自动记忆里与环境无关的内容沉淀进项目。
+- `/context-keeper:organize-context`：只能由你手动输入调用，Claude 不会自行触发。把现有项目整理成这套结构，已经在用的项目则做体检，默认以删减为目标。也会把旧版插件留下的 `context-docs/` 迁走：过得了门槛的结论放回原处，其余随文档一起删掉。始终在 plan mode 里出计划（不在会先进入），批准后才动文件。也能把自动记忆里与环境无关的内容沉淀进项目。
 - `scripts/check.mjs`：确定性检查，skill 会自动调用，也可以手动跑：
 
   ```bash
@@ -107,6 +107,10 @@ const MAX_RETRY = 3;
 
 "以前是 5 次、出过一次事故"是经过，留给 commit；熔断方案怕有人重新提，写成一条「别做」；退避读代码就看得出来，删掉。
 
+## 从 0.10.x 升级
+
+0.11.0 起 `organize-context` 只能由你输入 `/context-keeper:organize-context` 调用：说「整理一下 CLAUDE.md」「把记忆沉淀进项目」，Claude 不会再自己开始整理，只会提醒你输入这条命令。旧版文档分批迁移的下一轮写成 `/context-keeper:organize-context 接着迁移`，上一轮带了路径的照样带上。
+
 ## 从 0.9.x 及更早版本升级
 
 0.10.0 取消了项目文档目录 `context-docs/`，以及围绕它的指针、领域索引 rule、文档入口、pointer-guard hook 和 doc hook。
@@ -115,10 +119,10 @@ const MAX_RETRY = 3;
 
 - 规范：记录的单位改成「一条结论」，准入门槛加上「读仓库推不出来」；去处只剩 CLAUDE.md、注释、rule、skill；不再写指针
 - `record-context`：经过、状态、流水不进仓库；不再建文档
-- `organize-context`：迁移旧文档：每份文档里过得了门槛、原处还没有的结论放回原处，其余随文档删掉；指针只留重点，删掉「什么时候读 + 路径」；领域索引 rule 和文档入口逐行重过门槛后删掉。文档多的项目按领域分批
+- `/context-keeper:organize-context`：迁移旧文档：每份文档里过得了门槛、原处还没有的结论放回原处，其余随文档删掉；指针只留重点，删掉「什么时候读 + 路径」；领域索引 rule 和文档入口逐行重过门槛后删掉。文档多的项目按领域分批
 - 检查脚本：去掉文档、指针、入口相关的检查；新增「旧版文档目录」「旧版指针」和修剪候选「叙述形态」
 - hook：删掉 pointer-guard 和 doc hook，只留 comment hook
 
-升级后跑一次 `organize-context`，它会按领域列出迁移计划，批准后执行。删掉的文档留在 git 历史里，`git log --all -- <文档路径>` 找得回来。
+升级后跑一次 `/context-keeper:organize-context`，它会按领域列出迁移计划，批准后执行。删掉的文档留在 git 历史里，`git log --all -- <文档路径>` 找得回来。
 
 完整规范见 [references/layout.md](references/layout.md)，模板见 [references/templates.md](references/templates.md)。
