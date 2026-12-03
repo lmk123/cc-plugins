@@ -288,7 +288,24 @@ test('CLAUDE.md 里写着插件旧名的行按文件汇总报警告，名字里�
   const hits = of(r, 'legacy-name');
   assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 6], ['pkg/CLAUDE.local.md', 1]]);
   assert.match(hits[0].msg, /第 6、7 行/);
+  assert.match(hits[0].msg, /\/lean-context:organize，/);
+  assert.match(hits[0].msg, /templates\.md/);
+  assert.doesNotMatch(hits[1].msg, /templates\.md|organize 处理/);
   assert.equal(r.counts.warn, 2);
+});
+
+test('rule、skill 里的旧 skill 名、照旧名半改的命令和代码块里的旧名也报', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.claude/rules/styling/tokens.md': '---\npaths:\n  - "src/styles/*.css"\n---\n\n改 token 后必须跑 `pnpm tokens:build`，新坑用 `record-context` 记。\n',
+    '.claude/skills/release/SKILL.md': `---\nname: release\ndescription: 发布到生产环境。用户要求发布时使用。\n---\n\n1. 跑 \`pnpm release\`\n2. 整理用 \`/lean-context:organize-context\`\n\n\`\`\`bash\nclaude plugin install ${OLD}@lmk123\n\`\`\`\n`,
+    '.claude/skills/notes/SKILL.md': '---\nname: notes\ndescription: 记会议纪要。用户要求记纪要时使用。\n---\n\n用 my-record-context-tool 导出\n',
+  }));
+  const hits = of(r, 'legacy-name');
+  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['.claude/rules/styling/tokens.md', 6], ['.claude/skills/release/SKILL.md', 7]]);
+  assert.match(hits[1].msg, /第 7、10 行/);
+  assert.doesNotMatch(hits[0].msg, /templates\.md/);
 });
 
 test('没被 .gitignore 忽略的 CLAUDE.local.md 报警告，忽略了的不报', () => {

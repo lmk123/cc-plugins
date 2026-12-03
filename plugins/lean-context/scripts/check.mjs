@@ -528,7 +528,6 @@ function legacyLines(f) {
 const BEFORE = '以前(?![缀置者端])';
 const REASON_RE = new RegExp(String.raw`(因为|当初(?!始)|${BEFORE}|原因是|由于|\bbecause\b|\bpreviously\b)`, 'i');
 const lineList = (nums) => `第 ${nums.slice(0, 15).join('、')}${nums.length > 15 ? ' …' : ''} 行`;
-const OLD_PLUGIN_RE = /(?<![\w-])context-keeper(?![\w-])/i;
 const claudeMdStats = [];
 const reasonLines = new Map(); // CLAUDE.md -> 已报带原因的行（下标），叙述形态不再重复报
 for (const f of claudeMds) {
@@ -537,9 +536,6 @@ for (const f of claudeMds) {
   const lines = text.split(/\r?\n/);
   // 以换行结尾时 split 会多出一个空串，和 wc -l 对齐
   claudeMdStats.push({ file: f, lines: text ? lines.length - (/\n$/.test(text) ? 1 : 0) : 0 });
-  // 写着旧插件名的行（主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装
-  const oldName = (prose(f) || []).filter(([line]) => OLD_PLUGIN_RE.test(line)).map(([, i]) => i + 1);
-  if (oldName.length) add('warn', 'legacy-name', f, `${lineList(oldName)}还写着插件旧名 context-keeper：1.0.0 起改名为 lean-context，Claude 读到会以为插件没装。改成 lean-context；「更多上下文」里的写入约定按 templates.md 的模板整行换掉（里面的 skill 也从 record-context 改名为 lean-context:record）（由用户输入 /lean-context:organize 处理，也可以手动改）`, oldName[0]);
   // CLAUDE.local.md 是用户选了只留本机的内容，「移进 rule 或注释」等于把它公开，不报
   if (isLocalMd(f)) continue;
   const seen = new Set();
@@ -704,6 +700,22 @@ for (const f of MD_SOURCES) {
     add('info', 'legacy-code-block', f, `代码块里有 ${code.length} 行提到旧版文档目录：${lineList(code)}。文档删掉后这些路径会指空：是要照着执行的命令（读文件、传路径）就改掉，只是示例的不用动`, code[0]);
   }
 }
+// ---------- 插件旧名 ----------
+// 1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉 -context 后缀。Claude 会加载的 Markdown 里还写着旧名的行
+// （主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装、找不到 skill。
+// 代码块里的也报：多半是照着执行的安装命令或配置。organize-context 连同照旧名半改的 lean-context:organize-context 一起认
+const OLD_NAME_RE = /(?<![\w-])(context-keeper|record-context|organize-context)(?![\w-])/i;
+for (const f of MD_SOURCES) {
+  const text = read(f);
+  if (text === null) continue;
+  const hits = [];
+  text.split(/\r?\n/).forEach((line, i) => { if (OLD_NAME_RE.test(line)) hits.push(i + 1); });
+  if (!hits.length) continue;
+  const template = CLAUDE_MD_RE.test(f) && !isLocalMd(f) ? '；「更多上下文」里的写入约定按 templates.md 的模板整行换掉' : '';
+  const who = isLocalMd(f) ? '只留本机的文件，由用户自己改' : '由用户输入 /lean-context:organize 处理，也可以手动改';
+  add('warn', 'legacy-name', f, `${lineList(hits)}还写着插件旧名：1.0.0 起 context-keeper 改名为 lean-context，record-context 改为 lean-context:record，/context-keeper:organize-context 改为 /lean-context:organize，照旧名 Claude 找不到插件和 skill。按这个对应改掉${template}（${who}）`, hits[0]);
+}
+
 const hasLegacyDocs = legacyDocs.size > 0 || ignoredLegacyDirs.size > 0;
 for (const f of othersMentioningLegacy()) {
   const text = readRaw(f);
