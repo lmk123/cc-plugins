@@ -9,7 +9,6 @@ allowed-tools:
   - Bash(git log:*)
   - Bash(git ls-files:*)
   - Bash(git grep:*)
-  - Bash(find:*)
   - Bash(ls:*)
   - Bash(which -a pnpm)
   - Bash(command -v:*)
@@ -32,6 +31,7 @@ allowed-tools:
   - Bash(pnpm --filter * exec puppeteer browsers install:*)
   - Bash(pnpm --filter * exec cypress install)
   - Bash(pnpm --filter * exec cypress verify)
+  - Bash(pnpm dlx playwright@* install:*)
   - Bash(npm view:*)
   - Bash(npm root -g)
   - Bash(npm install -g pnpm@latest)
@@ -39,7 +39,7 @@ allowed-tools:
   - Bash(volta install pnpm@latest)
   - Bash(printf:*)
   - Bash(base64 -d)
-  - Bash(xxd -p)
+  - Bash(od -An -v -tx1)
   - Bash(tr -d:*)
   - Bash(brew --prefix)
   - Bash(brew list:*)
@@ -66,7 +66,7 @@ git status --short --branch
 git ls-files 'package.json' '*/package.json' 'pnpm-workspace.yaml' 'pnpm-lock.yaml' 'package-lock.json' 'npm-shrinkwrap.json' 'yarn.lock' 'bun.lock' 'bun.lockb'
 ```
 
-- 不是 git 仓库：照常做，汇报时说明没法用 git 对比改动。下文所有用 `git ls-files` / `git grep` 找文件的地方，改用 `find . -name node_modules -prune -o -name <文件名> -print` 这类写法（要排除 `node_modules`），不能因为 git 命令失败就当作没有这些文件。
+- 不是 git 仓库：照常做，汇报时说明没法用 git 对比改动。下文所有用 `git ls-files` / `git grep` 找文件的地方，改用 `find . -name node_modules -prune -o -name <文件名> -print` 这类写法（要排除 `node_modules`），不能因为 git 命令失败就当作没有这些文件。`find` 能带 `-delete`、`-exec`，所以没放进 `allowed-tools`，这时弹权限确认是有意的。
 - 任何一个 `package.json`（根目录和 workspace 里每个子包的都算）、`pnpm-lock.yaml`、`pnpm-workspace.yaml` 有未提交的改动：告诉用户升级会和这些改动混在一起，问要不要继续。其他文件有改动不用管。
 - 没有 `pnpm-lock.yaml`，`packageManager` 也不是 `pnpm@…`，而是有别的包管理器的锁文件（`package-lock.json`、`npm-shrinkwrap.json`、`yarn.lock`、`bun.lock`、`bun.lockb`）：告诉用户这个 skill 只管 pnpm 项目，停下。
 - 有 `pnpm-workspace.yaml` 就是 workspace（monorepo）。记下它的 `packages`，以及有没有 `catalog:` / `catalogs:`，后面要用。
@@ -97,8 +97,10 @@ npm view pnpm version
 
 ```bash
 which -a pnpm
-realpath "$(command -v pnpm)"
+command -v pnpm
 ```
+
+再把 `command -v pnpm` 输出的路径原样写进 `realpath <路径>` 单独跑，不要写成 `realpath "$(command -v pnpm)"`：`$(…)` 匹配不上 `allowed-tools`，会弹权限确认。没有 `realpath` 命令（macOS 13 之前）就用 `ls -l <路径>` 顺着符号链接一层层看到最终文件。
 
 `command -v pnpm` 什么都没输出时，先看官方脚本装的 pnpm 在不在。目录是 `$PNPM_HOME`，没设就用默认的 `~/Library/pnpm`（Linux 是 `~/.local/share/pnpm`）；可执行文件不同版本放的位置不一样，`<目录>/pnpm` 和 `<目录>/bin/pnpm` 都要用 `ls` 看。在的话说明 shell 的 `PATH` 没跟上（比如用户刚换了安装方式），后面用这个完整路径代替 `pnpm`，汇报时提醒用户重开终端；也不在就告诉用户没找到 pnpm，停下。
 
@@ -130,9 +132,10 @@ realpath "$(command -v pnpm)"
   npm view pnpm@<新版本> dist.integrity
   ```
 
-  得到 `sha512-<base64>`，转成十六进制：`printf '%s' '<base64>' | base64 -d | xxd -p | tr -d '\n'`，写成 `pnpm@<新版本>+sha512.<hex>`。原来带的是别的算法（`sha256.`、`sha1.` 等）就换成同样的写法，算不出来就去掉哈希，汇报时说明。
+  得到 `sha512-<base64>`，转成十六进制：`printf '%s' '<base64>' | base64 -d | od -An -v -tx1 | tr -d ' \n'`（`<base64>` 不含 `sha512-` 前缀；`od` 是 POSIX 自带的，精简 Linux 容器里也有，不用依赖随 vim 发的 `xxd`；`-v` 不能省，否则连续重复的字节会被折叠成 `*`），结果应是 128 个十六进制字符，写成 `pnpm@<新版本>+sha512.<hex>`。原来带的是别的算法（`sha256.`、`sha1.` 等）就换成同样的写法，算不出来就去掉哈希，汇报时说明。
 - `devEngines.packageManager`（`name` 是 `pnpm` 的那项）的 `version`。
-- `engines.pnpm`。它是对正在运行的 pnpm 的要求，pnpm 不会因为它自动换版本，所以版本号不能高于实际会运行的 pnpm：项目里有 `packageManager` / `devEngines.packageManager` 时 pnpm 会切到那个版本，按它们的新版本算；都没有时按 2.1 升级后全局 pnpm 的实际版本算（brew 没跟上时就是 brew 的版本，不是 `npm view` 的最新版）。否则后面的 `pnpm update` / `pnpm install` 会报 `ERR_PNPM_UNSUPPORTED_ENGINE`。
+- `volta.pnpm`。Volta 在项目里会强制用这里钉的版本，不改的话项目里跑的还是旧 pnpm，锁文件也由它生成。`volta` 里有 `extends` 的，顺着它指向的 JSON 文件找 `volta.pnpm`，一起改。
+- `engines.pnpm`。它是对正在运行的 pnpm 的要求，pnpm 不会因为它自动换版本，所以版本号不能高于实际会运行的 pnpm：项目里有 `packageManager` / `devEngines.packageManager` / `volta.pnpm` 时会切到那个版本，按它们的新版本算；都没有时按 2.1 升级后全局 pnpm 的实际版本算（brew 没跟上时就是 brew 的版本，不是 `npm view` 的最新版）。否则后面的 `pnpm update` / `pnpm install` 会报 `ERR_PNPM_UNSUPPORTED_ENGINE`。
 
 精确版本直接换成新版本；`^`、`~` 保留原来的写法，只换版本号，例如 `^9.15.0` → `^<新版本>`。`>=9` 这类只写了下限的范围不改：它声明的是最低支持版本，抬高会把还在用旧 pnpm 的协作者和 CI 挡在外面，在汇报里列出来让用户决定。
 
@@ -157,7 +160,7 @@ pnpm update --latest -r
 `--latest` 会把 `dependencies`、`devDependencies`、`optionalDependencies` 都升到最新，并按原来的写法（`^`、`~`、精确版本）改写 `package.json`。跑完逐项核对：
 
 - **workspace 依赖**：`workspace:` 开头的版本必须原样不变。被改成了 registry 上的版本号就改回去。
-- **catalog**：用了 `catalog:` 的，看 `pnpm-workspace.yaml` 里 catalog 的版本有没有跟着升。没升就用 `pnpm view <包> version` 查到最新版，按原写法改进 `pnpm-workspace.yaml`，再 `pnpm install`。参数里要求跳过的包不改；catalog 里的 `@types/node` 按下一条处理，不要直接改成最新。
+- **catalog**：子包 `package.json` 里 `catalog:` / `catalog:<名字>` 开头的版本也必须原样不变。有的 pnpm 版本会把它改写成具体版本号，这样子包就脱离了 catalog 管理：改回原来的 `catalog:` 写法，新版本写进 catalog。然后看 `pnpm-workspace.yaml` 里 catalog 的版本有没有跟着升。没升就用 `pnpm view <包> version` 查到最新版，按原写法改进 `pnpm-workspace.yaml`，再 `pnpm install`。参数里要求跳过的包不改；catalog 里的 `@types/node` 按下一条处理，不要直接改成最新。
 - **`@types/node`**：它要跟项目实际运行的 Node 大版本走（看 `.nvmrc`、`.node-version`、`engines.node`、`.tool-versions`、CI 里 `setup-node` 的 `node-version`），升到这个大版本里的最新版，不要越过它。项目里完全看不出 Node 版本时才升到最新。汇报时说明。
 - **不升的**：`peerDependencies` 是兼容范围声明，不改；git、`file:`、`link:`、tarball URL 这类依赖不改；`pnpm.overrides`、`overrides`、`resolutions` 不改。这些都在汇报里列出来，让用户自己决定。
 
@@ -184,7 +187,7 @@ pnpm outdated -r
 
 | 包 | 命令 |
 | --- | --- |
-| `playwright`、`@playwright/test`、`@vitest/browser-playwright`，以及用 playwright 做 provider 的 `@vitest/browser`（Vitest 3 及更早） | `pnpm exec playwright install <浏览器…>`，浏览器按 `playwright.config.*` 里 `projects` 用到的写（`chromium`、`firefox`、`webkit`；Vitest 看 `vitest.config.*` 里 `browser.instances` 的 `browser`），看不出来就不写，装默认全套。**不要**加 `--with-deps`：它会调用 `sudo` 装系统依赖，这里输不了密码。Linux 上缺系统依赖时，把 `sudo pnpm exec playwright install-deps <浏览器…>` 交给用户自己跑（当前已经是 root，比如在容器里，才自己加 `--with-deps`） |
+| `playwright`、`@playwright/test`、`@vitest/browser-playwright`，以及用 playwright 做 provider 的 `@vitest/browser`（Vitest 3 及更早） | `pnpm exec playwright install <浏览器…>`，浏览器按 `playwright.config.*` 里 `projects` 用到的写（`chromium`、`firefox`、`webkit`；Vitest 看 `vitest.config.*` 里 `browser.instances` 的 `browser`），看不出来就不写，装默认全套。**不要**加 `--with-deps`：它会调用 `sudo` 装系统依赖，这里输不了密码。Linux 上缺系统依赖时，把 `sudo pnpm exec playwright install-deps <浏览器…>` 交给用户自己跑（当前已经是 root，比如在容器里，才自己加 `--with-deps`）。`pnpm exec` 只找得到这个子包**直接**依赖的命令：`playwright` 只是间接依赖（比如只装了 `@vitest/browser-playwright`）时会报找不到 `playwright`，这时用 `pnpm why playwright` 查出它实际装的版本，改跑 `pnpm dlx playwright@<这个版本> install <浏览器…>`；版本必须和项目里的一致，浏览器才配得上，不要为此往 `package.json` 里加依赖 |
 | `puppeteer` | `pnpm exec puppeteer browsers install chrome`；代码里用了 `headless: 'shell'` 的再装 `chrome-headless-shell` |
 | `cypress` | `pnpm exec cypress install`，再 `pnpm exec cypress verify` |
 
