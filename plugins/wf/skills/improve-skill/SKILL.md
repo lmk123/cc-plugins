@@ -27,7 +27,7 @@ allowed-tools:
 - 否则看对话里用过哪些 skill：用户输入的斜杠命令、Skill 工具的调用。不算 `improve-skill` 自己。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
 - 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个 skill，拿到再继续。
 
-记下它的完整名字（插件 skill 带前缀，如 `wf:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。下文路径和分支名里的 `<name>` 都指去掉插件前缀的部分（`ppr`）。
+记下它的完整名字（插件 skill 带前缀，如 `wf:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。名字里有冒号不一定是插件 skill：项目和用户目录下子目录里的命令（如 `.claude/commands/frontend/foo.md`）也显示成 `frontend:foo`，是哪一类以 base directory 或第 3 步找到的文件路径为准。下文路径和分支名里的 `<name>`，插件 skill 指去掉插件前缀的部分（`ppr`），项目和用户的命令指它相对 `commands/` 的路径（`frontend/foo`）。
 
 ## 2. 复盘：哪里卡壳、哪里绕路
 
@@ -65,13 +65,15 @@ allowed-tools:
 
 - **项目 skill**：在当前仓库（根目录用 `git rev-parse --show-toplevel` 查）的 `.claude/skills/<name>/SKILL.md` 或 `.claude/commands/<name>.md`（monorepo 里也可能在子目录的 `.claude/` 下）。源头就是这个文件，原地改。
 - **用户 skill**：在 `~/.claude/skills/<name>/` 或 `~/.claude/commands/`。原地改。
-- **插件 skill**：base directory 形如 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/…`。这只是安装时拷过来的副本，本机也不一定有源仓库的 checkout，所以除了下面说的 `directory` 类型，都把源仓库重新克隆下来改：
-  1. 查源仓库地址：读 `~/.claude/plugins/known_marketplaces.json` 里 `<marketplace>` 的 `source`，`github` 类型取 `repo`（地址是 `https://github.com/<repo>.git`），`git` 类型取 `url`，有 `ref` 的一并记下。`directory` 类型（本地目录当市场）的 `path` 本身就是市场仓库在本机的 checkout，可能还有没推送的改动，所以不克隆：照第 2 小步算出 skill 在 `<path>` 里的位置，原地改那个文件，按项目 skill 交付，跳过第 3、4 小步（第 2 小步发现插件在另一个仓库的除外，照常往下走）。
+- **插件 skill**：base directory 形如 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/…`。插件里的命令（`commands/<name>.md`）加载时没有 base directory：在 `~/.claude/plugins/installed_plugins.json` 的 `plugins` 里找键为 `<plugin>@<marketplace>` 的安装记录（有多条时挑 `projectPath` 是当前项目的，没有就挑用户级的），它的 `installPath` 就是 `…/cache/<marketplace>/<plugin>/<version>`，下面用 `<installPath>/commands/<name>.md` 这个文件代替 base directory。这只是安装时拷过来的副本，本机也不一定有源仓库的 checkout，所以除了下面说的本地市场，都把源仓库重新克隆下来改：
+  1. 查源仓库地址：读 `~/.claude/plugins/known_marketplaces.json` 里 `<marketplace>` 的 `source`，`github` 类型取 `repo`（地址是 `https://github.com/<repo>.git`），`git` 类型取 `url`，有 `ref` 的一并记下。
+     - `directory` 类型（本地目录当市场）的 `path` 本身就是市场仓库在本机的 checkout，可能还有没推送的改动；指向本机一份 marketplace.json 文件的类型（如 `file`）同理，checkout 是这个文件所在的目录（`.claude-plugin/` 的上一级）。这两种都不克隆：照第 2 小步算出 skill 在这个 checkout 里的位置，原地改那个文件，按项目 skill 交付，跳过第 3、4 小步（第 2 小步发现插件在另一个仓库的除外，照常往下走）。
+     - `url` 类型（远程一份 marketplace.json 的地址）不是 git 仓库，不能克隆它：只有第 2 小步查到插件的 `source` 是对象（插件在另一个仓库）时才接着往下走，否则按下面「以上都不是」处理。
   2. 确定 skill 在仓库里的位置：base directory 去掉 `…/cache/<marketplace>/<plugin>/<version>/` 这一截，剩下的（如 `skills/<name>`）是 skill 相对插件根目录的路径。插件根目录看这个市场的清单（`installLocation` 下的 `.claude-plugin/marketplace.json`）里 `<plugin>` 那一项的 `source`：是相对路径（如 `./plugins/wf`；清单设了 `metadata.pluginRoot` 的先拼上它）就是市场仓库里的这个目录；是对象（`github`、`url` 等）说明插件在另一个仓库，源仓库地址换成它，`ref`、`sha` 也改用它的，插件根目录是那个仓库的根目录（对象里另指了子目录的就是那个子目录）。
-  3. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，克隆很快，但第 4 步查文件历史时会逐个下载旧版本，历史长时要等一会儿，不是卡住。克隆在当前工作目录之外，`cd` 过去不会保留到下一条命令，之后对它的 git 命令一律写成 `git -C <临时目录>/repo <子命令>`；这样写匹配不到免确认列表，会弹确认，是正常的。
+  3. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，克隆很快，但第 4 步查文件历史时会逐个下载旧版本，历史长时要等一会儿，不是卡住。克隆在当前工作目录之外，`cd` 过去不会保留到下一条命令，之后对它的 git 命令一律写成 `git -C <临时目录>/repo <子命令>`；这样写匹配不到免确认列表，会弹确认，是正常的。从这里起，不管在哪一步结束（交付完，或者用户放弃、发现不用改、改不了而提前停下），结束前都删掉这个临时目录；第 5 步存的补丁文件不在里面，不受影响。
      - 基准分支：没记下 `ref` 就用默认分支。记下了 `ref` 的，先 `git -C <临时目录>/repo ls-remote --heads origin refs/heads/<ref>` 确认它是分支，是就用它；查不到（是 tag 或提交），以及只钉了 `sha` 的，问用户 PR 要开到哪个分支。
      - 新分支：`git -C <临时目录>/repo ls-remote --heads origin refs/heads/improve-skill/<name>` 看远程有没有同名分支，没有就用 `improve-skill/<name>`，有就加后缀（如 `improve-skill/<name>-2`，再查一次）。定下的名字下文记作 `<分支>`，用 `git -C <临时目录>/repo switch -c <分支> origin/<基准分支>` 建出来。
-  4. 拿克隆下来的 skill 文件和 base directory 下的同名文件（本机安装的副本）比对。不要拿对话里加载的那份比：加载时 `$ARGUMENTS` 等已经替换掉了，一定对不上。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。
+  4. 拿克隆下来的 skill 文件和 base directory 下的同名文件（本机安装的副本）比对。不要拿对话里加载的那份比：加载时调用参数的占位符等已经换成了实际内容，一定对不上。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。要改的问题都已经修了的：不提交、不开 PR，删掉临时目录，直接到第 6 步汇报。
 - **以上都不是**（内置 skill、组织下发或托管的 skill、来源是 npm 等包的插件），或者拿不到源仓库地址：这里改不了。告诉用户，附上第 2 步的每条问题和建议的改法，停下。
 
 无论哪一类，都**以源头现在的文件为准**来改，不要拿对话里加载的那份覆盖回去。
@@ -107,4 +109,4 @@ allowed-tools:
 - 改了哪个 skill，改动在哪（PR 链接，或原地改的文件路径）
 - 每条问题和对应的改法，各一句
 - 没改的问题各一句理由；属于项目特有的，建议记到项目哪里
-- 插件 skill：PR 合并后要 `claude plugin marketplace update <marketplace>` 并在 `/plugin` 里更新插件才生效，当前会话里加载的还是旧版本
+- 插件 skill（包括本地市场里原地改的）：要 `claude plugin marketplace update <marketplace>` 并在 `/plugin` 里更新插件才生效，开了 PR 的等合并后再做；当前会话里加载的还是旧版本
