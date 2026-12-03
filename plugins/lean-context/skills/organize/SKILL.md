@@ -61,7 +61,7 @@ disable-model-invocation: true
 5. **已被检查覆盖**：一条约束已经有测试、lint、CI 或 hook 确定性地检查它 → 建议删掉文字，计划里写明是哪个检查覆盖的。
 6. **skill description 模糊**：看不出"什么时候用"。
 7. 根 CLAUDE.md 末尾的「更多上下文」索引缺失、缺写入约定那一行、或那一行是旧版插件写的（提到 `context-docs/`、「重点 + 什么时候读 + 路径」，或还写着「装了 context-keeper 插件」，脚本报「插件旧名」）的，按 templates.md 的模板补上或换掉；旧版的「文档入口」那一行在阶段四处理。
-8. 脚本报「插件旧名」的其他行（包级 CLAUDE.md、rule、skill、子代理和命令的定义，代码块里的也算）：`context-keeper` → `lean-context`，`record-context` → `lean-context:record`，`/context-keeper:organize-context` 和半改的 `/lean-context:organize-context` → `/lean-context:organize`，原地改，不算删改结论。`CLAUDE.local.md` 和 `.claude/settings*.json` 里的写进「需要拍板」，由用户自己改。
+8. 脚本报「插件旧名」的其他行（包级 CLAUDE.md、rule、skill、子代理和命令的定义，代码块里的也算）按整个写法换，不要逐词替换（否则 `context-keeper:record-context` 会变成 `lean-context:lean-context:record`）：`record-context` 连同前面的 `context-keeper:` 或半改的 `lean-context:` 前缀 → `lean-context:record`；`organize-context` 连同前缀和 `/` → `/lean-context:organize`；剩下的 `context-keeper` → `lean-context`。原地改，不算删改结论。`CLAUDE.local.md` 和 `.claude/settings*.json` 里的写进「需要拍板」，由用户自己改。
 
 ## 阶段三：代码注释
 

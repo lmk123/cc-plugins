@@ -705,8 +705,9 @@ for (const f of MD_SOURCES) {
 // （主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装、找不到 skill。
 // 代码块里的也报：多半是照着执行的安装命令或配置。organize-context 连同照旧名半改的 lean-context:organize-context 一起认。
 // 项目自己有同名 skill / 命令时，不带插件前缀的 record-context、organize-context 指的是它，不报。
-// 只认这个仓库里的（skill 按目录名和 frontmatter 的 name 都认）；用户级 ~/.claude 下的不读，结果不随机器变
-const OLD_NAME_RE = /(?<![\w-])(?:(lean-context:)?(record-context|organize-context)|context-keeper)(?![\w-])/gi;
+// 只认这个仓库里的（skill 按目录名和 frontmatter 的 name 都认）；用户级 ~/.claude 下的不读，结果不随机器变。
+// 文件路径里的不算（scripts/organize-context.sh、.claude/skills/record-context/）：那是项目自己的文件，照对应改名会指空
+const OLD_NAME_RE = /(?<![\w-]|[\w.-]\/)(?:(lean-context:)?(record-context|organize-context)|context-keeper)(?![\w-]|\.\w|\/)/gi;
 const ownCommandNames = new Set(OWN.flatMap((f) => {
   const m = f.match(/(?:^|\/)\.claude\/(?:skills\/([^/]+)\/SKILL\.md|commands\/(?:.+\/)?([^/]+)\.(?:md|mdx|markdown))$/i);
   if (!m) return [];
@@ -716,36 +717,56 @@ const ownCommandNames = new Set(OWN.flatMap((f) => {
 }));
 const mentionsOldName = (line) => [...line.matchAll(OLD_NAME_RE)].some(([, prefix, skill]) => !skill || prefix || !ownCommandNames.has(skill.toLowerCase()));
 const ROOT_CLAUDE_MD_RE = /^(\.claude\/)?CLAUDE\.md$/;
+// 「更多上下文」一节的行号（从 1 起）：到下一个同级或更高级的标题为止，代码块里的 # 不算标题
+function moreContextLines(f) {
+  const out = new Set();
+  let level = 0;
+  for (const [line, i] of prose(f) ?? []) {
+    const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
+    if (h && (!level || h[1].length <= level)) { level = h[2].includes('更多上下文') ? h[1].length : 0; continue; }
+    if (level) out.add(i + 1);
+  }
+  return out;
+}
 for (const f of MD_SOURCES) {
   const text = read(f);
   if (text === null) continue;
   const hits = [];
   text.split(/\r?\n/).forEach((line, i) => { if (mentionsOldName(line)) hits.push(i + 1); });
   if (!hits.length) continue;
-  const template = ROOT_CLAUDE_MD_RE.test(f) ? '；「更多上下文」里的写入约定按 templates.md 的模板整行换掉' : '';
+  const section = ROOT_CLAUDE_MD_RE.test(f) ? moreContextLines(f) : new Set();
+  const template = hits.some((n) => section.has(n)) ? '；「更多上下文」里的写入约定按 templates.md 的模板整行换掉' : '';
   const who = isLocalMd(f) ? '只留本机的文件，由用户自己改' : '由用户输入 /lean-context:organize 处理，也可以手动改';
-  add('warn', 'legacy-name', f, `${lineList(hits)}还写着插件旧名：1.0.0 起 context-keeper 改名为 lean-context，record-context 改为 lean-context:record，/context-keeper:organize-context 改为 /lean-context:organize，照旧名 Claude 找不到插件和 skill。按这个对应改掉${template}（${who}）`, hits[0]);
+  add('warn', 'legacy-name', f, `${lineList(hits)}还写着插件旧名：1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉了 -context 后缀，照旧名 Claude 找不到插件和 skill。按整个写法换，不要逐词替换：record-context 连同前面的 context-keeper: 或 lean-context: 前缀换成 lean-context:record，organize-context 连同前缀和 / 换成 /lean-context:organize，剩下的 context-keeper 换成 lean-context${template}（${who}）`, hits[0]);
 }
 // settings 里启用的还是旧名时，市场更新后 Claude Code 直接跳过这个插件、不提示，队友那边插件悄悄失效。按文本逐行找，带注释的 JSON 也能查。
-// settings.local.json 一般被 .gitignore 忽略（--scope local 装的写在这里），不在 OWN 里，像 CLAUDE.local.md 一样单独列出来。值是 false 的已经停用，不报
+// settings.local.json 一般被 .gitignore 忽略（--scope local 装的写在这里），不在 OWN 里，像 CLAUDE.local.md 一样单独列出来。值是 false 的已经停用，不报。
+// 整个 .claude/ 被忽略时 --directory 只给出目录名，要自己拼上文件名；别的被忽略的目录（dist/、别的 worktree）不往里找
 const SETTINGS_RE = /(^|\/)\.claude\/settings(\.local)?\.json$/;
-function ignoredLocalSettings() {
+function ignoredSettings() {
   if (!IS_GIT) return [];
-  const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--', '*.claude/settings.local.json']);
-  return r.stdout.split('\0').filter((f) => SETTINGS_RE.test(f) && !isThirdParty(f) && fs.existsSync(path.join(ROOT, f)));
+  const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--', '*.claude/settings.local.json', '*.claude/settings.json']);
+  return r.stdout.split('\0')
+    .flatMap((f) => (/(^|\/)\.claude\/$/.test(f) ? [`${f}settings.json`, `${f}settings.local.json`] : [f]))
+    .filter((f) => SETTINGS_RE.test(f) && !isThirdParty(f) && fs.existsSync(path.join(ROOT, f)));
 }
-for (const f of [...new Set([...OWN.filter((x) => SETTINGS_RE.test(x)), ...ignoredLocalSettings()])].sort()) {
+for (const f of [...new Set([...OWN.filter((x) => SETTINGS_RE.test(x)), ...ignoredSettings()])].sort()) {
   const lines = (read(f) ?? '').split(/\r?\n/);
-  const plugin = [], env = [];
+  const plugin = [], env = [], perm = [];
   lines.forEach((line, i) => {
     if (/"context-keeper@[^"]*"(?!\s*:\s*false\b)/i.test(line)) plugin.push(i + 1);
     if (/\bCONTEXT_KEEPER_COMMENT_HOOK\b/.test(line)) env.push(i + 1);
+    // 权限规则 Skill(context-keeper:record-context) 这类：改名后匹配不上新 skill，会重新弹确认
+    if (/(?<![\w-])context-keeper:/i.test(line)) perm.push(i + 1);
   });
   if (plugin.length) {
     add('warn', 'legacy-name', f, `${lineList(plugin)}启用的还是 context-keeper@…：1.0.0 起改名为 lean-context，市场里已经没有旧名，Claude Code 会直接跳过它、不提示。改成 lean-context@<同一个市场名>（settings 由用户自己改）`, plugin[0]);
   }
   if (env.length) {
     add('info', 'legacy-name', f, `${lineList(env)}用的是旧环境变量名 CONTEXT_KEEPER_COMMENT_HOOK：现在仍然认，建议改成 LEAN_CONTEXT_COMMENT_HOOK（settings 由用户自己改）`, env[0]);
+  }
+  if (perm.length) {
+    add('info', 'legacy-name', f, `${lineList(perm)}还写着 context-keeper:… 的权限规则：改名后匹配不上 lean-context 的 skill，Claude 用到时会重新弹确认。context-keeper:record-context 改成 lean-context:record，context-keeper:organize-context 改成 lean-context:organize（settings 由用户自己改）`, perm[0]);
   }
 }
 

@@ -370,6 +370,34 @@ test('项目 skill 的 frontmatter name 和插件旧 skill 同名时，不带前
   assert.match(hits[0].msg, /第 8 行还写着/);
 });
 
+test('文件路径里的旧名不报；根 CLAUDE.md 命中不在「更多上下文」里时不提模板，提示按整个写法换', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    'CLAUDE.md': `# 项目\n\n- 跑 scripts/organize-context.sh 导出\n- 见 docs/${OLD}.md 和 .claude/skills/record-context/SKILL.md\n- 用 ${OLD}:record-context 记\n- 整理用 \`/organize-context\`\n\n## 更多上下文\n- 各模块的专属约定会按路径通过 rule 自动加载\n\n\`\`\`bash\n# 更多上下文\n\`\`\`\n`,
+  }));
+  const hits = of(r, 'legacy-name');
+  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 5]]);
+  assert.match(hits[0].msg, /第 5、6 行/);
+  assert.match(hits[0].msg, /不要逐词替换/);
+  assert.doesNotMatch(hits[0].msg, /templates\.md/);
+});
+
+test('整个 .claude/ 被忽略时也查 settings.local.json；权限规则里的旧插件名报提示', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.gitignore': '.claude/settings*.json\napps/web/.claude/\n',
+    'apps/web/.claude/settings.local.json': `{\n  "enabledPlugins": { "${OLD}@lmk123": true }\n}\n`,
+    '.claude/settings.json': `{\n  "permissions": {\n    "allow": ["Skill(${OLD}:record-context)"]\n  }\n}\n`,
+  }));
+  assert.deepEqual(of(r, 'legacy-name').map((f) => [f.level, f.file, f.line]), [
+    ['warn', 'apps/web/.claude/settings.local.json', 2],
+    ['info', '.claude/settings.json', 3],
+  ]);
+  assert.match(of(r, 'legacy-name')[1].msg, /lean-context:record/);
+});
+
 test('没被 .gitignore 忽略的 CLAUDE.local.md 报警告，忽略了的不报', () => {
   const local = { 'CLAUDE.local.md': '- 定价先看竞品\n', 'apps/web/CLAUDE.local.md': '- 定价先看竞品\n' };
   const r = check(makeRepo({ ...CLEAN, ...local }));
