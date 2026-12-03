@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 lmk123 自用的 Claude Code 插件市场：市场清单是 `.claude-plugin/marketplace.json`，每个插件在 `plugins/<name>/`，各自带 `.claude-plugin/plugin.json`。
 
 ## 约定
@@ -14,5 +12,5 @@ lmk123 自用的 Claude Code 插件市场：市场清单是 `.claude-plugin/mark
 - 本地调试插件：`claude plugin marketplace add ./` 后安装测试
 
 ## 更多上下文
-- 各插件目录下的 CLAUDE.md 会在碰到该插件的文件时自动加载，不用手动查
+- 各插件目录下的 CLAUDE.md 会在碰到该插件的文件时自动加载（仅限本仓库在当前工作目录下时）
 - 记项目知识：只记 Claude 不知道就会做错、读代码推不出来、测试和 lint 拦不住、错了不报错或代价高的结论（被纠正过的做法、外部系统的实测特性、不可逆操作的约束），一条结论最多带一句理由。只涉及一个文件的写成紧贴代码的短注释，几个文件共用的写进 `.claude/rules/`，流程写成 skill（装了 lean-context 插件就用 `lean-context:record`）。经过、状态、实测流水留在 commit 和 PR 里，不写进仓库文件，也不留指针；不写成长注释，也不只记在自动记忆里。改动让已有的结论不再成立时，同一次改动里改掉或删掉
