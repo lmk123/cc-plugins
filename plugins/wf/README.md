@@ -1,6 +1,6 @@
-# mine
+# wf
 
-只能由用户用斜杠命令主动调用的 skill 合集。这里的每个 skill 都在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会根据对话内容自行触发，只有你输入 `/mine:<skill>` 时才执行。
+wf 是 workflow 的简写。只能由用户用斜杠命令主动调用的 skill 合集。这里的每个 skill 都在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会根据对话内容自行触发，只有你输入 `/wf:<skill>` 时才执行。
 
 ## 安装
 
@@ -8,14 +8,14 @@
 
 ```
 /plugin marketplace add lmk123/cc-plugins
-/plugin install mine@lmk123
+/plugin install wf@lmk123
 ```
 
 ## Skills
 
 | 命令 | 作用 |
 | --- | --- |
-| `/mine:ppr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
+| `/wf:ppr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
 
 ## 新增 skill
 
