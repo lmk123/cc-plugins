@@ -1,6 +1,6 @@
 {
-  "name": "feedback",
-  "version": "0.1.1",
+  "name": "lmk-feedback",
+  "version": "0.2.0",
   "description": "在用 cc-plugins 插件卡壳、绕路的那个对话里调用：复盘问题出在插件哪里，把通用的改进写回 cc-plugins 仓库并开 PR",
   "author": {
     "name": "lmk123",

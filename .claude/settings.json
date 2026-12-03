@@ -1,7 +1,7 @@
 {
   "enabledPlugins": {
     "devflow@lmk123": true,
-    "feedback@lmk123": true
+    "lmk-feedback@lmk123": true
   },
   "extraKnownMarketplaces": {
     "lmk123": {

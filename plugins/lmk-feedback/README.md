@@ -1,8 +1,8 @@
-# feedback
+# lmk-feedback
 
-给 cc-plugins 里的所有插件（包括 feedback 自己）提反馈 PR。在用某个插件卡壳、绕了路的那个对话里调用，Claude 会复盘问题出在插件的哪里（skill、命令、hook、脚本或参考文档），把在别的项目也成立的改进写回 cc-plugins 仓库并开 PR。
+给 cc-plugins 里的所有插件（包括 lmk-feedback 自己）提反馈 PR。在用某个插件卡壳、绕了路的那个对话里调用，Claude 会复盘问题出在插件的哪里（skill、命令、hook、脚本或参考文档），把在别的项目也成立的改进写回 cc-plugins 仓库并开 PR。
 
-skill 在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会自行触发，只有你输入 `/feedback:pr` 时才执行。
+skill 在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会自行触发，只有你输入 `/lmk-feedback`（或全名 `/lmk-feedback:lmk-feedback`）时才执行。
 
 ## 安装
 
@@ -10,14 +10,16 @@ skill 在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会
 
 ```
 /plugin marketplace add lmk123/cc-plugins
-/plugin install feedback@lmk123
+/plugin install lmk-feedback@lmk123
 ```
 
 ## 用法
 
 ```
-/feedback:pr [插件名或 <插件>:<skill>] [哪里卡住了]
+/lmk-feedback [插件名或 <插件>:<skill>] [哪里卡住了]
 ```
+
+`/lmk-feedback` 被别的命令占用时，用全名 `/lmk-feedback:lmk-feedback`。
 
 参数都可以省略：不点名时按对话里用过的插件判断，用过多个、分不清时会问你。
 

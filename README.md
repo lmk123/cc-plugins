@@ -54,7 +54,7 @@ claude plugin marketplace update lmk123
 | --- | --- |
 | [lean-context](plugins/lean-context) | 只把 Claude 不知道就会做错的结论记进项目：单个文件的写成紧贴代码的短注释，多个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md；经过、历史、实测流水留给 commit 和 PR；兼容 monorepo 与单仓库 |
 | [devflow](plugins/devflow) | 只能由用户用斜杠命令主动调用的 skill 合集，Claude 不会自行触发 |
-| [feedback](plugins/feedback) | 在用 cc-plugins 插件卡壳、绕路的那个对话里调用：复盘问题出在插件哪里，把通用的改进写回 cc-plugins 仓库并开 PR |
+| [lmk-feedback](plugins/lmk-feedback) | 在用 cc-plugins 插件卡壳、绕路的那个对话里调用：复盘问题出在插件哪里，把通用的改进写回 cc-plugins 仓库并开 PR |
 
 ## 目录结构
 

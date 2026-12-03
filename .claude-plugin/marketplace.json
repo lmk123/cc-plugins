@@ -25,10 +25,10 @@
       "category": "productivity"
     },
     {
-      "name": "feedback",
-      "source": "./plugins/feedback",
+      "name": "lmk-feedback",
+      "source": "./plugins/lmk-feedback",
       "description": "在用 cc-plugins 插件卡壳、绕路的那个对话里调用：复盘问题出在插件哪里，把通用的改进写回 cc-plugins 仓库并开 PR",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "category": "productivity"
     }
   ]
