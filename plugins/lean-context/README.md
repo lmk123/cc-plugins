@@ -1,4 +1,4 @@
-# context-keeper
+# lean-context
 
 只把 Claude 不知道就会做错的事记进项目，写在它用得上时一定会看到的地方：单个文件的写成紧贴代码的短注释，几个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md。经过、历史、实测流水留在 commit 和 PR 里，不进仓库文件。兼容 monorepo 与单仓库。
 
@@ -10,7 +10,7 @@
 - **代码注释**：为什么这么写、以前的方案、实测数字，一段段写在代码里，读代码的人被迫看一遍。
 - **rule 和文档**：每做一个需求、每排一次障，就落一份记录，攒成一个越来越大的历史包袱。
 
-这些内容里，真正能让下一个 Claude 少犯错的只是一小部分。context-keeper 只留这一部分，其余的交给 git。
+这些内容里，真正能让下一个 Claude 少犯错的只是一小部分。lean-context 只留这一部分，其余的交给 git。
 
 ## 只记一种东西：结论
 
@@ -65,9 +65,9 @@ monorepo 中，只涉及一个包的内容放进该包自己的 `CLAUDE.md`、`.
 
 **写入端**
 
-- `record-context`：要记一条项目知识时，先判断它是不是一条结论、过不过门槛，再决定写到哪里。
+- `lean-context:record`：要记一条项目知识时，先判断它是不是一条结论、过不过门槛，再决定写到哪里。
 - 根 CLAUDE.md 的「更多上下文」里有一行常驻的写入约定，让 Claude 默认不把背景写成长注释、文档，也不只记在自动记忆里。
-- comment hook（PostToolUse）：Claude 写入 4 行以上的独立注释块时，提醒它注释只留一条结论和最多一句理由，经过留给 commit 和 PR。只提醒、不阻断，JSDoc、license、行尾注释不算。设环境变量 `CONTEXT_KEEPER_COMMENT_HOOK=0` 可关闭。
+- comment hook（PostToolUse）：Claude 写入 4 行以上的独立注释块时，提醒它注释只留一条结论和最多一句理由，经过留给 commit 和 PR。只提醒、不阻断，JSDoc、license、行尾注释不算。设环境变量 `LEAN_CONTEXT_COMMENT_HOOK=0` 可关闭。
 
 **读取端**
 
@@ -75,7 +75,7 @@ monorepo 中，只涉及一个包的内容放进该包自己的 `CLAUDE.md`、`.
 
 **整理与体检**
 
-- `/context-keeper:organize-context`：只能由你手动输入调用，Claude 不会自行触发。把现有项目整理成这套结构，已经在用的项目则做体检，默认以删减为目标。也会把旧版插件留下的 `context-docs/` 迁走：过得了门槛的结论放回原处，其余随文档一起删掉。始终在 plan mode 里出计划（不在会先进入），批准后才动文件。也能把自动记忆里与环境无关的内容沉淀进项目。
+- `/lean-context:organize`：只能由你手动输入调用，Claude 不会自行触发。把现有项目整理成这套结构，已经在用的项目则做体检，默认以删减为目标。也会把旧版插件留下的 `context-docs/` 迁走：过得了门槛的结论放回原处，其余随文档一起删掉。始终在 plan mode 里出计划（不在会先进入），批准后才动文件。也能把自动记忆里与环境无关的内容沉淀进项目。
 - `scripts/check.mjs`：确定性检查，skill 会自动调用，也可以手动跑：
 
   ```bash
@@ -107,9 +107,26 @@ const MAX_RETRY = 3;
 
 "以前是 5 次、出过一次事故"是经过，留给 commit；熔断方案怕有人重新提，写成一条「别做」；退避读代码就看得出来，删掉。
 
+## 从 context-keeper 改名
+
+1.0.0 起插件从 context-keeper 改名为 lean-context，功能不变。已经装了 context-keeper 的，要卸掉旧的、装新的。先卸载再更新市场：更新后的市场里已经没有 context-keeper 了。
+
+```bash
+claude plugin uninstall context-keeper@lmk123
+claude plugin marketplace update lmk123
+claude plugin install lean-context@lmk123
+```
+
+- 当初用 `--scope project` 或 `--scope local` 装的，卸载和安装都要带同样的 `--scope`，否则 `uninstall` 会报插件没装，`install` 会装到用户范围。
+- 市场已经更新过（手动更新过，或开着自动更新）的，照样先跑 `uninstall`。它报错卸不掉的话，到对应范围的 settings 里把 `enabledPlugins` 中的 `context-keeper@lmk123` 那一项删掉：用户范围是 `~/.claude/settings.json`，`project` 是项目的 `.claude/settings.json`，`local` 是 `.claude/settings.local.json`。然后再装 lean-context。
+- 项目 `.claude/settings.json` 的 `enabledPlugins` 里的 `context-keeper@lmk123` 改成 `lean-context@lmk123`。检查脚本会报出来，但 `/lean-context:organize` 不改 settings，要你自己改。
+- 两个 skill 去掉了 `-context` 后缀：`record-context` 改为 `record`（全名 `lean-context:record`），整理命令改为 `/lean-context:organize`。
+- 关 comment hook 的环境变量改为 `LEAN_CONTEXT_COMMENT_HOOK=0`，旧名 `CONTEXT_KEEPER_COMMENT_HOOK` 暂时仍然认；新名设了非空的值时以新名为准，新名没设或为空才看旧名。
+- 根 CLAUDE.md「更多上下文」里的写入约定还写着「装了 context-keeper 插件」的，Claude 会以为插件没装。检查脚本会报「插件旧名」（CLAUDE.md、rule、skill 里写着旧名的行都报，代码块里的也算，文件路径里的不算；项目自己有叫 `record-context`、`organize-context` 的 skill 或命令时，不带插件前缀的同名写法不报），下次跑 `/lean-context:organize` 时会换掉，也可以手动改，按整个写法换：`record-context`、`context-keeper:record-context` 换成 `lean-context:record`，`/context-keeper:organize-context` 换成 `/lean-context:organize`（不是 `/lean-context:organize-context`），剩下的插件名换成 lean-context。settings 里 `Skill(context-keeper:…)` 这类权限规则也要照着改，检查脚本会提示。
+
 ## 从 0.10.x 升级
 
-0.11.0 起 `organize-context` 只能由你输入 `/context-keeper:organize-context` 调用：说「整理一下 CLAUDE.md」「把记忆沉淀进项目」，Claude 不会再自己开始整理，只会提醒你输入这条命令。旧版文档分批迁移的下一轮写成 `/context-keeper:organize-context 接着迁移`，上一轮带了路径的照样带上。
+0.11.0 起整理 skill 只能由你手动输入命令调用（1.0.0 起命令是 `/lean-context:organize`）：说「整理一下 CLAUDE.md」「把记忆沉淀进项目」，Claude 不会再自己开始整理，只会提醒你输入这条命令。旧版文档分批迁移的下一轮写成 `/lean-context:organize 接着迁移`，上一轮带了路径的照样带上。
 
 ## 从 0.9.x 及更早版本升级
 
@@ -118,11 +135,11 @@ const MAX_RETRY = 3;
 原因：文档目录让「记下来」显得没有成本，用插件整理过的项目，文档只增不减，大半是排障经过、上线状态和实测流水，成了一个越来越大的历史包袱。这些内容 commit 和 PR 本来就有，真正需要留下的结论写在原处就够了。
 
 - 规范：记录的单位改成「一条结论」，准入门槛加上「读仓库推不出来」；去处只剩 CLAUDE.md、注释、rule、skill；不再写指针
-- `record-context`：经过、状态、流水不进仓库；不再建文档
-- `/context-keeper:organize-context`：迁移旧文档：每份文档里过得了门槛、原处还没有的结论放回原处，其余随文档删掉；指针只留重点，删掉「什么时候读 + 路径」；领域索引 rule 和文档入口逐行重过门槛后删掉。文档多的项目按领域分批
+- `record`（当时叫 `record-context`）：经过、状态、流水不进仓库；不再建文档
+- `/lean-context:organize`：迁移旧文档：每份文档里过得了门槛、原处还没有的结论放回原处，其余随文档删掉；指针只留重点，删掉「什么时候读 + 路径」；领域索引 rule 和文档入口逐行重过门槛后删掉。文档多的项目按领域分批
 - 检查脚本：去掉文档、指针、入口相关的检查；新增「旧版文档目录」「旧版指针」和修剪候选「叙述形态」
 - hook：删掉 pointer-guard 和 doc hook，只留 comment hook
 
-升级后跑一次 `/context-keeper:organize-context`，它会按领域列出迁移计划，批准后执行。删掉的文档留在 git 历史里，`git log --all -- <文档路径>` 找得回来。
+升级后跑一次 `/lean-context:organize`，它会按领域列出迁移计划，批准后执行。删掉的文档留在 git 历史里，`git log --all -- <文档路径>` 找得回来。
 
 完整规范见 [references/layout.md](references/layout.md)，模板见 [references/templates.md](references/templates.md)。

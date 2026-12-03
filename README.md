@@ -13,16 +13,18 @@ claude plugin marketplace add lmk123/cc-plugins
 安装插件：
 
 ```bash
-claude plugin install context-keeper@lmk123
+claude plugin install lean-context@lmk123
 ```
 
-或在 Claude Code 交互界面中使用 `/plugin marketplace add lmk123/cc-plugins` 和 `/plugin install context-keeper@lmk123`。
+或在 Claude Code 交互界面中使用 `/plugin marketplace add lmk123/cc-plugins` 和 `/plugin install lean-context@lmk123`。
 
 更新市场：
 
 ```bash
 claude plugin marketplace update lmk123
 ```
+
+> context-keeper 已在 1.0.0 改名为 lean-context。装过 context-keeper 的，先卸载旧插件再更新市场，步骤见 [lean-context 的迁移说明](plugins/lean-context/README.md#从-context-keeper-改名)。
 
 ### 在项目中共享插件
 
@@ -41,7 +43,7 @@ claude plugin marketplace update lmk123
     }
   },
   "enabledPlugins": {
-    "context-keeper@lmk123": true
+    "lean-context@lmk123": true
   }
 }
 ```
@@ -52,7 +54,7 @@ claude plugin marketplace update lmk123
 
 | 插件 | 说明 |
 | --- | --- |
-| [context-keeper](plugins/context-keeper) | 只把 Claude 不知道就会做错的结论记进项目：单个文件的写成紧贴代码的短注释，多个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md；经过、历史、实测流水留给 commit 和 PR；兼容 monorepo 与单仓库 |
+| [lean-context](plugins/lean-context) | 只把 Claude 不知道就会做错的结论记进项目：单个文件的写成紧贴代码的短注释，多个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md；经过、历史、实测流水留给 commit 和 PR；兼容 monorepo 与单仓库 |
 | [wf](plugins/wf) | 只能由用户用斜杠命令主动调用的 skill 合集，Claude 不会自行触发 |
 
 ## 目录结构
@@ -78,7 +80,7 @@ claude plugin marketplace update lmk123
 ## 新增插件
 
 1. 在 `plugins/` 下新建目录，例如 `plugins/my-plugin/`。
-2. 创建 `plugins/my-plugin/.claude-plugin/plugin.json`（可参考 [context-keeper](plugins/context-keeper/.claude-plugin/plugin.json)）。
+2. 创建 `plugins/my-plugin/.claude-plugin/plugin.json`（可参考 [lean-context](plugins/lean-context/.claude-plugin/plugin.json)）。
 3. 按需添加 `commands/`、`agents/`、`skills/`、`hooks/` 等组件。
 4. 在 [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) 的 `plugins` 数组中登记该插件。
 5. 校验：

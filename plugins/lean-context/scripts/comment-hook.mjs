@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PostToolUse hook：Write / Edit / MultiEdit 新写入了长注释块时，提醒 Claude 注释只留一条结论和最多一句理由，经过留给 commit 和 PR。
-// 只提醒，不阻断。设环境变量 CONTEXT_KEEPER_COMMENT_HOOK=0 可关闭。
+// 只提醒，不阻断。设环境变量 LEAN_CONTEXT_COMMENT_HOOK=0 可关闭；旧名 CONTEXT_KEEPER_COMMENT_HOOK 仍认，新名设了值时以新名为准。
 //
 // 做法：对写入后的整个文件找注释块，块里至少一半的行是这次新写的才提醒。
 // "新写的行"优先取 tool_response.structuredPatch 里的 `+` 行；改个别词、整段挪位置或改缩进都不算新写。
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { findCommentBlocks } from './lib/comments.mjs';
 import { NOT_CODE_DIR_RE } from './lib/markdown.mjs';
 
-if (process.env.CONTEXT_KEEPER_COMMENT_HOOK === '0') process.exit(0);
+if ((process.env.LEAN_CONTEXT_COMMENT_HOOK || process.env.CONTEXT_KEEPER_COMMENT_HOOK) === '0') process.exit(0);
 
 let input;
 try {
@@ -100,8 +100,8 @@ for (const b of findCommentBlocks(current, file)) {
 if (!hits.length) process.exit(0);
 
 const msg = [
-  `[context-keeper] 刚写入的 ${file} 里有长注释块：${hits.join('、')}。`,
-  '如果其中讲的是为什么这么做、以前的方案、实测数字、踩坑经过这类背景，按 context-keeper 规范（用 record-context）处理：',
+  `[lean-context] 刚写入的 ${file} 里有长注释块：${hits.join('、')}。`,
+  '如果其中讲的是为什么这么做、以前的方案、实测数字、踩坑经过这类背景，按 lean-context 规范（用 lean-context:record）处理：',
   '注释只留一条结论（做什么、别做什么、改这里要同步哪里）和最多一句理由，1–3 行；',
   '经过、时间线、状态、实测流水、被否掉方案的论证直接删掉，写进 commit message 或 PR 描述，不另建文档，也不留指针；',
   '读代码就看得出来、或者测试和 lint 拦得住的，整段删掉。',

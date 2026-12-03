@@ -1,6 +1,6 @@
 {
   "name": "wf",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "只能由用户用斜杠命令主动调用的 skill 合集，Claude 不会自行触发",
   "author": {
     "name": "lmk123",
