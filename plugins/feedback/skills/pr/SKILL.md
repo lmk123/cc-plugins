@@ -25,7 +25,7 @@ allowed-tools:
 
 ## 1. 确定要改哪个插件、哪一部分
 
-先弄清 cc-plugins 有哪些插件：读 `~/.claude/plugins/known_marketplaces.json` 里 `lmk123` 的 `installLocation`，再读它下面 `.claude-plugin/marketplace.json` 的 `plugins`，每项的 `name` 是插件名、`source` 是插件在仓库里的目录（如 `./plugins/devflow`）。没添加这个市场的（插件用 `--plugin-dir` 加载），看对话里 base directory 上级的 `.claude-plugin/plugin.json`：`repository` 是 `https://github.com/lmk123/cc-plugins` 的才是 cc-plugins 的插件，插件名取它的 `name`。
+先弄清 cc-plugins 有哪些插件：读 `~/.claude/plugins/known_marketplaces.json` 里 `lmk123` 的 `installLocation`，再读它下面 `.claude-plugin/marketplace.json` 的 `plugins`，每项的 `name` 是插件名、`source` 是插件在仓库里的目录（如 `./plugins/devflow`）。没添加这个市场的（插件用 `--plugin-dir` 加载），看对话里 base directory 上级的 `.claude-plugin/plugin.json`：`repository` 是 `https://github.com/lmk123/cc-plugins` 的才是 cc-plugins 的插件，插件名取它的 `name`；问题出在命令、hook 上（加载时没有 base directory）的，按斜杠命令前缀或 hook 提示列出候选插件，问用户插件目录在哪，再读那里的 `.claude-plugin/plugin.json` 判断。
 
 - 参数里点了名就用它。
 - 否则看对话里用过这些插件的什么：用户输入的斜杠命令、Skill 工具的调用（前缀是上面的插件名；不算这一次的 `/feedback:pr`，之前调用过、卡在里面的照样算）；hook 注入的提示（system reminder 里 `PostToolUse` 等 hook 的输出），对照各插件的 `hooks/hooks.json` 和它调用的脚本判断是哪个插件的。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
@@ -69,13 +69,13 @@ allowed-tools:
 
 按插件的加载方式判断在哪改：
 
-- **本地插件目录**：base directory 不在 `~/.claude/plugins/cache/` 下，但它或某一级上级目录里有 `.claude-plugin/plugin.json`（用 `--plugin-dir` 加载的插件就是这样），那一级就是插件根目录。原地改，不提交。插件里的命令、hook 没有 base directory，`~/.claude/plugins/installed_plugins.json` 里又找不到 `<plugin>@lmk123` 的，问用户插件目录在哪。
+- **本地插件目录**：base directory 不在 `~/.claude/plugins/cache/` 下，但它或某一级上级目录里有 `.claude-plugin/plugin.json`（用 `--plugin-dir` 加载的插件就是这样），那一级就是插件根目录。原地改，不提交。插件里的命令、hook 没有 base directory，用第 1 步问到的插件目录；第 1 步没问过、`~/.claude/plugins/installed_plugins.json` 里又找不到 `<plugin>@lmk123` 的，问用户插件目录在哪。
 - **本地市场**：`known_marketplaces.json` 里 `lmk123` 的 `source` 是 `directory` 类型，它的 `path` 就是 cc-plugins 在本机的 checkout；指向本机一份 marketplace.json 文件的类型（如 `file`）同理，checkout 是这个文件所在的目录（`.claude-plugin/` 的上一级）。checkout 里可能有没推送的改动，在 `<checkout>/<source>` 下原地改，不提交。
 - **其他**（`github` 等远程市场，最常见）：已安装的只是拷过来的副本，本机也不一定有 cc-plugins 的 checkout，所以把仓库重新克隆下来改：
-  1. 定仓库：`source` 是 `github` 类型的，`<owner>/<repo>` 取它的 `repo`（用户添加的可能是 fork，PR 就开到这个仓库）；其他类型用 `lmk123/cc-plugins`。不论哪种类型，`source` 里有 `ref` 的一并记下。地址是 `https://github.com/<owner>/<repo>.git`。
+  1. 定仓库：`source` 是 `github` 类型的，`<owner>/<repo>` 取它的 `repo`（用户添加的可能是 fork，PR 就开到这个仓库）；`git` 类型的 `url` 主机是 `github.com` 的，从 `url` 里取，`https://github.com/<owner>/<repo>.git` 和 `git@github.com:<owner>/<repo>.git` 两种写法都取主机后面那两段，去掉末尾的 `.git`；其他情况用 `lmk123/cc-plugins`。`<owner>/<repo>` 是从 `source` 里取到的，`source` 里有 `ref` 的一并记下；用 `lmk123/cc-plugins` 的不用 `source` 里的 `ref`。地址是 `https://github.com/<owner>/<repo>.git`。
   2. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，克隆很快，但第 4 步查文件历史时会逐个下载旧版本，历史长时要等一会儿，不是卡住。克隆在当前工作目录之外，`cd` 过去不会保留到下一条命令，之后对它的 git 命令一律写成 `git -C <临时目录>/repo <子命令>`；这样写匹配不到免确认列表，会弹确认，是正常的。从这里起，不管在哪一步结束（交付完，或者用户放弃、发现不用改、改不了而提前停下），结束前都删掉这个临时目录；第 5 步存的补丁文件不在里面，不受影响。插件根目录按克隆下来的 `.claude-plugin/marketplace.json` 里 `<plugin>` 的 `source` 算。
      - 基准分支：没记下 `ref` 就用默认分支。记下了 `ref` 的，先 `git -C <临时目录>/repo ls-remote --heads origin refs/heads/<ref>` 确认它是分支，是就用它；查不到（是 tag 或提交），问用户 PR 要开到哪个分支。
-     - 已有反馈 PR：`gh pr list --repo <owner>/<repo> --state open --limit 100 --json number,url,headRefName,headRepositoryOwner`，找分支名以 `feedback/<plugin>` 开头的。有就列给用户，问是接着在它上面改，还是另开一个。接着改：`<分支>` 就是它的分支名；`headRepositoryOwner.login` 是 `<owner>` 的用 `git -C <临时目录>/repo switch -c <分支> origin/<分支>` 建出来，是别人的（PR 来自 fork）照第 5 步的写法加上 `fork` 远程，`git -C <临时目录>/repo fetch fork <分支>` 后从 `fork/<分支>` 建；跳过下一条。
+     - 已有反馈 PR：`gh pr list --repo <owner>/<repo> --state open --limit 100 --json number,url,headRefName,headRepositoryOwner,headRepository`，找分支名是 `feedback/<plugin>` 或以 `feedback/<plugin>-` 开头的；同时以另一个更长的插件名 `feedback/<其他插件>` 开头的（如插件 `lean` 遇到 `feedback/lean-context-…`）算那个插件的，不算。有就列给用户，问是接着在它上面改，还是另开一个。接着改：`<分支>` 就是它的分支名；`headRepositoryOwner.login` 是 `<owner>` 的用 `git -C <临时目录>/repo switch -c <分支> origin/<分支>` 建出来，`<PR 远程>` 是 `origin`；是别人的（PR 来自 fork）就 `git -C <临时目录>/repo remote add pr-head https://github.com/<headRepositoryOwner.login>/<headRepository.name>.git`（fork 可能改过名，仓库名以 `headRepository.name` 为准），`git -C <临时目录>/repo fetch pr-head <分支>` 后从 `pr-head/<分支>` 建，`<PR 远程>` 是 `pr-head`；跳过下一条。
      - 新分支：`git -C <临时目录>/repo ls-remote --heads origin refs/heads/feedback/<slug>` 看远程有没有同名分支，没有就用 `feedback/<slug>`，有就加后缀（如 `feedback/<slug>-2`，再查一次）。定下的名字下文记作 `<分支>`，用 `git -C <临时目录>/repo switch -c <分支> origin/<基准分支>` 建出来。
   3. 拿基准分支上的文件（`git -C <临时目录>/repo show origin/<基准分支>:<文件在仓库里的路径>`）和本机安装的副本比对。不要读工作区：接着已有 PR 改时工作区是 PR 分支，PR 里还没合并的改动会被当成源头已经改过。副本在 `installed_plugins.json` 的 `plugins` 里键为 `<plugin>@lmk123` 的记录的 `installPath` 下（同一个键有多条记录时挑 `projectPath` 是当前项目的，没有就挑用户级的；skill 的 base directory 就是 `<installPath>/skills/<name>`）。不要拿对话里加载的那份比：加载时调用参数的占位符等已经换成了实际内容，一定对不上。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。要改的问题都已经修了的：不提交、不开 PR，删掉临时目录，直接到第 6 步汇报。
 
@@ -97,15 +97,15 @@ allowed-tools:
 - 改了 skill 的 `description`、`argument-hint` 或用法的，同步插件 README 等引用它的地方；改了插件 `plugin.json` 的 `description` 的，同步插件 README、根目录 README，以及根目录 `.claude-plugin/marketplace.json` 里这个插件的 `description`。
 - 升版本号：插件的 `.claude-plugin/plugin.json` 和根目录 `.claude-plugin/marketplace.json` 里这个插件的 `version` 一起升，修正升补丁号，新增或改变行为升次版本号。不升的话，装了插件的人更新不到这次改动。接着已有 PR 改的，那个 PR 已经升过就不再升。
 - cc-plugins 是公开仓库：改动和后面的提交、PR 里都不能出现这次项目的名字、路径、代码片段、密钥等信息。
-- 改完从头通读一遍改过的文件：前后有没有矛盾，步骤编号和「见第 N 步」的引用对不对。再在仓库根目录跑 `claude plugin validate .` 和 `claude plugin validate <插件根目录>`。
+- 改完从头通读一遍改过的文件：前后有没有矛盾，步骤编号和「见第 N 步」的引用对不对。再跑 `claude plugin validate <仓库根目录>` 和 `claude plugin validate <插件根目录>`，都写绝对路径：仓库根目录在克隆的是 `<临时目录>/repo`，本地市场是 `<checkout>`，本地插件目录用 `git -C <插件根目录> rev-parse --show-toplevel` 查。当前工作目录不是这个仓库，写 `.` 会校验到别的目录。
 
 ## 5. 交付
 
 - **本地插件目录、本地市场**：改完即可，不提交，让用户在 diff 里看。
 - **克隆的**：提交，推送 `<分支>`，用 `gh pr create --repo <owner>/<repo> --base <基准分支> --head <分支>` 开 PR（克隆不在当前目录，gh 要靠 `--repo` 找仓库）。提交信息按 `git -C <临时目录>/repo log --oneline -10` 的风格写，PR 标题和描述照最近合并的 PR 写（`gh pr list --repo <owner>/<repo> --state merged --limit 5 --json title,body`）。描述逐条写「问题 → 改法」，不写这次项目的细节。
-  - 第 3 步选了接着已有 PR 改的：`git -C <临时目录>/repo push <origin 或 fork> <分支>` 推到那个 PR 分支所在的远程，PR 跟着更新，不再 `gh pr create`；再用 `gh pr edit <PR 号> --repo <owner>/<repo> --body-file <文件>` 把新的「问题 → 改法」补进描述。
+  - 第 3 步选了接着已有 PR 改的：`git -C <临时目录>/repo push <PR 远程> <分支>` 推到那个 PR 分支所在的远程，PR 跟着更新，不再 `gh pr create`；再用 `gh pr edit <PR 号> --repo <owner>/<repo> --body-file <文件>` 把新的「问题 → 改法」补进描述。推送被拒（PR 在别人的 fork 上，通常没有权限）就接不上了：问用户要不要另开一个 PR，要就照第 3 步「新分支」定个新名字，`git -C <临时目录>/repo branch -m <新名字>` 改名，按下面推送被拒的写法 fork 后开新 PR，描述里注明基于哪个 PR；不要就照最后一条存补丁。
   - 推送被拒（没有推送权限）：fork 会在用户账号下建一个仓库，先问用户要不要 fork 后开 PR。同意就 `gh repo fork <owner>/<repo> --clone=false`，从输出里取 fork 的 `<fork 所有者>/<fork 仓库>`（已经 fork 过的会提示已存在，照样取），`git -C <临时目录>/repo remote add fork https://github.com/<fork 所有者>/<fork 仓库>.git`，`git -C <临时目录>/repo push -u fork <分支>`（fork 里已有同名分支、推送被拒的，照第 3 步加后缀，用 `git -C <临时目录>/repo branch -m` 改名后再推），再 `gh pr create --repo <owner>/<repo> --base <基准分支> --head <fork 所有者>:<分支>`。
-  - 用户不要 fork 或 fork 失败，就不推，用 `git -C <临时目录>/repo format-patch origin/<基准分支>..HEAD --stdout > <补丁文件>` 把提交连同提交信息存成补丁（用户可以直接 `git am`），补丁文件放在临时目录之外、用户以后还找得到的地方（如 `~/feedback-<slug>.patch`；已有同名文件的加后缀，如 `~/feedback-<slug>-2.patch`，不要覆盖），告诉用户完整路径。
+  - 用户不要 fork 或 fork 失败，就不推，用 `git -C <临时目录>/repo format-patch origin/<基准分支>..HEAD --stdout > <补丁文件>` 把提交连同提交信息存成补丁（用户可以直接 `git am`；接着已有 PR 改的，范围换成 `<PR 远程>/<分支>..HEAD`，只导出这次的提交，告诉用户补丁要应用在那个 PR 的分支上），补丁文件放在临时目录之外、用户以后还找得到的地方（如 `~/feedback-<slug>.patch`；已有同名文件的加后缀，如 `~/feedback-<slug>-2.patch`，不要覆盖），告诉用户完整路径。
   - 交付完删掉第 3 步建的临时目录。
 
 ## 6. 汇报

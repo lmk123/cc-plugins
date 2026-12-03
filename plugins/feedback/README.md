@@ -21,6 +21,6 @@ skill 在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会
 
 参数都可以省略：不点名时按对话里用过的插件判断，用过多个、分不清时会问你。
 
-- **从 GitHub 安装的插件**：把 cc-plugins 克隆到临时目录，开 `feedback/<插件>-<skill>` 分支提交、推送并开 PR，不合并；已有同一插件的反馈 PR 时会问你接着改还是另开。没有推送权限时先问你要不要 fork 后开 PR，不 fork 就存成补丁文件。
+- **从 GitHub 安装的插件**：把 cc-plugins 克隆到临时目录，开 `feedback/<插件>-<skill 或命令>` 分支（问题涉及插件多个部分时只有 `feedback/<插件>`）提交、推送并开 PR，不合并；已有同一插件的反馈 PR 时会问你接着改还是另开。没有推送权限时先问你要不要 fork 后开 PR，不 fork 就存成补丁文件。
 - **本地市场**（`claude plugin marketplace add ./`）或 **`--plugin-dir` 加载的插件**：直接改本机 checkout 里的文件，不提交。
 - 只属于当前项目的问题建议记到项目里，不进插件；cc-plugins 以外的 skill 不处理。
