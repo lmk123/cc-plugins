@@ -21,7 +21,7 @@
       "name": "wf",
       "source": "./plugins/wf",
       "description": "只能由用户用斜杠命令主动调用的 skill 合集，Claude 不会自行触发",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "category": "productivity"
     }
   ]
