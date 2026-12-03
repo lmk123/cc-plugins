@@ -98,6 +98,19 @@ test('--comments 不扫 .claude/ 下的代码文件', () => {
   assert.deepEqual(files(r, 'comment-block'), ['scripts/a.sh']);
 });
 
+test('进了 git 的 build/、target/ 这类目录是仓库自己的：长注释照查，vendor/ 下的不查', () => {
+  const long = '// 以前是 5 次\n// 后来出了事故\n// 试过熔断\n// 放弃了\nconst A = 1;\n';
+  const r = check(makeRepo({
+    ...CLEAN,
+    'packages/build/src/long.ts': long,
+    'packages/target/src/long.ts': long,
+    'vendor/lib/src/long.ts': long,
+    'vendor/lib/CLAUDE.md': '- 不用 squash，因为要保留历史\n',
+  }), ['--comments']);
+  assert.deepEqual(files(r, 'comment-block'), ['packages/build/src/long.ts', 'packages/target/src/long.ts']);
+  assert.deepEqual(of(r, 'claude-md'), []);
+});
+
 test('带路径时只报告该路径下的问题', () => {
   const t = makeRepo({
     ...CLEAN,
