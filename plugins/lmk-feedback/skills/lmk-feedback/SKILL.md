@@ -21,7 +21,7 @@ allowed-tools:
 
 调用参数：`$ARGUMENTS`（可能为空）。里面可能有插件名、`<插件>:<skill>`、对卡壳之处的补充说明，都以它为准。
 
-用户输入 `/lmk-feedback` 就是同意改这个插件的源文件，并在 cc-plugins 仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
+用户输入 `/lmk-feedback`（或全名 `/lmk-feedback:lmk-feedback`）就是同意改这个插件的源文件，并在 cc-plugins 仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
 
 ## 1. 确定要改哪个插件、哪一部分
 
