@@ -25,8 +25,6 @@ claude plugin marketplace update lmk123
 ```
 
 > context-keeper 已在 1.0.0 改名为 lean-context。装过 context-keeper 的，先卸载旧插件再更新市场，步骤见 [lean-context 的迁移说明](plugins/lean-context/README.md#从-context-keeper-改名)。
->
-> wf 已在 0.6.0 改名为 devflow，迁移步骤见 [devflow 的迁移说明](plugins/devflow/README.md#从-wf-改名)。
 
 ### 在项目中共享插件
 

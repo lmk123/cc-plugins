@@ -34,17 +34,3 @@ disable-model-invocation: true
 ```
 
 漏掉 `disable-model-invocation: true` 的话，Claude 会按 `description` 自行判断何时调用，就违背了这个插件的用途。加完记得更新上面的表格，并把 `plugin.json` 和根目录 `marketplace.json` 里的版本号一起升级。
-
-## 从 wf 改名
-
-0.6.0 起插件从 wf 改名为 devflow，skill 和用法不变，命令前缀从 `/wf:` 换成 `/devflow:`（如 `/devflow:ppr`）。已经装了 wf 的，要卸掉旧的、装新的。先卸载再更新市场：更新后的市场里已经没有 wf 了。
-
-```bash
-claude plugin uninstall wf@lmk123
-claude plugin marketplace update lmk123
-claude plugin install devflow@lmk123
-```
-
-- 当初用 `--scope project` 或 `--scope local` 装的，卸载和安装都要带同样的 `--scope`，否则 `uninstall` 会报插件没装，`install` 会装到用户范围。
-- 市场已经更新过（手动更新过，或开着自动更新）的，照样先跑 `uninstall`。它报错卸不掉的话，到对应范围的 settings 里把 `enabledPlugins` 中的 `wf@lmk123` 那一项删掉：用户范围是 `~/.claude/settings.json`，`project` 是项目的 `.claude/settings.json`，`local` 是 `.claude/settings.local.json`。然后再装 devflow。
-- settings 里 `Skill(wf:…)` 这类权限规则要改成 `Skill(devflow:…)`。
