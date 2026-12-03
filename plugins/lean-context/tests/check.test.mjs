@@ -277,6 +277,20 @@ test('CLAUDE.md 带原因的行报警告，指向旧版文档的行只报旧版�
   assert.deepEqual(of(r, 'legacy-pointer').map((f) => f.line), [4]);
 });
 
+test('CLAUDE.md 里写着插件旧名的行按文件汇总报警告，名字里只是带着它的不算', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    'CLAUDE.md': `# 项目\n\n- 用 my-${OLD}-x 管理配置\n\n## 更多上下文\n- 记项目知识：流程写成 skill（装了 ${OLD} 插件就用 \`record-context\`）\n- 整理用 \`/${OLD}:organize-context\`\n`,
+    'pkg/CLAUDE.local.md': `- 装了 ${OLD.toUpperCase()} 插件\n`,
+    '.gitignore': 'CLAUDE.local.md\n',
+  }));
+  const hits = of(r, 'legacy-name');
+  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 6], ['pkg/CLAUDE.local.md', 1]]);
+  assert.match(hits[0].msg, /第 6、7 行/);
+  assert.equal(r.counts.warn, 2);
+});
+
 test('没被 .gitignore 忽略的 CLAUDE.local.md 报警告，忽略了的不报', () => {
   const local = { 'CLAUDE.local.md': '- 定价先看竞品\n', 'apps/web/CLAUDE.local.md': '- 定价先看竞品\n' };
   const r = check(makeRepo({ ...CLEAN, ...local }));

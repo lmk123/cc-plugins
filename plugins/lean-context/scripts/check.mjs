@@ -399,7 +399,7 @@ for (const rule of rules) {
   const bodyLines = body.filter((l) => l.trim()).length;
   ruleBodyLines.set(rule, bodyLines);
   if (INDEX_RULE_RE.test(rule)) {
-    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /lean-context:organize-context 处理）');
+    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /lean-context:organize 处理）');
     continue;
   }
   if (bodyLines > RULE_MAX_LINES) {
@@ -528,6 +528,7 @@ function legacyLines(f) {
 const BEFORE = '以前(?![缀置者端])';
 const REASON_RE = new RegExp(String.raw`(因为|当初(?!始)|${BEFORE}|原因是|由于|\bbecause\b|\bpreviously\b)`, 'i');
 const lineList = (nums) => `第 ${nums.slice(0, 15).join('、')}${nums.length > 15 ? ' …' : ''} 行`;
+const OLD_PLUGIN_RE = /(?<![\w-])context-keeper(?![\w-])/i;
 const claudeMdStats = [];
 const reasonLines = new Map(); // CLAUDE.md -> 已报带原因的行（下标），叙述形态不再重复报
 for (const f of claudeMds) {
@@ -536,6 +537,9 @@ for (const f of claudeMds) {
   const lines = text.split(/\r?\n/);
   // 以换行结尾时 split 会多出一个空串，和 wc -l 对齐
   claudeMdStats.push({ file: f, lines: text ? lines.length - (/\n$/.test(text) ? 1 : 0) : 0 });
+  // 写着旧插件名的行（主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装
+  const oldName = (prose(f) || []).filter(([line]) => OLD_PLUGIN_RE.test(line)).map(([, i]) => i + 1);
+  if (oldName.length) add('warn', 'legacy-name', f, `${lineList(oldName)}还写着插件旧名 context-keeper：1.0.0 起改名为 lean-context，Claude 读到会以为插件没装。改成 lean-context；「更多上下文」里的写入约定按 templates.md 的模板整行换掉（里面的 skill 也从 record-context 改名为 lean-context:record）（由用户输入 /lean-context:organize 处理，也可以手动改）`, oldName[0]);
   // CLAUDE.local.md 是用户选了只留本机的内容，「移进 rule 或注释」等于把它公开，不报
   if (isLocalMd(f)) continue;
   const seen = new Set();
@@ -641,7 +645,7 @@ for (const dir of [...legacyDocs.keys(), ...ignoredLegacyDirs]) {
   scopes.add(dir.slice(0, dir.slice(0, -1).lastIndexOf('/') + 1));
 }
 for (const [dir, list] of legacyDocs) {
-  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /lean-context:organize-context 处理，文档多的按领域分批）`);
+  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /lean-context:organize 处理，文档多的按领域分批）`);
 }
 for (const dir of ignoredLegacyDirs) {
   if (legacyDocs.has(dir)) continue;
