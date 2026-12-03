@@ -46,7 +46,7 @@ gh pr view [PR 号] --json number,url,title,body,state,baseRefName,headRefName,h
 2. 否则（没有 upstream、upstream 指向别的分支或别的仓库，或者是 `refs/pull/<n>/head`）：在 `git remote -v` 里找指向 head 仓库的远程。
 3. 两步都找不到：告诉用户缺 `<owner>/<repo>` 的远程，停下。
 
-**参数里给了 PR 号、而当前分支名不等于 `headRefName`、第 1 条也没匹配上时**，先确认推的是不是这个 PR 的提交：
+**第 1 条没匹配上时**（不管有没有给 PR 号、分支名是否等于 `headRefName`），先确认推的是不是这个 PR 的提交。没给参数时 gh 可能只按分支名找到别人 fork 里同名分支（`main`、`patch-1` 之类）的 PR，分支名一样不代表是同一条分支：
 
 ```bash
 git fetch <head-remote> <headRefName>
@@ -64,16 +64,28 @@ git push -u <head-remote> HEAD:<headRefName>
 **从推送输出里记下推了几个提交**（第 5 步汇报要用）：
 
 - 输出里有 `<old>..<new>  HEAD -> <headRefName>`：跑 `git rev-list --count <old>..<new>`。fast-forward 时 `<old>` 一定是 HEAD 的祖先，本地肯定有。
-- 输出是 `[new branch]`：提交数按第 3 步 `git log` 列出的条数算。
+- 输出是 `[new branch]`：远程没有旧提交可比，提交数按第 3 步相对 base 的 `git log --oneline FETCH_HEAD..HEAD` 列出的条数算（不是上面确认环节那条相对 head 分支的 `git log`），汇报时说明这是 PR 的全部提交数。
+- 输出是 `+ <old>...<new>  HEAD -> <headRefName> (forced update)`（用户选了强推）：`<old>` 不一定还在本地，不要拿它算；跑 `git rev-list --count <remote-sha>..HEAD`（`<remote-sha>` 见下面 non-fast-forward 那条），汇报时说明是强推覆盖。
 - 输出是 `Everything up-to-date`：推了 0 个，照样做第 3 步，描述可能早就过时了。
 
 **推送被拒时**先看报错属于哪一类，再决定怎么办，不要自己重试：
 
-- **non-fast-forward**（`! [rejected] … (non-fast-forward)` 或 `(fetch first)`）：远程有本地没有的提交，或者本地 rebase 过。把报错告诉用户，问要 `git pull --rebase <head-remote> <headRefName>` 还是 `git push --force-with-lease <head-remote> HEAD:<headRefName>`，得到答复再执行。
+- **non-fast-forward**（`! [rejected] … (non-fast-forward)` 或 `(fetch first)`）：远程有本地没有的提交，或者本地 rebase 过。先看远程现在是什么样：
+
+  ```bash
+  git fetch <head-remote> <headRefName>
+  git rev-parse FETCH_HEAD
+  git log --oneline HEAD..FETCH_HEAD
+  ```
+
+  记下 `git rev-parse` 的结果为 `<remote-sha>`。把报错和远程多出来的这些提交（强推会把它们覆盖掉）告诉用户，问要哪种做法，得到答复再执行：
+
+  - **rebase**：`git pull --rebase <head-remote> <headRefName>`。有冲突就停下，告诉用户 rebase 停在冲突处、需要他自己解决，不要替他解决或 `--abort`。成功后回到上面那条固定形式的推送命令**再推一次**，推送成功了才做第 3 步；提交数照 fast-forward 那条算。
+  - **强推**：`git push --force-with-lease=refs/heads/<headRefName>:<remote-sha> <head-remote> HEAD:<headRefName>`。lease 必须显式写成刚才给用户看过的 `<remote-sha>`：`<head-remote>` 是 URL 时没有 remote-tracking ref，只写 `--force-with-lease` 会报 `stale info` 被拒；写明期望值也保证只覆盖用户看过的那些提交。这次又被拒（远程在这期间又变了），把报错告诉用户，停下。
 - **没有权限**（`Permission … denied`、`403`、`protected branch hook declined`、`GH006` 等）：把报错告诉用户，停下，不要提 pull 或 force，它们解决不了。fork PR（`isCrossRepository` 为 true）且 `maintainerCanModify` 为 false 时，告诉用户 PR 作者没有允许维护者推送。
 - 其他报错（网络、凭据等）：原样告诉用户，停下。
 
-推送命令只能是上面那个固定形式，不要加 `--force`、`--force-with-lease` 或 `+` 前缀。免确认列表里的 `git push -u` 是按前缀匹配的，`-u` 后面再加强推参数也会被直接放行，所以用户选了强推时，一律写成上面那条**不带 `-u`** 的 `git push --force-with-lease …`：它和 `git pull --rebase` 都不在列表里，执行时会弹权限确认，这是有意的。
+推送命令只能是上面那个固定形式，不要加 `--force`、`--force-with-lease` 或 `+` 前缀。免确认列表里的 `git push -u` 是按前缀匹配的，`-u` 后面再加强推参数也会被直接放行，所以用户选了强推时，一律写成上面那条**不带 `-u`** 的 `git push --force-with-lease=…`：它和 `git pull --rebase` 都不在列表里，执行时会弹权限确认，这是有意的。
 
 ## 3. 核对标题和描述
 
