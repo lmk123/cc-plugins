@@ -11,6 +11,8 @@ allowed-tools:
   - Bash(git rev-parse:*)
   - Bash(gh repo view:*)
   - Bash(gh pr list:*)
+  - Bash(mktemp -d)
+  - Bash(claude plugin validate:*)
 ---
 
 # 按这次对话改进 skill
@@ -27,7 +29,7 @@ allowed-tools:
 - 否则看对话里用过哪些 skill：用户输入的斜杠命令、Skill 工具的调用。不算 `improve-skill` 自己。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
 - 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个 skill，拿到再继续。
 
-记下它的完整名字（插件 skill 带前缀，如 `wf:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。名字里有冒号不一定是插件 skill：项目和用户目录下子目录里的命令（如 `.claude/commands/frontend/foo.md`）也显示成 `frontend:foo`，是哪一类以 base directory 或第 3 步找到的文件路径为准。下文路径和分支名里的 `<name>`，插件 skill 指去掉插件前缀的部分（`ppr`），项目和用户的命令指它相对 `commands/` 的路径（`frontend/foo`）。
+记下它的完整名字（插件 skill 带前缀，如 `wf:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。名字里有冒号不一定是插件 skill：项目和用户目录下子目录里的命令（如 `.claude/commands/frontend/foo.md`）也显示成 `frontend:foo`，是哪一类以 base directory 或第 3 步找到的文件路径为准。下文路径里的 `<name>`：skill 指它的目录名（`ppr`），命令指它相对 `commands/` 的路径、不带 `.md`（`frontend/foo`），插件的都先去掉插件前缀。用在分支名、补丁文件名里时，把 `<name>` 中的 `/`、`:` 换成 `-`（`frontend-foo`）。
 
 ## 2. 复盘：哪里卡壳、哪里绕路
 
@@ -66,10 +68,10 @@ allowed-tools:
 - **项目 skill**：在当前仓库（根目录用 `git rev-parse --show-toplevel` 查）的 `.claude/skills/<name>/SKILL.md` 或 `.claude/commands/<name>.md`（monorepo 里也可能在子目录的 `.claude/` 下）。源头就是这个文件，原地改。
 - **用户 skill**：在 `~/.claude/skills/<name>/` 或 `~/.claude/commands/`。原地改。
 - **插件 skill**：base directory 形如 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/…`。插件里的命令（`commands/<name>.md`）加载时没有 base directory：在 `~/.claude/plugins/installed_plugins.json` 的 `plugins` 里找键为 `<plugin>@<marketplace>` 的安装记录（有多条时挑 `projectPath` 是当前项目的，没有就挑用户级的），它的 `installPath` 就是 `…/cache/<marketplace>/<plugin>/<version>`，下面用 `<installPath>/commands/<name>.md` 这个文件代替 base directory。这只是安装时拷过来的副本，本机也不一定有源仓库的 checkout，所以除了下面说的本地市场，都把源仓库重新克隆下来改：
-  1. 查源仓库地址：读 `~/.claude/plugins/known_marketplaces.json` 里 `<marketplace>` 的 `source`，`github` 类型取 `repo`（地址是 `https://github.com/<repo>.git`），`git` 类型取 `url`，有 `ref` 的一并记下。
+  1. 查源仓库地址：读 `~/.claude/plugins/known_marketplaces.json` 里 `<marketplace>` 的 `source`，`github` 类型取 `repo`（地址是 `https://github.com/<repo>.git`），`git` 类型取 `url`，有 `ref` 的一并记下。同时记下 `<owner>/<repo>`，第 5 步开 PR 用：`github` 类型就是 `repo`；`url` 从地址里取，`https://<主机>/<owner>/<repo>.git` 和 `git@<主机>:<owner>/<repo>.git` 两种写法都取主机后面那两段，去掉末尾的 `.git`。主机不是 `github.com` 的，记下源仓库不在 GitHub 上。
      - `directory` 类型（本地目录当市场）的 `path` 本身就是市场仓库在本机的 checkout，可能还有没推送的改动；指向本机一份 marketplace.json 文件的类型（如 `file`）同理，checkout 是这个文件所在的目录（`.claude-plugin/` 的上一级）。这两种都不克隆：照第 2 小步算出 skill 在这个 checkout 里的位置，原地改那个文件，按项目 skill 交付，跳过第 3、4 小步（第 2 小步发现插件在另一个仓库的除外，照常往下走）。
      - `url` 类型（远程一份 marketplace.json 的地址）不是 git 仓库，不能克隆它：只有第 2 小步查到插件的 `source` 是对象（插件在另一个仓库）时才接着往下走，否则按下面「以上都不是」处理。
-  2. 确定 skill 在仓库里的位置：base directory 去掉 `…/cache/<marketplace>/<plugin>/<version>/` 这一截，剩下的（如 `skills/<name>`）是 skill 相对插件根目录的路径。插件根目录看这个市场的清单（`installLocation` 下的 `.claude-plugin/marketplace.json`）里 `<plugin>` 那一项的 `source`：是相对路径（如 `./plugins/wf`；清单设了 `metadata.pluginRoot` 的先拼上它）就是市场仓库里的这个目录；是对象（`github`、`url` 等）说明插件在另一个仓库，源仓库地址换成它，`ref`、`sha` 也改用它的，插件根目录是那个仓库的根目录（对象里另指了子目录的就是那个子目录）。
+  2. 确定 skill 在仓库里的位置：base directory 去掉 `…/cache/<marketplace>/<plugin>/<version>/` 这一截，剩下的（如 `skills/<name>`）是 skill 相对插件根目录的路径。插件根目录看这个市场的清单（`installLocation` 下的 `.claude-plugin/marketplace.json`）里 `<plugin>` 那一项的 `source`：是相对路径（如 `./plugins/wf`；清单设了 `metadata.pluginRoot` 的先拼上它）就是市场仓库里的这个目录；是对象（`github`、`url` 等）说明插件在另一个仓库，源仓库地址和 `<owner>/<repo>` 换成它的（照第 1 小步的取法），`ref`、`sha` 也改用它的，插件根目录是那个仓库的根目录（对象里另指了子目录的就是那个子目录）。
   3. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，克隆很快，但第 4 步查文件历史时会逐个下载旧版本，历史长时要等一会儿，不是卡住。克隆在当前工作目录之外，`cd` 过去不会保留到下一条命令，之后对它的 git 命令一律写成 `git -C <临时目录>/repo <子命令>`；这样写匹配不到免确认列表，会弹确认，是正常的。从这里起，不管在哪一步结束（交付完，或者用户放弃、发现不用改、改不了而提前停下），结束前都删掉这个临时目录；第 5 步存的补丁文件不在里面，不受影响。
      - 基准分支：没记下 `ref` 就用默认分支。记下了 `ref` 的，先 `git -C <临时目录>/repo ls-remote --heads origin refs/heads/<ref>` 确认它是分支，是就用它；查不到（是 tag 或提交），以及只钉了 `sha` 的，问用户 PR 要开到哪个分支。
      - 新分支：`git -C <临时目录>/repo ls-remote --heads origin refs/heads/improve-skill/<name>` 看远程有没有同名分支，没有就用 `improve-skill/<name>`，有就加后缀（如 `improve-skill/<name>-2`，再查一次）。定下的名字下文记作 `<分支>`，用 `git -C <临时目录>/repo switch -c <分支> origin/<基准分支>` 建出来。
@@ -82,7 +84,7 @@ allowed-tools:
 
 先读源仓库的说明（README、CLAUDE.md、贡献说明）和这个 skill 的全文，再动手。
 
-要改动、删掉的句子，先查它为什么这么写：源头在 git 仓库里的，先找到这句现在的行号（Read 显示的行号即可），再用 `git log -L <起始行>,<结束行>:<skill 文件> -s --format='%h %s'` 列出动过这几行的提交（不用 `/正则/` 形式：句子里常有 `(`、`*`、`$`，会报错或对到别处），找不到相关提交就用 `git log --oneline -- <skill 文件>` 看整个文件的历史，再 `git show <提交>` 读提交信息和当时的改动。看起来多余的限制（不放进免确认列表的命令、多出来的确认、绕一步的写法）常常是有意的，弄清原因再决定改不改；原因仍然成立，就换一种不破坏它的改法。
+要改动、删掉的句子，先查它为什么这么写：源头在 git 仓库里的（下面的 git 命令都在源头所在的仓库里跑：克隆的写成 `git -C <临时目录>/repo …`，本地市场写成 `git -C <checkout> …`），先找到这句现在的行号（Read 显示的行号即可），再用 `git log -L <起始行>,<结束行>:<skill 文件> -s --format='%h %s'` 列出动过这几行的提交（不用 `/正则/` 形式：句子里常有 `(`、`*`、`$`，会报错或对到别处），找不到相关提交就用 `git log --oneline -- <skill 文件>` 看整个文件的历史，再 `git show <提交>` 读提交信息和当时的改动。看起来多余的限制（不放进免确认列表的命令、多出来的确认、绕一步的写法）常常是有意的，弄清原因再决定改不改；原因仍然成立，就换一种不破坏它的改法。
 
 - 每处改动都对应第 2 步的一条问题。不顺手做无关的重写、重排、润色。
 - **改在问题发生的那一步**，写成在别的项目也成立的规则：去掉这次项目的名字、路径、具体数值，换成判断条件。写完自问一句：换一个项目用，这句话还对吗？
@@ -97,9 +99,10 @@ allowed-tools:
 ## 5. 交付
 
 - **项目 skill、用户 skill**：改完即可，不提交，让用户在 diff 里看。
-- **插件 skill**：提交，推送 `<分支>`，用 `gh pr create --repo <owner>/<repo> --base <基准分支> --head <分支>` 开 PR（克隆不在当前目录，gh 要靠 `--repo` 找仓库）。提交信息按 `git log --oneline -10` 的风格写，PR 标题和描述照最近合并的 PR 写（`gh pr list --repo <owner>/<repo> --state merged --limit 5 --json title,body`）。描述逐条写「问题 → 改法」，不写这次项目的细节。
-  - 源仓库不在 GitHub 上（`gh repo view <owner>/<repo>` 报错）：推送 `<分支>` 后告诉用户分支名和基准分支，让用户在那个平台上开合并请求。
-  - 没有推送权限（推送被拒）就不推，用 `git -C <临时目录>/repo format-patch origin/<基准分支>..HEAD --stdout > <补丁文件>` 把提交连同提交信息存成补丁（用户可以直接 `git am`），补丁文件放在临时目录之外、用户以后还找得到的地方（如 `~/improve-skill-<name>.patch`），告诉用户完整路径。
+- **插件 skill**：提交，推送 `<分支>`，用 `gh pr create --repo <owner>/<repo> --base <基准分支> --head <分支>` 开 PR（克隆不在当前目录，gh 要靠 `--repo` 找仓库）。提交信息按 `git -C <临时目录>/repo log --oneline -10` 的风格写，PR 标题和描述照最近合并的 PR 写（`gh pr list --repo <owner>/<repo> --state merged --limit 5 --json title,body`）。描述逐条写「问题 → 改法」，不写这次项目的细节。
+  - 源仓库不在 GitHub 上（第 3 步记下了，或 `gh repo view <owner>/<repo>` 报错）：推送 `<分支>` 后告诉用户分支名和基准分支，让用户在那个平台上开合并请求。
+  - 推送被拒（没有推送权限，第三方插件通常如此）、源仓库在 GitHub 上：fork 会在用户账号下建一个仓库，先问用户要不要 fork 后开 PR。同意就 `gh repo fork <owner>/<repo> --clone=false`，从输出里取 fork 的 `<fork 所有者>/<fork 仓库>`（已经 fork 过的会提示已存在，照样取），`git -C <临时目录>/repo remote add fork https://github.com/<fork 所有者>/<fork 仓库>.git`，`git -C <临时目录>/repo push -u fork <分支>`（fork 里已有同名分支、推送被拒的，照第 3 步加后缀，用 `git -C <临时目录>/repo branch -m` 改名后再推），再 `gh pr create --repo <owner>/<repo> --base <基准分支> --head <fork 所有者>:<分支>`。
+  - 源仓库不在 GitHub 上又推送被拒，或用户不要 fork、fork 失败，就不推，用 `git -C <临时目录>/repo format-patch origin/<基准分支>..HEAD --stdout > <补丁文件>` 把提交连同提交信息存成补丁（用户可以直接 `git am`），补丁文件放在临时目录之外、用户以后还找得到的地方（如 `~/improve-skill-<name>.patch`），告诉用户完整路径。
   - 交付完删掉第 3 步建的临时目录。
 
 ## 6. 汇报
