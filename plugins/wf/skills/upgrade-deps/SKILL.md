@@ -8,9 +8,14 @@ allowed-tools:
   - Bash(git diff:*)
   - Bash(git log:*)
   - Bash(git ls-files:*)
+  - Bash(git grep:*)
+  - Bash(find:*)
+  - Bash(ls:*)
   - Bash(which -a pnpm)
   - Bash(command -v:*)
   - Bash(realpath:*)
+  - Bash(printenv:*)
+  - Bash(cd /tmp)
   - Bash(pnpm --version)
   - Bash(pnpm outdated:*)
   - Bash(pnpm view:*)
@@ -18,13 +23,32 @@ allowed-tools:
   - Bash(pnpm why:*)
   - Bash(pnpm update:*)
   - Bash(pnpm install:*)
+  - Bash(pnpm self-update)
+  - Bash(pnpm exec playwright install:*)
+  - Bash(pnpm exec puppeteer browsers install:*)
+  - Bash(pnpm exec cypress install)
+  - Bash(pnpm exec cypress verify)
+  - Bash(pnpm --filter * exec playwright install:*)
+  - Bash(pnpm --filter * exec puppeteer browsers install:*)
+  - Bash(pnpm --filter * exec cypress install)
+  - Bash(pnpm --filter * exec cypress verify)
   - Bash(npm view:*)
   - Bash(npm root -g)
+  - Bash(npm install -g pnpm@latest)
+  - Bash(corepack install -g pnpm@latest)
+  - Bash(volta install pnpm@latest)
+  - Bash(printf:*)
+  - Bash(base64 -d)
+  - Bash(xxd -p)
+  - Bash(tr -d:*)
   - Bash(brew --prefix)
   - Bash(brew list:*)
   - Bash(brew info:*)
   - Bash(brew upgrade pnpm)
+  - Bash(brew upgrade --cask --greedy:*)
   - Bash(defaults read:*)
+  - Bash(curl -s https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions)
+  - Bash(curl -s https://product-details.mozilla.org/1.0/firefox_versions.json)
 ---
 
 # 升级依赖、pnpm 和浏览器
@@ -39,12 +63,12 @@ allowed-tools:
 
 ```bash
 git status --short --branch
-git ls-files '*package.json' 'pnpm-workspace.yaml' 'pnpm-lock.yaml' 'package-lock.json' 'yarn.lock' 'bun.lock' 'bun.lockb'
+git ls-files 'package.json' '*/package.json' 'pnpm-workspace.yaml' 'pnpm-lock.yaml' 'package-lock.json' 'npm-shrinkwrap.json' 'yarn.lock' 'bun.lock' 'bun.lockb'
 ```
 
-- 不是 git 仓库：照常做，汇报时说明没法用 git 对比改动。
-- `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml` 有未提交的改动：告诉用户升级会和这些改动混在一起，问要不要继续。其他文件有改动不用管。
-- 没有 `pnpm-lock.yaml`，`packageManager` 也不是 `pnpm@…`，而是有别的包管理器的锁文件：告诉用户这个 skill 只管 pnpm 项目，停下。
+- 不是 git 仓库：照常做，汇报时说明没法用 git 对比改动。下文所有用 `git ls-files` / `git grep` 找文件的地方，改用 `find . -name node_modules -prune -o -name <文件名> -print` 这类写法（要排除 `node_modules`），不能因为 git 命令失败就当作没有这些文件。
+- 任何一个 `package.json`（根目录和 workspace 里每个子包的都算）、`pnpm-lock.yaml`、`pnpm-workspace.yaml` 有未提交的改动：告诉用户升级会和这些改动混在一起，问要不要继续。其他文件有改动不用管。
+- 没有 `pnpm-lock.yaml`，`packageManager` 也不是 `pnpm@…`，而是有别的包管理器的锁文件（`package-lock.json`、`npm-shrinkwrap.json`、`yarn.lock`、`bun.lock`、`bun.lockb`）：告诉用户这个 skill 只管 pnpm 项目，停下。
 - 有 `pnpm-workspace.yaml` 就是 workspace（monorepo）。记下它的 `packages`，以及有没有 `catalog:` / `catalogs:`，后面要用。
 
 在项目根目录记下升级前的状态，汇报时要对比：
@@ -76,9 +100,9 @@ which -a pnpm
 realpath "$(command -v pnpm)"
 ```
 
-`command -v pnpm` 什么都没输出时，先看官方脚本的默认目录 `~/Library/pnpm/bin/pnpm`（Linux 是 `~/.local/share/pnpm/bin/pnpm`）在不在：在的话说明 shell 的 `PATH` 没跟上（比如用户刚换了安装方式），后面用这个完整路径代替 `pnpm`，汇报时提醒用户重开终端；也不在就告诉用户没找到 pnpm，停下。
+`command -v pnpm` 什么都没输出时，先看官方脚本装的 pnpm 在不在。目录是 `$PNPM_HOME`，没设就用默认的 `~/Library/pnpm`（Linux 是 `~/.local/share/pnpm`）；可执行文件不同版本放的位置不一样，`<目录>/pnpm` 和 `<目录>/bin/pnpm` 都要用 `ls` 看。在的话说明 shell 的 `PATH` 没跟上（比如用户刚换了安装方式），后面用这个完整路径代替 `pnpm`，汇报时提醒用户重开终端；也不在就告诉用户没找到 pnpm，停下。
 
-在项目里跑 `pnpm --version`，看到的可能是 `packageManager` 钉的版本（pnpm 会自动切到那个版本），不是全局装的那个。要看全局版本，到项目外面跑：`(cd "$(mktemp -d)" && pnpm --version)`。下面所有全局升级命令也都这样在项目外跑，免得 pnpm 顺手改了项目的 `packageManager`。
+在项目里跑 `pnpm --version`，看到的可能是 `packageManager` 钉的版本（pnpm 会自动切到那个版本），不是全局装的那个。要看全局版本，到项目外面跑：`cd /tmp && pnpm --version`。下面所有全局升级命令也都这样在项目外跑（`cd /tmp && <命令>`），免得 pnpm 顺手改了项目的 `packageManager`。不要写成 `(cd "$(mktemp -d)" && …)`：括号和 `$(…)` 匹配不上 `allowed-tools`，每次都会弹权限确认。
 
 按 `realpath` 的结果判断安装方式，用对应的方式升级：
 
@@ -88,7 +112,7 @@ realpath "$(command -v pnpm)"
 | 路径里有 `corepack` | Corepack | `corepack install -g pnpm@latest` |
 | 路径在 `$(npm root -g)` 下 | npm 全局包 | `npm install -g pnpm@latest` |
 | 路径在 `$PNPM_HOME` 下（macOS 默认 `~/Library/pnpm`，Linux 默认 `~/.local/share/pnpm`） | 官方安装脚本 | `pnpm self-update` |
-| `which -a` 给出的原始路径（不解析符号链接）在 `~/.volta/bin` 下。Volta 的 shim 是符号链接，`realpath` 可能指到 brew 装的 `volta-shim`，所以这一行不看 `realpath` | Volta | `volta install pnpm@latest`（Volta 管 pnpm 要设 `VOLTA_FEATURE_PNPM=1`，用户环境里没设就照着设上再跑） |
+| `which -a` 给出的原始路径（不解析符号链接）在 `~/.volta/bin` 下。Volta 的 shim 是符号链接，`realpath` 可能指到 brew 装的 `volta-shim`，所以这一行不看 `realpath` | Volta | `volta install pnpm@latest`，直接在用户现有的环境里跑，**不要**临时加 `VOLTA_FEATURE_PNPM=1`。Volta 按这个变量决定把 pnpm 当专用工具管还是当普通全局包管，用户 shell 里设没设（`printenv VOLTA_FEATURE_PNPM`）决定了实际跑的是哪一份；临时加上会装进用户平时用不到的那一份，升级等于没做 |
 
 - 对不上上面任何一种（mise、asdf、nix 等）：告诉用户识别到的路径和你打算用的命令，问过再升级。
 - `which -a` 列出不止一个、而且 `realpath` 指向不同的安装：只升级排在第一个、正在生效的那个，汇报时提醒用户还有哪些被遮住的旧安装。
@@ -112,9 +136,9 @@ realpath "$(command -v pnpm)"
 
 精确版本直接换成新版本；`^`、`~` 保留原来的写法，只换版本号，例如 `^9.15.0` → `^<新版本>`。`>=9` 这类只写了下限的范围不改：它声明的是最低支持版本，抬高会把还在用旧 pnpm 的协作者和 CI 挡在外面，在汇报里列出来让用户决定。
 
-pnpm 版本还常钉在别处，和 `packageManager` 不一致时 CI 会报错（`pnpm/action-setup` 同时给了 `version` 和 `packageManager` 且不相同就会失败）。用 `git ls-files` 加 grep 找下面这些，写了具体 pnpm 版本的一起改：
+pnpm 版本还常钉在别处，和 `packageManager` 不一致时 CI 会报错（`pnpm/action-setup` 同时给了 `version` 和 `packageManager` 且不相同就会失败）。用 `git grep -n pnpm -- <路径…>` 找下面这些，写了具体 pnpm 版本的一起改：
 
-- `.github/workflows/*.yml` 里 `pnpm/action-setup` 的 `version`
+- `.github/workflows/` 下的 `*.yml` 和 `*.yaml` 两种后缀都要看，`pnpm/action-setup` 的 `version`
 - `.tool-versions`、`mise.toml`、`.mise.toml` 里的 `pnpm`
 - `Dockerfile*` 里的 `corepack prepare pnpm@…`、`npm i -g pnpm@…`
 
@@ -133,7 +157,7 @@ pnpm update --latest -r
 `--latest` 会把 `dependencies`、`devDependencies`、`optionalDependencies` 都升到最新，并按原来的写法（`^`、`~`、精确版本）改写 `package.json`。跑完逐项核对：
 
 - **workspace 依赖**：`workspace:` 开头的版本必须原样不变。被改成了 registry 上的版本号就改回去。
-- **catalog**：用了 `catalog:` 的，看 `pnpm-workspace.yaml` 里 catalog 的版本有没有跟着升。没升就用 `pnpm view <包> version` 查到最新版，按原写法改进 `pnpm-workspace.yaml`，再 `pnpm install`。
+- **catalog**：用了 `catalog:` 的，看 `pnpm-workspace.yaml` 里 catalog 的版本有没有跟着升。没升就用 `pnpm view <包> version` 查到最新版，按原写法改进 `pnpm-workspace.yaml`，再 `pnpm install`。参数里要求跳过的包不改；catalog 里的 `@types/node` 按下一条处理，不要直接改成最新。
 - **`@types/node`**：它要跟项目实际运行的 Node 大版本走（看 `.nvmrc`、`.node-version`、`engines.node`、`.tool-versions`、CI 里 `setup-node` 的 `node-version`），升到这个大版本里的最新版，不要越过它。项目里完全看不出 Node 版本时才升到最新。汇报时说明。
 - **不升的**：`peerDependencies` 是兼容范围声明，不改；git、`file:`、`link:`、tarball URL 这类依赖不改；`pnpm.overrides`、`overrides`、`resolutions` 不改。这些都在汇报里列出来，让用户自己决定。
 
@@ -143,7 +167,7 @@ pnpm update --latest -r
 pnpm outdated -r
 ```
 
-除了上面说的不升的那几类、停在 Node 大版本里的 `@types/node`、参数里要求跳过的包，应当没有剩下的。还有剩的，看是什么原因（比如 catalog 漏了、包被参数排除了），能补就补上。
+除了上面说的不升的那几类、停在 Node 大版本里的 `@types/node`、参数里要求跳过的包，应当没有剩下的。还有剩的，看是什么原因（比如 catalog 漏了），能补就补上；补的时候同样跳过上面这几类。
 
 留意 `pnpm install` / `pnpm update` 输出里的：
 
@@ -183,7 +207,7 @@ pnpm outdated -r
 
 ## 5. 验证
 
-看根目录和各子包 `package.json` 的 `scripts`，跑类型检查、lint、单元测试、构建这几类（名字通常是 `typecheck` / `type-check` / `tsc`、`lint`、`test`、`build`、`check`）。workspace 用 `pnpm -r run <script>` 跑子包，或者项目用 turbo / nx 时用它们的命令。`pnpm -r run` 默认不包含 workspace 根目录，根目录 `package.json` 里的同类脚本要在根目录单独 `pnpm run <script>`；根目录脚本本身就是 `pnpm -r …` 这种转发到子包的，跑它就够了，不要再重复跑子包。不要跑 `dev`、`start`、`deploy`、`release`、`publish` 这类会起服务或往外发东西的脚本。耗时长的放到后台跑。
+看根目录和各子包 `package.json` 的 `scripts`，跑类型检查、lint、单元测试、构建这几类（名字通常是 `typecheck` / `type-check` / `tsc`、`lint`、`test`、`build`、`check`）。workspace 用 `pnpm -r run <script>` 跑子包，或者项目用 turbo / nx 时用它们的命令。`pnpm -r run` 默认不包含 workspace 根目录，根目录 `package.json` 里的同类脚本要在根目录单独 `pnpm run <script>`；根目录脚本本身就是 `pnpm -r …` 这种转发到子包的，跑它就够了，不要再重复跑子包。不要跑 `dev`、`start`、`deploy`、`release`、`publish` 这类会起服务或往外发东西的脚本。脚本名因项目而异，所以 `pnpm run` 没放进 `allowed-tools`，跑的时候弹权限确认是有意的，正好让用户看一眼要跑什么。耗时长的放到后台跑。
 
 e2e 测试（Playwright、Cypress 等）如果就在上面这些脚本里，照跑，正好验证新浏览器；单独的 e2e 脚本要起服务、耗时长，不跑，汇报时告诉用户可以自己跑哪条命令。
 
