@@ -1,0 +1,105 @@
+---
+name: improve-skill
+description: 复盘当前对话里用过的 skill 在哪卡壳、绕了路，把通用的改进写回它的源头；插件 skill 开 PR，项目和用户 skill 原地改
+argument-hint: "[可选：skill 名，和/或哪里卡住了]"
+disable-model-invocation: true
+allowed-tools:
+  - Bash(git status:*)
+  - Bash(git log:*)
+  - Bash(git diff:*)
+  - Bash(git remote -v)
+  - Bash(git rev-parse:*)
+  - Bash(git ls-remote:*)
+  - Bash(gh repo view:*)
+  - Bash(gh pr list:*)
+---
+
+# 按这次对话改进 skill
+
+在当前对话里调用：要改进的 skill 就是这次对话前面用过的那个，卡在哪、绕了什么、最后怎么走通的，都在上下文里。
+
+调用参数：`$ARGUMENTS`（可能为空）。里面可能有 skill 名、对卡壳之处的补充说明，都以它为准。
+
+用户输入 `/wf:improve-skill` 就是同意改这个 skill 的源文件；插件 skill 还同意在源仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
+
+## 1. 确定要改哪个 skill
+
+- 参数里点了名就用它。
+- 否则看对话里用过哪些 skill：用户输入的斜杠命令、Skill 工具的调用。不算 `improve-skill` 自己。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
+- 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个 skill，拿到再继续。
+
+记下它的完整名字（插件 skill 带前缀，如 `wf:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。
+
+## 2. 复盘：哪里卡壳、哪里绕路
+
+从头过一遍这个 skill 执行的那段对话，找出这些信号：
+
+- 用户纠正、打断、追问「为什么这样」，或者替你补信息、自己动手做了某一步
+- 同一步重试多次，命令报错后换做法，靠试错猜参数、路径、工具名
+- skill 写的命令、参数、工具、路径是错的或过时的
+- skill 没覆盖到的情况（分支、边界、环境差异），只能临场发挥
+- 指令含糊或前后矛盾，走了一段又回头
+- 步骤顺序不对，后一步推翻了前一步
+- 停下问了本不用问的，或者该停下确认的没停
+- 免确认列表（`allowed-tools`）缺了 skill 本来就要跑的只读命令，反复弹权限确认
+- 最后走通的路比 skill 写的更直接
+
+每条记下：在哪一步、发生了什么、多花了什么、**最后是怎么走通的**。走通的做法是改法的主要依据。
+
+然后逐条判断该不该改进 skill：
+
+| 原因 | 处理 |
+| --- | --- |
+| skill 本身缺了、写错了、写含糊了 | 改 skill |
+| skill 写清楚了，是执行时没照做 | 一般不改。只有指令埋得太深、容易被跳过时，才调整它的位置或措辞，不要加重复的强调 |
+| 只在这个项目成立（目录结构、脚本名、项目约定） | 不进 skill，汇报时建议记到项目里（项目的 CLAUDE.md、rule 或项目 skill） |
+| 偶发的环境问题（网络、凭据过期、服务故障） | 不改。只有这类故障常见、而 skill 完全没写怎么应对时才补 |
+| 用户临时改了主意 | 不改 |
+
+参数里用户说了卡在哪，以用户的说法为准；对话里看不出用户说的问题时，问用户细节，不要猜。
+
+没有一条该改 skill 的：告诉用户各条为什么不改，停下。不要为了改而改。
+
+## 3. 找到源头
+
+按第 1 步的 base directory（没有就按名字去下面这些位置找）判断 skill 是哪一类：
+
+- **项目 skill**：在当前仓库的 `.claude/skills/<name>/SKILL.md` 或 `.claude/commands/<name>.md`（monorepo 里也可能在子目录的 `.claude/` 下）。源头就是这个文件，原地改。
+- **用户 skill**：在 `~/.claude/skills/<name>/` 或 `~/.claude/commands/`。原地改。
+- **插件 skill**：base directory 形如 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>`。这只是安装时拷过来的副本，本机也不一定有源仓库的 checkout，所以一律把源仓库重新克隆下来改：
+  1. 查源仓库地址：读 `~/.claude/plugins/known_marketplaces.json` 里 `<marketplace>` 的 `source`，`github` 类型取 `repo`（地址是 `https://github.com/<repo>.git`），`git` 类型取 `url`。`directory` 类型（本地目录当市场）取 `git -C <path> remote get-url origin`；没有远程就没法开 PR，直接原地改 `<path>` 下的文件，按项目 skill 交付。
+  2. 确定 skill 在仓库里的位置：读这个市场的清单（`installLocation` 下的 `.claude-plugin/marketplace.json`），找到 `<plugin>` 那一项的 `source`。是相对路径（如 `./plugins/wf`）就在市场仓库的这个目录下；是对象（`github`、`url` 等）说明插件在另一个仓库，源仓库地址换成它，skill 在那个仓库的根目录下。
+  3. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`，之后的操作都在这个克隆里做。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，仓库再大也不慢。在默认分支上新建分支 `improve-skill/<name>`。先 `git ls-remote --heads origin improve-skill/<name>` 看远程有没有同名分支，有就加后缀。
+  4. 拿克隆下来的 skill 文件和对话里加载的那份比对。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。
+
+无论哪一类，都**以源头现在的文件为准**来改，不要拿对话里加载的那份覆盖回去。
+
+## 4. 改
+
+先读源仓库的说明（README、CLAUDE.md、贡献说明）和这个 skill 的全文，再动手。
+
+要改动、删掉的句子，先查它为什么这么写：源头在 git 仓库里的，用 `git log -L '/<句子里的关键词>/,+1:<skill 文件>' -s --format='%h %s'` 列出动过这句的提交（关键词匹配不到就用 `git log --oneline -- <skill 文件>` 看整个文件的历史），再 `git show <提交>` 读提交信息和当时的改动。看起来多余的限制（不放进免确认列表的命令、多出来的确认、绕一步的写法）常常是有意的，弄清原因再决定改不改；原因仍然成立，就换一种不破坏它的改法。
+
+- 每处改动都对应第 2 步的一条问题。不顺手做无关的重写、重排、润色。
+- **改在问题发生的那一步**，写成在别的项目也成立的规则：去掉这次项目的名字、路径、具体数值，换成判断条件。写完自问一句：换一个项目用，这句话还对吗？
+- **写最后走通的具体做法**：命令、参数、判断条件、遇到某种输出怎么办。不要只写「注意 X」「小心 Y」。
+- 写现在该怎么做，不写经过：不出现「之前遇到过」「新增」「修复了」之类的话。
+- 跟原文的语言、结构、口吻、列表写法保持一致。能改一句就不加一段，能在原有列表里加一条就不新开一节。
+- 改 `allowed-tools` 时只加只读命令，或者调用这个 skill 时用户就已经同意的操作。免确认列表按前缀匹配：`Bash(git push:*)` 会连 `--force` 一起放行，这类有破坏性的命令宁可每次弹确认。
+- 改了 `description`、`argument-hint` 或用法的，同步 README 等引用它的地方；源仓库要求升版本号、写 changelog 的照做。
+- 源仓库是公开的或不属于当前项目时，改动和后面的提交、PR 里都不能出现这次项目的名字、路径、代码片段、密钥等信息。
+- 改完从头通读一遍整个 skill：前后有没有矛盾，步骤编号和「见第 N 步」的引用对不对。源仓库有校验命令的（如 `claude plugin validate`）跑一遍。
+
+## 5. 交付
+
+- **项目 skill、用户 skill**：改完即可，不提交，让用户在 diff 里看。
+- **插件 skill**：提交，推送分支，用 `gh pr create` 开 PR。提交信息按 `git log --oneline -10` 的风格写，PR 标题和描述照最近合并的 PR 写（`gh pr list --repo <owner>/<repo> --state merged --limit 5 --json title,body`）。描述逐条写「问题 → 改法」，不写这次项目的细节。没有推送权限就不推，把改动用 `git diff` 存成补丁文件，告诉用户路径。
+
+## 6. 汇报
+
+用几句话告诉用户：
+
+- 改了哪个 skill，改动在哪（PR 链接，或原地改的文件路径）
+- 每条问题和对应的改法，各一句
+- 没改的问题各一句理由；属于项目特有的，建议记到项目哪里
+- 插件 skill：PR 合并后要 `claude plugin marketplace update <marketplace>` 并在 `/plugin` 里更新插件才生效，当前会话里加载的还是旧版本
