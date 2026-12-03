@@ -15,7 +15,7 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `/devflow:ppr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
+| `/devflow:push-pr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
 | `/devflow:pr-review-loop <任务>` | 开一个带 worktree、计划模式的子会话完成任务并开 PR，绑定到当前会话；再依次开三个子会话对 PR 做 `/code-review`、修复全部发现、推送并同步 PR 标题和描述；最后给出总结，你确认后合并 PR，归档子会话并清理本地分支、worktree 和远程分支。仅限 Claude 桌面应用 |
 | `/devflow:release` | 对比 monorepo 的 `main` 和 `production` 分支，列出要发布的 app、顺序和方式；你确认后合并进 `production`、按顺序部署，并确保本地 `production` 与远程一致 |
 | `/devflow:upgrade-deps` | 把 pnpm 项目里 `package.json` 的依赖全部升到最新版本；全局 pnpm 按原来的安装方式（brew、npm、Corepack、官方脚本等）升级，项目里钉的 pnpm 版本（`packageManager` 等）一起改；依赖要用浏览器的（Playwright、Puppeteer、Extension.js 等），把浏览器也升到最新；最后跑类型检查、lint、测试、构建验证，改动留在工作区不提交 |

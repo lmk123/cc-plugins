@@ -32,7 +32,7 @@ allowed-tools:
 - 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个插件，拿到再继续。
 - 卡壳的不是 cc-plugins 的插件（项目、用户、内置的 skill，或别的市场的插件）：告诉用户这里只给 cc-plugins 的插件开 PR，停下。
 
-记下插件名 `<plugin>`、问题所在的文件（相对插件根目录，如 `skills/ppr/SKILL.md`、`hooks/hooks.json`、`scripts/comment-hook.mjs`），和这次对话里加载的那份内容。skill 加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。下文的 `<name>`：问题集中在一个 skill 或命令时是它的名字去掉插件前缀（`ppr`），涉及多个部分时为空。分支名、补丁文件名里写成 `<plugin>-<name>`（如 `devflow-ppr`），`<name>` 为空时只写 `<plugin>`，下文记作 `<slug>`。
+记下插件名 `<plugin>`、问题所在的文件（相对插件根目录，如 `skills/push-pr/SKILL.md`、`hooks/hooks.json`、`scripts/comment-hook.mjs`），和这次对话里加载的那份内容。skill 加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。下文的 `<name>`：问题集中在一个 skill 或命令时是它的名字去掉插件前缀（`push-pr`），涉及多个部分时为空。分支名、补丁文件名里写成 `<plugin>-<name>`（如 `devflow-push-pr`），`<name>` 为空时只写 `<plugin>`，下文记作 `<slug>`。
 
 ## 2. 复盘：哪里卡壳、哪里绕路
 
