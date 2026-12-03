@@ -35,10 +35,12 @@ allowed-tools:
   - Bash(npm view:*)
   - Bash(npm root -g)
   - Bash(npm install -g pnpm@latest)
+  - Bash(npm install -g corepack@latest)
   - Bash(corepack install -g pnpm@latest)
   - Bash(volta install pnpm@latest)
   - Bash(printf:*)
   - Bash(base64 -d)
+  - Bash(base64 -D)
   - Bash(od -An -v -tx1)
   - Bash(tr -d:*)
   - Bash(brew --prefix)
@@ -67,8 +69,9 @@ git ls-files 'package.json' '*/package.json' 'pnpm-workspace.yaml' 'pnpm-lock.ya
 ```
 
 - 不是 git 仓库：照常做，汇报时说明没法用 git 对比改动。下文所有用 `git ls-files` / `git grep` 找文件的地方，改用 `find . -name node_modules -prune -o -name <文件名> -print` 这类写法（要排除 `node_modules`），不能因为 git 命令失败就当作没有这些文件。`find` 能带 `-delete`、`-exec`，所以没放进 `allowed-tools`，这时弹权限确认是有意的。
-- 任何一个 `package.json`（根目录和 workspace 里每个子包的都算）、`pnpm-lock.yaml`、`pnpm-workspace.yaml` 有未提交的改动：告诉用户升级会和这些改动混在一起，问要不要继续。其他文件有改动不用管。
+- 任何一个 `package.json`（根目录和 workspace 里每个子包的都算）、`pnpm-lock.yaml`、`pnpm-workspace.yaml` 有未提交的改动：告诉用户升级会和这些改动混在一起，问要不要继续。第 2.2 步还可能改 CI 配置、Dockerfile 这些文件，到时候改之前再单独看；别的文件有改动不用管。
 - 没有 `pnpm-lock.yaml`，`packageManager` 也不是 `pnpm@…`，而是有别的包管理器的锁文件（`package-lock.json`、`npm-shrinkwrap.json`、`yarn.lock`、`bun.lock`、`bun.lockb`）：告诉用户这个 skill 只管 pnpm 项目，停下。
+- 没有 `pnpm-lock.yaml`，`packageManager` 也不是 `pnpm@…`，`git ls-files` 里也看不到任何锁文件：先用 `ls -a` 看根目录有没有没被 git 跟踪的锁文件（有些项目把锁文件写进了 `.gitignore`），有别的包管理器的就按上一条停下；什么锁文件都没有，就问用户这是不是 pnpm 项目，确认了再继续，否则后面的 `pnpm update` 会新建一个 `pnpm-lock.yaml`，等于悄悄换了包管理器。
 - 有 `pnpm-workspace.yaml` 就是 workspace（monorepo）。记下它的 `packages`，以及有没有 `catalog:` / `catalogs:`，后面要用。
 
 在项目根目录记下升级前的状态，汇报时要对比：
@@ -118,6 +121,7 @@ command -v pnpm
 
 - 对不上上面任何一种（mise、asdf、nix 等）：告诉用户识别到的路径和你打算用的命令，问过再升级。
 - `which -a` 列出不止一个、而且 `realpath` 指向不同的安装：只升级排在第一个、正在生效的那个，汇报时提醒用户还有哪些被遮住的旧安装。
+- Corepack 报 `Cannot find matching keyid` 之类的签名校验错误：是 Node 自带的旧版 Corepack（0.31 之前）不认 npm registry 轮换后的签名密钥。先 `cd /tmp && npm install -g corepack@latest` 把 Corepack 升上去，再重跑 `corepack install -g pnpm@latest`。**不要**用 `COREPACK_INTEGRITY_KEYS=0` 之类的办法关掉签名校验。升级 Corepack 也失败（比如没装 npm），照实汇报，停在这一步不要换别的方式装 pnpm，第 2.2 步也先不改 `packageManager`，问用户怎么办。
 - Homebrew 的 formula 可能比 npm 晚几天：`brew upgrade pnpm` 之后版本仍低于 `npm view` 的结果，照实汇报「brew 还没跟上」，**不要**换别的方式装，用户要的就是用 brew 管。
 
 升级完再在项目外跑一次 `pnpm --version` 确认。
@@ -132,18 +136,20 @@ command -v pnpm
   npm view pnpm@<新版本> dist.integrity
   ```
 
-  得到 `sha512-<base64>`，转成十六进制：`printf '%s' '<base64>' | base64 -d | od -An -v -tx1 | tr -d ' \n'`（`<base64>` 不含 `sha512-` 前缀；`od` 是 POSIX 自带的，精简 Linux 容器里也有，不用依赖随 vim 发的 `xxd`；`-v` 不能省，否则连续重复的字节会被折叠成 `*`），结果应是 128 个十六进制字符，写成 `pnpm@<新版本>+sha512.<hex>`。原来带的是别的算法（`sha256.`、`sha1.` 等）就换成同样的写法，算不出来就去掉哈希，汇报时说明。
+  得到 `sha512-<base64>`，转成十六进制：`printf '%s' '<base64>' | base64 -d | od -An -v -tx1 | tr -d ' \n'`（`<base64>` 不含 `sha512-` 前缀；`od` 是 POSIX 自带的，精简 Linux 容器里也有，不用依赖随 vim 发的 `xxd`；`-v` 不能省，否则连续重复的字节会被折叠成 `*`；macOS 13 之前自带的 `base64` 不认 `-d`，报 invalid option 时换成 `base64 -D`），结果应是 128 个十六进制字符，不是就说明没转对，不要写进去，写成 `pnpm@<新版本>+sha512.<hex>`。原来带的是别的算法（`sha256.`、`sha1.` 等）就换成同样的写法，算不出来就去掉哈希，汇报时说明。
 - `devEngines.packageManager`（`name` 是 `pnpm` 的那项）的 `version`。
 - `volta.pnpm`。Volta 在项目里会强制用这里钉的版本，不改的话项目里跑的还是旧 pnpm，锁文件也由它生成。`volta` 里有 `extends` 的，顺着它指向的 JSON 文件找 `volta.pnpm`，一起改。
 - `engines.pnpm`。它是对正在运行的 pnpm 的要求，pnpm 不会因为它自动换版本，所以版本号不能高于实际会运行的 pnpm：项目里有 `packageManager` / `devEngines.packageManager` / `volta.pnpm` 时会切到那个版本，按它们的新版本算；都没有时按 2.1 升级后全局 pnpm 的实际版本算（brew 没跟上时就是 brew 的版本，不是 `npm view` 的最新版）。否则后面的 `pnpm update` / `pnpm install` 会报 `ERR_PNPM_UNSUPPORTED_ENGINE`。
 
 精确版本直接换成新版本；`^`、`~` 保留原来的写法，只换版本号，例如 `^9.15.0` → `^<新版本>`。`>=9` 这类只写了下限的范围不改：它声明的是最低支持版本，抬高会把还在用旧 pnpm 的协作者和 CI 挡在外面，在汇报里列出来让用户决定。
 
-pnpm 版本还常钉在别处，和 `packageManager` 不一致时 CI 会报错（`pnpm/action-setup` 同时给了 `version` 和 `packageManager` 且不相同就会失败）。用 `git grep -n pnpm -- <路径…>` 找下面这些，写了具体 pnpm 版本的一起改：
+pnpm 版本还常钉在别处，和 `packageManager` 不一致时 CI 会报错（`pnpm/action-setup` 同时给了 `version` 和 `packageManager` 且不相同就会失败）。用 `git grep -n pnpm -- <pathspec…>` 找下面这些，写了具体 pnpm 版本的一起改。monorepo 里这些文件常放在子目录（比如 `apps/api/Dockerfile`），pathspec 要照下面的写法以 `*` 开头：git 默认的 pathspec 里 `*` 能跨过 `/`，`'*Dockerfile*'` 同时匹配根目录和子目录；只写 `'Dockerfile*'` 只匹配根目录，写成 `'**/Dockerfile*'` 又会漏掉根目录的。
 
-- `.github/workflows/` 下的 `*.yml` 和 `*.yaml` 两种后缀都要看，`pnpm/action-setup` 的 `version`
-- `.tool-versions`、`mise.toml`、`.mise.toml` 里的 `pnpm`
-- `Dockerfile*` 里的 `corepack prepare pnpm@…`、`npm i -g pnpm@…`
+- `'.github/workflows/*.yml'`、`'.github/workflows/*.yaml'`，以及 composite action `'.github/actions/*action.yml'`、`'.github/actions/*action.yaml'`：`pnpm/action-setup` 的 `version`
+- `'*.tool-versions'`、`'*mise.toml'`（也匹配 `.mise.toml`）里的 `pnpm`
+- `'*Dockerfile*'`、`'*.dockerfile'` 里的 `corepack prepare pnpm@…`、`corepack install -g pnpm@…`、`npm i -g pnpm@…`
+
+这些文件改之前先 `git status --short -- <文件>` 看一眼，有未提交的改动就和第 1 步一样，先告诉用户会混在一起，问要不要继续。
 
 改完在项目里跑 `pnpm --version`，应当显示新版本。
 
@@ -161,7 +167,12 @@ pnpm update --latest -r
 
 - **workspace 依赖**：`workspace:` 开头的版本必须原样不变。被改成了 registry 上的版本号就改回去。
 - **catalog**：子包 `package.json` 里 `catalog:` / `catalog:<名字>` 开头的版本也必须原样不变。有的 pnpm 版本会把它改写成具体版本号，这样子包就脱离了 catalog 管理：改回原来的 `catalog:` 写法，新版本写进 catalog。然后看 `pnpm-workspace.yaml` 里 catalog 的版本有没有跟着升。没升就用 `pnpm view <包> version` 查到最新版，按原写法改进 `pnpm-workspace.yaml`，再 `pnpm install`。参数里要求跳过的包不改；catalog 里的 `@types/node` 按下一条处理，不要直接改成最新。
-- **`@types/node`**：它要跟项目实际运行的 Node 大版本走（看 `.nvmrc`、`.node-version`、`engines.node`、`.tool-versions`、CI 里 `setup-node` 的 `node-version`），升到这个大版本里的最新版，不要越过它。项目里完全看不出 Node 版本时才升到最新。汇报时说明。
+- **`@types/node`**：它要跟项目实际运行的 Node 大版本走，升到这个大版本里的最新版，不要越过它。按这个顺序找 Node 版本：
+  1. 写了具体版本的：`.nvmrc`、`.node-version`、`.tool-versions` / `mise.toml` 里的 `node`、`volta.node`、CI 里 `setup-node` 的 `node-version`、`Dockerfile` 的 `FROM node:<版本>`。这几处大版本不一致（比如 CI 跑一组矩阵）时取最低的那个，类型才不会用到低版本没有的 API。
+  2. 只有 `engines.node`：取它允许的最低大版本，例如 `>=18` 取 18、`^20.10 || >=22` 取 20。
+  3. 都没有：才升到最新。
+
+  汇报时说明按哪个文件定的大版本。
 - **不升的**：`peerDependencies` 是兼容范围声明，不改；git、`file:`、`link:`、tarball URL 这类依赖不改；`pnpm.overrides`、`overrides`、`resolutions` 不改。这些都在汇报里列出来，让用户自己决定。
 
 然后再查一遍：
@@ -187,7 +198,7 @@ pnpm outdated -r
 
 | 包 | 命令 |
 | --- | --- |
-| `playwright`、`@playwright/test`、`@vitest/browser-playwright`，以及用 playwright 做 provider 的 `@vitest/browser`（Vitest 3 及更早） | `pnpm exec playwright install <浏览器…>`，浏览器按 `playwright.config.*` 里 `projects` 用到的写（`chromium`、`firefox`、`webkit`；Vitest 看 `vitest.config.*` 里 `browser.instances` 的 `browser`），看不出来就不写，装默认全套。**不要**加 `--with-deps`：它会调用 `sudo` 装系统依赖，这里输不了密码。Linux 上缺系统依赖时，把 `sudo pnpm exec playwright install-deps <浏览器…>` 交给用户自己跑（当前已经是 root，比如在容器里，才自己加 `--with-deps`）。`pnpm exec` 只找得到这个子包**直接**依赖的命令：`playwright` 只是间接依赖（比如只装了 `@vitest/browser-playwright`）时会报找不到 `playwright`，这时用 `pnpm why playwright` 查出它实际装的版本，改跑 `pnpm dlx playwright@<这个版本> install <浏览器…>`；版本必须和项目里的一致，浏览器才配得上，不要为此往 `package.json` 里加依赖 |
+| `playwright`、`@playwright/test`、`@vitest/browser-playwright`，以及用 playwright 做 provider 的 `@vitest/browser`（Vitest 3 及更早） | `pnpm exec playwright install <浏览器…>`，浏览器按 `playwright.config.*` 里 `projects` 用到的写（`chromium`、`firefox`、`webkit`；Vitest 看 `vitest.config.*` 里 `browser.instances` 的 `browser`），看不出来就不写，装默认全套。**不要**加 `--with-deps`：它会调用 `sudo` 装系统依赖，这里输不了密码。Linux 上缺系统依赖时，把 `sudo pnpm exec playwright install-deps <浏览器…>` 交给用户自己跑（当前已经是 root，比如在容器里，才自己加 `--with-deps`）。`pnpm exec` 只找得到这个子包**直接**依赖的命令：`playwright` 只是间接依赖（比如只装了 `@vitest/browser-playwright`）时会报找不到 `playwright`，这时用 `pnpm why -r playwright` 查出它在这个子包里实际装的版本（不带 `-r` 在 workspace 根目录只看根目录自己的依赖，子包里的间接依赖查不到；输出里有多个版本时取这个子包对应的那个），改跑 `pnpm dlx playwright@<这个版本> install <浏览器…>`；版本必须和项目里的一致，浏览器才配得上，不要为此往 `package.json` 里加依赖 |
 | `puppeteer` | `pnpm exec puppeteer browsers install chrome`；代码里用了 `headless: 'shell'` 的再装 `chrome-headless-shell` |
 | `cypress` | `pnpm exec cypress install`，再 `pnpm exec cypress verify` |
 
