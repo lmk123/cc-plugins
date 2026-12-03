@@ -25,7 +25,7 @@ allowed-tools:
   - Bash(gh workflow view:*)
   - Bash(gh pr list:*)
   - Bash(gh pr view:*)
-  - Bash(gh api repos/{owner}/{repo}/commits/:*)
+  - Bash(gh api repos/{owner}/{repo}/commits/*)
 ---
 
 # 发布 monorepo
@@ -50,7 +50,7 @@ git branch -vv
 
 发布以**远程**的 `main` 为准，基准是**远程**的 `production`。先把这两头定成固定的 sha，后面所有的对比、合并都用它们，不再用会变的分支名：
 
-- `<target>`：这次要发到的提交。参数里指定了 `main` 的某个提交就用它（先用 `git merge-base --is-ancestor <那个提交> <remote>/main` 确认它在 `main` 上，不在就告诉用户，停下）；否则用此刻的 `git rev-parse <remote>/main`。
+- `<target>`：这次要发到的提交。参数里指定了 `main` 的某个提交，就先用 `git rev-parse --verify --quiet <那个提交>^{commit}` 解析成完整 sha（参数可能是短 sha、tag 或分支名，后面 `--match-head-commit` 只认完整 sha，分支名也会变；解析不出来就告诉用户，停下），再用 `git merge-base --is-ancestor <完整 sha> <remote>/main` 确认它在 `main` 上，不在就告诉用户，停下；没指定就用此刻的 `git rev-parse <remote>/main`。
 - `<base>`：此刻的 `git rev-parse <remote>/production`。
 
 然后检查：
@@ -137,15 +137,15 @@ git diff <base>...<target> -- <需要细看的文件>
 
 用户确认后，先重新 `git fetch <remote> --prune`：
 
-- `<remote>/production` 不再是 `<base>`：把变化告诉用户，更新 `<base>`，重新走第 3、4 步，再等确认。
+- `<remote>/production` 不再是 `<base>`：把变化告诉用户，更新 `<base>`，先重做第 1 步里依赖 `<base>` 的检查（本地 `production` 是否多出提交、`production` 独有的提交、`<base>` 是否已经包含 `<target>`，比如别人已经抢先发过了），该停就停；再重新走第 3、4 步，再等确认。
 - `<remote>/main` 比 `<target>` 多了提交：列出这些新提交，告诉用户它们不在这次发布里，照样只合并 `<target>`，不用停（走 PR 的见下面）。
 
 下面的 `git switch`、`git merge`、`git push`、`gh pr create`、`gh pr merge`、`gh workflow run` 都没放进 allowed-tools，执行时会请求权限，这是有意的。
 
 **选一个地方操作 `production`**（用 `git worktree list` 判断）：
 
-- `production` 已经在某个 worktree 里检出：就在那里操作（命令用 `git -C <那个路径>`），前提是它没有未提交的改动。
-- 没有检出：当前工作区没有未提交的改动，就先记下当前分支（记作 `<原分支>`），再切过去：本地有 `production` 分支就 `git switch production`，没有就 `git switch -c production --track <remote>/production`（不要依赖 `git switch` 自动从远程建分支，有多个远程时它会失败或跟踪错远程）。全部做完再切回来。
+- `production` 已经在某个 worktree 里检出：就在那里操作，前提是它没有未提交的改动。只读引用的命令（`git rev-list`、`git rev-parse`、`git log` 等）各个 worktree 共用同一份引用，直接在当前目录跑就行；只有看工作区状态和改动分支的命令（`status`、`merge`、`push`）要用 `git -C <那个路径>`，这种形式不在 allowed-tools 里，会请求权限，这是预期的。
+- 没有检出：当前工作区没有未提交的改动，就先记下当前位置：`git branch --show-current` 的结果记作 `<原分支>`；结果为空说明是 detached HEAD，改记 `git rev-parse HEAD`，之后「切回 `<原分支>`」都用 `git switch --detach <那个 sha>`。再切过去：本地有 `production` 分支就 `git switch production`，没有就 `git switch -c production --track <remote>/production`（不要依赖 `git switch` 自动从远程建分支，有多个远程时它会失败或跟踪错远程）。全部做完再切回来。
 - 有未提交的改动挡着：告诉用户，停下。不要替用户 stash 或丢弃改动。
 
 **先确认，再对齐**。本地 `production` 不能有远程没有的提交，否则下面的对齐什么也不做，这些提交会跟着推上去：
@@ -185,7 +185,7 @@ git push <remote> production
 按计划的顺序逐个处理，前一个确认成功（或者计划里写明可以并行）才进行下一个：
 
 - **推送后自动部署的**：用 `gh run list --branch production --commit <合并后的 sha>` 找到对应的工作流运行。刚推送完 GitHub 可能还没建好运行，列表为空不代表没有自动部署：隔十几秒再查，最多等两三分钟（放到后台等，不要阻塞前台）。一直查不到就告诉用户，**不要**因此改成手动触发，免得同一个 app 部署两次。找到后 `gh run watch <id> --exit-status` 等它结束；时间可能很长，放到后台跑，结束了再看结果。平台自带的部署（Vercel 等）在 GitHub Actions 里看不到，用 `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` 和 `gh api repos/{owner}/{repo}/commits/<sha>/status` 看它的状态（`{owner}/{repo}` 原样写，gh 会自己替换）；看不到就告诉用户去平台上确认。
-- **需要手动触发工作流的**：`gh workflow run <workflow> --ref production [-f 参数]`。新的运行同样要过一会儿才查得到：用 `gh run list --workflow <workflow> --branch production --event workflow_dispatch` 找触发之后新出现的那次，查不到就像上面一样隔一会儿再查，不要重复触发。找到后像上面一样等它结束。
+- **需要手动触发工作流的**：`--ref production` 跑的是触发那一刻的分支最新提交，所以触发前先 `git fetch <remote>`，确认 `git rev-parse <remote>/production` 仍是合并后的 sha；变了就告诉用户 `production` 上多了哪些提交，停下。确认后 `gh workflow run <workflow> --ref production [-f 参数]`。新的运行同样要过一会儿才查得到：用 `gh run list --workflow <workflow> --branch production --event workflow_dispatch --commit <合并后的 sha> --json databaseId,headSha,createdAt,url` 找触发之后新出现的那次，查不到就像上面一样隔一会儿再查，不要重复触发。触发之后同时冒出不止一次（别人也在触发），分不清哪次是自己的，就把这几次都列给用户，不要随便认一个。找到后像上面一样等它结束。
 - **在本地跑命令的**：在检出 `production` 的那个工作区里，照项目说明跑（需要先装依赖、构建的照做）。
 
 任何一步失败：停下，把失败的 app、日志里的关键报错（`gh run view <id> --log-failed`）告诉用户，后面的 app 不再继续发。不要自己回滚、重跑或改代码修复，让用户决定。
