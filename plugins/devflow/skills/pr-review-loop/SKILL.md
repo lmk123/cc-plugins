@@ -45,7 +45,7 @@ allowed-tools:
   - 做完后自己提交、推送当前分支，用 `gh pr create` 开 PR，标题和描述按仓库已有 PR 的风格写，描述要对应最终的改动。
   - 不要开启 PR 的 Auto-fix 或自动合并，不要合并 PR。之后会有别的会话来做 code review。
   - 最后一句话写出 PR 链接。
-- `background`：这个会话之外它看不到的东西：用户在当前会话里此前说过的、和任务相关的背景、约束、已做的决定。没有就写明「无额外背景，任务以 prompt 为准」，并说明它是 `/wf:pr-review-loop` 流程的第一步：它开出 PR 后，会有三个新会话依次对这个 PR 做 code review 并往 PR 分支推送修复，最后由用户确认合并。`background` 至少要 80 个字符，太短会被 `start_session` 拒绝。
+- `background`：这个会话之外它看不到的东西：用户在当前会话里此前说过的、和任务相关的背景、约束、已做的决定。没有就写明「无额外背景，任务以 prompt 为准」，并说明它是 `/devflow:pr-review-loop` 流程的第一步：它开出 PR 后，会有三个新会话依次对这个 PR 做 code review 并往 PR 分支推送修复，最后由用户确认合并。`background` 至少要 80 个字符，太短会被 `start_session` 拒绝。
 
 记下返回的会话 id 和 name（记进子会话名单）。告诉用户：任务会话已开（用 `[标题](#<会话 id>)` 链接），去那里审批计划；然后结束这一轮，等它回报。
 
@@ -82,7 +82,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
   6. 不要合并 PR，不要开 Auto-fix，不要开新 PR。用 `gh pr` 命令时一律用 PR 链接指定 PR，不要只写 PR 号。
   7. 最后汇报：review 出几条发现、修了哪几条（各一句话）、没修的和理由、推送的提交 SHA（没推就写「无改动」）、标题和描述改了没有。
 
-- `background`：说明这是 `/wf:pr-review-loop` 流程三轮 review 中的第 k 轮，PR 是做什么的（一两句话），前几轮各修了什么（第 1 轮写「无」）。至少 80 个字符。
+- `background`：说明这是 `/devflow:pr-review-loop` 流程三轮 review 中的第 k 轮，PR 是做什么的（一两句话），前几轮各修了什么（第 1 轮写「无」）。至少 80 个字符。
 
 开完把它记进子会话名单，告诉用户第 k 轮已开，结束这一轮等它回报。
 

@@ -21,7 +21,7 @@ allowed-tools:
 
 调用参数：`$ARGUMENTS`（可能为空）。里面可能有 skill 名、对卡壳之处的补充说明，都以它为准。
 
-用户输入 `/wf:improve-skill` 就是同意改这个 skill 的源文件；插件 skill 还同意在源仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
+用户输入 `/devflow:improve-skill` 就是同意改这个 skill 的源文件；插件 skill 还同意在源仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
 
 ## 1. 确定要改哪个 skill
 
@@ -29,7 +29,7 @@ allowed-tools:
 - 否则看对话里用过哪些 skill：用户输入的斜杠命令、Skill 工具的调用。不算 `improve-skill` 自己。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
 - 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个 skill，拿到再继续。
 
-记下它的完整名字（插件 skill 带前缀，如 `wf:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。名字里有冒号不一定是插件 skill：项目和用户目录下子目录里的命令（如 `.claude/commands/frontend/foo.md`）也显示成 `frontend:foo`，是哪一类以 base directory 或第 3 步找到的文件路径为准。下文路径里的 `<name>`：skill 指它的目录名（`ppr`），命令指它相对 `commands/` 的路径、不带 `.md`（`frontend/foo`），插件的都先去掉插件前缀。用在分支名、补丁文件名里时，把 `<name>` 中的 `/`、`:` 换成 `-`（`frontend-foo`）。
+记下它的完整名字（插件 skill 带前缀，如 `devflow:ppr`）和这次对话里加载的那份内容。加载时对话里通常有一行 `Base directory for this skill: <路径>`，第 3 步要用。名字里有冒号不一定是插件 skill：项目和用户目录下子目录里的命令（如 `.claude/commands/frontend/foo.md`）也显示成 `frontend:foo`，是哪一类以 base directory 或第 3 步找到的文件路径为准。下文路径里的 `<name>`：skill 指它的目录名（`ppr`），命令指它相对 `commands/` 的路径、不带 `.md`（`frontend/foo`），插件的都先去掉插件前缀。用在分支名、补丁文件名里时，把 `<name>` 中的 `/`、`:` 换成 `-`（`frontend-foo`）。
 
 ## 2. 复盘：哪里卡壳、哪里绕路
 
@@ -71,7 +71,7 @@ allowed-tools:
   1. 查源仓库地址：读 `~/.claude/plugins/known_marketplaces.json` 里 `<marketplace>` 的 `source`，`github` 类型取 `repo`（地址是 `https://github.com/<repo>.git`），`git` 类型取 `url`，有 `ref` 的一并记下。同时记下 `<owner>/<repo>`，第 5 步开 PR 用：`github` 类型就是 `repo`；`url` 从地址里取，`https://<主机>/<owner>/<repo>.git` 和 `git@<主机>:<owner>/<repo>.git` 两种写法都取主机后面那两段，去掉末尾的 `.git`。主机不是 `github.com` 的，记下源仓库不在 GitHub 上。
      - `directory` 类型（本地目录当市场）的 `path` 本身就是市场仓库在本机的 checkout，可能还有没推送的改动；指向本机一份 marketplace.json 文件的类型（如 `file`）同理，checkout 是这个文件所在的目录（`.claude-plugin/` 的上一级）。这两种都不克隆：照第 2 小步算出 skill 在这个 checkout 里的位置，原地改那个文件，按项目 skill 交付，跳过第 3、4 小步（第 2 小步发现插件在另一个仓库的除外，照常往下走）。
      - `url` 类型（远程一份 marketplace.json 的地址）不是 git 仓库，不能克隆它：只有第 2 小步查到插件的 `source` 是对象（插件在另一个仓库）时才接着往下走，否则按下面「以上都不是」处理。
-  2. 确定 skill 在仓库里的位置：base directory 去掉 `…/cache/<marketplace>/<plugin>/<version>/` 这一截，剩下的（如 `skills/<name>`）是 skill 相对插件根目录的路径。插件根目录看这个市场的清单（`installLocation` 下的 `.claude-plugin/marketplace.json`）里 `<plugin>` 那一项的 `source`：是相对路径（如 `./plugins/wf`；清单设了 `metadata.pluginRoot` 的先拼上它）就是市场仓库里的这个目录；是对象（`github`、`url` 等）说明插件在另一个仓库，源仓库地址和 `<owner>/<repo>` 换成它的（照第 1 小步的取法），`ref`、`sha` 也改用它的，插件根目录是那个仓库的根目录（对象里另指了子目录的就是那个子目录）。
+  2. 确定 skill 在仓库里的位置：base directory 去掉 `…/cache/<marketplace>/<plugin>/<version>/` 这一截，剩下的（如 `skills/<name>`）是 skill 相对插件根目录的路径。插件根目录看这个市场的清单（`installLocation` 下的 `.claude-plugin/marketplace.json`）里 `<plugin>` 那一项的 `source`：是相对路径（如 `./plugins/devflow`；清单设了 `metadata.pluginRoot` 的先拼上它）就是市场仓库里的这个目录；是对象（`github`、`url` 等）说明插件在另一个仓库，源仓库地址和 `<owner>/<repo>` 换成它的（照第 1 小步的取法），`ref`、`sha` 也改用它的，插件根目录是那个仓库的根目录（对象里另指了子目录的就是那个子目录）。
   3. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，克隆很快，但第 4 步查文件历史时会逐个下载旧版本，历史长时要等一会儿，不是卡住。克隆在当前工作目录之外，`cd` 过去不会保留到下一条命令，之后对它的 git 命令一律写成 `git -C <临时目录>/repo <子命令>`；这样写匹配不到免确认列表，会弹确认，是正常的。从这里起，不管在哪一步结束（交付完，或者用户放弃、发现不用改、改不了而提前停下），结束前都删掉这个临时目录；第 5 步存的补丁文件不在里面，不受影响。
      - 基准分支：没记下 `ref` 就用默认分支。记下了 `ref` 的，先 `git -C <临时目录>/repo ls-remote --heads origin refs/heads/<ref>` 确认它是分支，是就用它；查不到（是 tag 或提交），以及只钉了 `sha` 的，问用户 PR 要开到哪个分支。
      - 已有改进 PR：源仓库在 GitHub 上的，先 `gh pr list --repo <owner>/<repo> --state open --limit 100 --json number,url,headRefName,headRepositoryOwner`，找分支名以 `improve-skill/<name>` 开头的。有就列给用户，问是接着在它上面改，还是另开一个。接着改：`<分支>` 就是它的分支名；`headRepositoryOwner` 是 `<owner>` 的用 `git -C <临时目录>/repo switch -c <分支> origin/<分支>` 建出来，是别人的（PR 来自 fork）照第 5 步的写法加上 `fork` 远程，`git -C <临时目录>/repo fetch fork <分支>` 后从 `fork/<分支>` 建；跳过下一条。
