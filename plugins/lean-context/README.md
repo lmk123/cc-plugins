@@ -109,7 +109,7 @@ const MAX_RETRY = 3;
 
 ## 从 context-keeper 改名
 
-0.12.0 起插件从 context-keeper 改名为 lean-context，功能不变。已经装了 context-keeper 的，要卸掉旧的、装新的：
+1.0.0 起插件从 context-keeper 改名为 lean-context，功能不变。已经装了 context-keeper 的，要卸掉旧的、装新的：
 
 ```bash
 claude plugin marketplace update lmk123
