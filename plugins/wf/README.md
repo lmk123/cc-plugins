@@ -16,6 +16,7 @@ wf 是 workflow 的简写。只能由用户用斜杠命令主动调用的 skill 
 | 命令 | 作用 |
 | --- | --- |
 | `/wf:ppr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
+| `/wf:release` | 对比 monorepo 的 `main` 和 `production` 分支，列出要发布的 app、顺序和方式；你确认后合并进 `production`、按顺序部署，并确保本地 `production` 与远程一致 |
 
 ## 新增 skill
 
