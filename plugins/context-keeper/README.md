@@ -107,6 +107,10 @@ const MAX_RETRY = 3;
 
 "以前是 5 次、出过一次事故"是经过，留给 commit；熔断方案怕有人重新提，写成一条「别做」；退避读代码就看得出来，删掉。
 
+## 从 0.10.x 升级
+
+0.11.0 起 `organize-context` 只能由你输入 `/context-keeper:organize-context` 调用：说「整理一下 CLAUDE.md」「把记忆沉淀进项目」，Claude 不会再自己开始整理，只会提醒你输入这条命令。旧版文档分批迁移的下一轮写成 `/context-keeper:organize-context 接着迁移`，上一轮带了路径的照样带上。
+
 ## 从 0.9.x 及更早版本升级
 
 0.10.0 取消了项目文档目录 `context-docs/`，以及围绕它的指针、领域索引 rule、文档入口、pointer-guard hook 和 doc hook。
