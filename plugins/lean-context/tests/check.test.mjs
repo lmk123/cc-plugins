@@ -92,9 +92,20 @@ test('--comments 不扫认得出是生成物的文件', () => {
   assert.deepEqual(files(r, 'comment-block'), ['src/api/long.ts']);
 });
 
+test('--comments 不扫 .claude/ 下的代码文件', () => {
+  const long = '# 一\n# 二\n# 三\n# 四\necho 1\n';
+  const r = check(makeRepo({ ...CLEAN, '.claude/hooks/a.sh': long, 'scripts/a.sh': long }), ['--comments']);
+  assert.deepEqual(files(r, 'comment-block'), ['scripts/a.sh']);
+});
+
 test('带路径时只报告该路径下的问题', () => {
-  const t = makeRepo({ ...CLEAN, '.claude/rules/api/nothing.md': '---\npaths: "src/nope/*.ts"\n---\n\n匹配不到。\n' });
-  assert.equal(check(t, ['src/styles']).findings.length, 0);
+  const t = makeRepo({
+    ...CLEAN,
+    '.claude/rules/api/nothing.md': '---\npaths: "src/nope/*.ts"\n---\n\n匹配不到。\n',
+    'src/api/long.ts': '// 一\n// 二\n// 三\n// 四\nconst A = 1;\n',
+  });
+  assert.equal(check(t, ['src/styles', '--comments']).findings.length, 0);
+  assert.deepEqual(check(t, ['src/api', '--comments']).findings.map((f) => f.file), ['src/api/long.ts']);
   assert.deepEqual(check(t, ['.claude/rules/api']).findings.map((f) => f.file), ['.claude/rules/api/nothing.md']);
 });
 
