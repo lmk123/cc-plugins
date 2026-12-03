@@ -20,10 +20,12 @@ allowed-tools:
   - Bash(git worktree list:*)
   - Bash(gh run list:*)
   - Bash(gh run view:*)
+  - Bash(gh run watch:*)
   - Bash(gh workflow list:*)
   - Bash(gh workflow view:*)
   - Bash(gh pr list:*)
   - Bash(gh pr view:*)
+  - Bash(gh api repos/{owner}/{repo}/commits/:*)
 ---
 
 # 发布 monorepo
@@ -46,13 +48,18 @@ git fetch <remote> --prune
 git branch -vv
 ```
 
-发布以**远程**的 `main` 为准，基准是**远程**的 `production`，下面统一写 `<remote>/main` 和 `<remote>/production`。
+发布以**远程**的 `main` 为准，基准是**远程**的 `production`。先把这两头定成固定的 sha，后面所有的对比、合并都用它们，不再用会变的分支名：
+
+- `<target>`：这次要发到的提交。参数里指定了 `main` 的某个提交就用它（先用 `git merge-base --is-ancestor <那个提交> <remote>/main` 确认它在 `main` 上，不在就告诉用户，停下）；否则用此刻的 `git rev-parse <remote>/main`。
+- `<base>`：此刻的 `git rev-parse <remote>/production`。
+
+然后检查：
 
 - 远程没有 `production` 分支：告诉用户，停下。
 - 本地 `main` 有没推送的提交：告诉用户这些提交不在这次发布范围内（列出来），不用停。
-- 本地 `production` 有远程没有的提交：列出来，问用户怎么处理，得到答复前不要继续。只是落后于远程没关系，执行时会先对齐。
-- `production` 有、`main` 没有的提交（`git log --oneline <remote>/main..<remote>/production`，通常是线上热修）：记下来放进计划的「注意」里，合并会保留它们，但 `main` 还缺这些改动。
-- `<remote>/production` 已经包含 `<remote>/main`（`git rev-list --count <remote>/production..<remote>/main` 为 0）：告诉用户没有要发布的东西，停下。
+- 本地有 `production` 分支（`git rev-parse --verify --quiet refs/heads/production`），并且有远程没有的提交（`git rev-list --count <base>..production` 大于 0；不要只看 `git branch -vv`，本地分支没设 upstream 时它看不出来）：列出这些提交，告诉用户执行时要在本地 `production` 上合并，它们挡着就没法发，请用户先自己处理（推上去或挪到别的分支），处理完再发起发布。停下。只是落后于远程没关系，执行时会先对齐。
+- `production` 有、`main` 没有的提交（`git log --oneline <target>..<base>`，通常是线上热修）：记下来放进计划的「注意」里，合并会保留它们，但 `main` 还缺这些改动。
+- `<base>` 已经包含 `<target>`（`git rev-list --count <base>..<target>` 为 0）：告诉用户没有要发布的东西，停下。（以往用 squash / rebase 发布的项目这个判断不准，见第 2 步。）
 
 ## 2. 弄清这个项目怎么发布
 
@@ -63,19 +70,23 @@ git branch -vv
 1. 项目自己写的说明：`CLAUDE.md`、`.claude/rules/`、`.claude/skills/` 里和发布、部署相关的内容，以及 README、`docs/` 里的发布文档。
 2. CI 配置：`.github/workflows/` 等里面由 `production` 分支触发的工作流（`on.push.branches`、`paths` 过滤、`workflow_dispatch`、`needs` 依赖）。`paths` 决定了推送后哪些 app 会**自动**部署。
 3. 平台配置和脚本：`vercel.json`、`netlify.toml`、`wrangler.toml`、`fly.toml`、`Dockerfile`、`k8s/`、`package.json` 里的 `deploy`/`release` 脚本等。连着 Git 的平台（Vercel、Netlify、Cloudflare Pages 等）通常是监听 `production` 分支自动部署。
-4. 以前怎么发的：`git log --first-parent --format='%h %ad %s' --date=short -20 <remote>/production`，看历次发布是 merge commit（以及它的提交信息格式）、fast-forward、还是从 `main` 发 PR 合进 `production`（`gh pr list --base production --state merged --limit 5`）。
+4. 以前怎么发的：`git log --first-parent --format='%h %ad %s' --date=short -20 <remote>/production`，看历次发布是 merge commit（以及它的提交信息格式）、fast-forward、还是从 `main` 发 PR 合进 `production`。走 PR 的，再看 PR 是怎么合的：`gh pr list --base production --state merged --limit 5 --json number,headRefOid,mergeCommit`，对每个 PR 跑 `git merge-base --is-ancestor <headRefOid> <remote>/production`，不是祖先就说明用的是 squash 或 rebase 合并。
+
+**以往用 squash 或 rebase 合并的**，`production` 和 `main` 的历史不连通：`<base>..<target>` 会列出早就发过的提交，三个点 diff 的起点也停在很久以前的分叉点，热修列表同样不准。这种情况下：第 1 步「没有要发布的」改用 `git diff --quiet <base> <target>` 判断；第 3 步改用两个点的 diff；计划的「注意」里写明合并时可能因为已发布过的改动出现冲突，并建议用户以后改用 merge commit 合并。
 
 每个 app 最终要落到一种方式：推送 `production` 后 CI 自动部署 / 平台自动部署 / 需要手动触发工作流 / 需要在本地跑命令。哪个 app 实在找不到依据，在计划里标「不确定」并问用户，不要猜。
 
 ## 3. 算出要发布哪些 app
 
 ```bash
-git log --oneline <remote>/production..<remote>/main
-git diff --stat <remote>/production...<remote>/main
-git diff <remote>/production...<remote>/main -- <需要细看的文件>
+git log --oneline <base>..<target>
+git diff --stat <base>...<target>
+git diff <base>...<target> -- <需要细看的文件>
 ```
 
 用三个点的 diff：只看 `main` 带来的改动，不把 `production` 独有的热修算进来。改动多时先看 `--stat` 和提交列表，再挑有分量的文件细看，不要一次读完整个 diff。
+
+第 2 步发现以往是 squash / rebase 合并的，提交列表不可信，改用两个点的 `git diff --stat <base> <target>` 和 `git diff <base> <target> -- <文件>`，以内容差异为准。两个点的 diff 会把 `production` 独有的热修显示成「被撤销」的改动，看到这类反向改动要认出来，不要当成要发布的东西。
 
 逐个文件归到 app 上：
 
@@ -100,7 +111,7 @@ git diff <remote>/production...<remote>/main -- <需要细看的文件>
 然后把计划交给用户，**到这里停下，等用户确认**。格式参考：
 
 ```markdown
-## 发布计划：production ← main（<main 的短 sha>，共 N 个提交）
+## 发布计划：production ← main（<target 的短 sha>，共 N 个提交）
 
 ### 需要发布（按顺序）
 1. **api** — 原因（改了什么，一句话）；方式：推送后 `deploy-api.yml` 自动部署
@@ -115,34 +126,49 @@ git diff <remote>/production...<remote>/main -- <需要细看的文件>
 
 ### 你确认后我会做
 1. 本地 production 先对齐 <remote>/production
-2. 用 <沿用以往的方式> 把 <remote>/main 合进 production，推送
+2. 用 <沿用以往的方式> 把 <target 的短 sha> 合进 production，推送
 3. 按上面的顺序部署并盯着结果
 4. 核对本地 production 和 <remote>/production 一致
 ```
 
-用户要改顺序或方式，按他说的调整后重新给出计划，再等确认。用户只想发其中一部分 app 时要说清楚：合并会把 `main` 的全部改动带进 `production`，被跳过的 app 代码也会进去，如果它是推送后自动部署的，照样会上线；能做的是只发到 `main` 的某个更早的提交，或者让用户先自己在 `main` 上处理。
+用户要改顺序或方式，按他说的调整后重新给出计划，再等确认。用户只想发其中一部分 app 时要说清楚：合并会把 `<target>` 之前的全部改动带进 `production`，被跳过的 app 代码也会进去，如果它是推送后自动部署的，照样会上线；能做的是只发到 `main` 的某个更早的提交（换一个 `<target>` 重新出计划），或者让用户先自己在 `main` 上处理。
 
 ## 5. 合并并推送
 
-用户确认后，先重新 `git fetch <remote> --prune`，对比 `<remote>/main` 和 `<remote>/production` 是否还是出计划时的那两个提交。有变化就把变化告诉用户：`main` 多了提交要说明会不会影响计划，`production` 变了就重新走第 3、4 步，再等确认。
+用户确认后，先重新 `git fetch <remote> --prune`：
+
+- `<remote>/production` 不再是 `<base>`：把变化告诉用户，更新 `<base>`，重新走第 3、4 步，再等确认。
+- `<remote>/main` 比 `<target>` 多了提交：列出这些新提交，告诉用户它们不在这次发布里，照样只合并 `<target>`，不用停（走 PR 的见下面）。
+
+下面的 `git switch`、`git merge`、`git push`、`gh pr create`、`gh pr merge`、`gh workflow run` 都没放进 allowed-tools，执行时会请求权限，这是有意的。
 
 **选一个地方操作 `production`**（用 `git worktree list` 判断）：
 
 - `production` 已经在某个 worktree 里检出：就在那里操作（命令用 `git -C <那个路径>`），前提是它没有未提交的改动。
-- 没有检出：当前工作区没有未提交的改动，就先记下当前分支，`git switch production`，全部做完再切回来。
+- 没有检出：当前工作区没有未提交的改动，就先记下当前分支（记作 `<原分支>`），再切过去：本地有 `production` 分支就 `git switch production`，没有就 `git switch -c production --track <remote>/production`（不要依赖 `git switch` 自动从远程建分支，有多个远程时它会失败或跟踪错远程）。全部做完再切回来。
 - 有未提交的改动挡着：告诉用户，停下。不要替用户 stash 或丢弃改动。
 
-**先对齐，再合并**：
+**先确认，再对齐**。本地 `production` 不能有远程没有的提交，否则下面的对齐什么也不做，这些提交会跟着推上去：
 
 ```bash
-git merge --ff-only <remote>/production
+git rev-list --count <base>..production
 ```
 
-然后按第 2 步看到的以往方式合并（计划里写的是哪种就用哪种）：
+结果必须为 0，不为 0 就按「执行阶段中途停下时」收尾，把这些提交列给用户。为 0 再对齐：
 
-- 以往是 merge commit：`git merge --no-ff <remote>/main -m "<照以往提交信息的格式写>"`。
-- 以往是 fast-forward：`git merge --ff-only <remote>/main`。因为 `production` 有独有提交而做不了 fast-forward 时，停下问用户。
-- 以往是 PR：`gh pr create --base production --head main`，标题、描述照以往的格式写，然后 `gh pr merge` 用以往的合并方式。要求审核或检查没过而合并不了时，把 PR 链接告诉用户，停下。合并成功后 `git fetch <remote>`，本地再 `git merge --ff-only <remote>/production`。
+```bash
+git merge --ff-only <base>
+```
+
+然后按第 2 步看到的以往方式合并（计划里写的是哪种就用哪种），合并的对象一律是 `<target>`，不是 `<remote>/main`：
+
+- 以往是 merge commit：`git merge --no-ff <target> -m "<照以往提交信息的格式写>"`。
+- 以往是 fast-forward：`git merge --ff-only <target>`。因为 `production` 有独有提交而做不了 fast-forward 时，停下问用户。
+- 以往是 PR：PR 的 head 只能是分支，会带上分支上的所有提交。
+  - `<remote>/main` 仍然等于 `<target>`：`gh pr create --base production --head main`。
+  - 不等于（`main` 多了新提交，或参数指定了更早的提交）：告诉用户，征得同意后推一个指向 `<target>` 的临时分支做 head：`git push <remote> <target>:refs/heads/release/<target 的短 sha>`，再 `gh pr create --base production --head release/<target 的短 sha>`。用户不同意就停下。
+
+  标题、描述照以往的格式写，然后 `gh pr merge <PR 号> --<以往的合并方式> --match-head-commit <target>`：head 在这期间被推了新提交时合并会失败，而不是把新提交带进去。要求审核、检查没过或 head 对不上而合并不了时，把 PR 链接告诉用户，停下。合并成功后 `git fetch <remote>`，本地再 `git merge --ff-only <remote>/production`。用了临时分支的，在汇报里提醒用户删掉它。
 
 有冲突就停下，告诉用户冲突在哪些文件，不要自己解决，也不要 `--abort`。
 
@@ -158,8 +184,8 @@ git push <remote> production
 
 按计划的顺序逐个处理，前一个确认成功（或者计划里写明可以并行）才进行下一个：
 
-- **推送后自动部署的**：用 `gh run list --branch production --commit <合并后的 sha>` 找到对应的工作流运行，`gh run watch <id> --exit-status` 等它结束；时间可能很长，放到后台跑，结束了再看结果。平台自带的部署（Vercel 等）在 GitHub Actions 里看不到，用 `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` 和 `.../status` 看它的状态；看不到就告诉用户去平台上确认。
-- **需要手动触发工作流的**：`gh workflow run <workflow> --ref production [-f 参数]`，再像上面一样找到运行并等它结束。
+- **推送后自动部署的**：用 `gh run list --branch production --commit <合并后的 sha>` 找到对应的工作流运行。刚推送完 GitHub 可能还没建好运行，列表为空不代表没有自动部署：隔十几秒再查，最多等两三分钟（放到后台等，不要阻塞前台）。一直查不到就告诉用户，**不要**因此改成手动触发，免得同一个 app 部署两次。找到后 `gh run watch <id> --exit-status` 等它结束；时间可能很长，放到后台跑，结束了再看结果。平台自带的部署（Vercel 等）在 GitHub Actions 里看不到，用 `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` 和 `gh api repos/{owner}/{repo}/commits/<sha>/status` 看它的状态（`{owner}/{repo}` 原样写，gh 会自己替换）；看不到就告诉用户去平台上确认。
+- **需要手动触发工作流的**：`gh workflow run <workflow> --ref production [-f 参数]`。新的运行同样要过一会儿才查得到：用 `gh run list --workflow <workflow> --branch production --event workflow_dispatch` 找触发之后新出现的那次，查不到就像上面一样隔一会儿再查，不要重复触发。找到后像上面一样等它结束。
 - **在本地跑命令的**：在检出 `production` 的那个工作区里，照项目说明跑（需要先装依赖、构建的照做）。
 
 任何一步失败：停下，把失败的 app、日志里的关键报错（`gh run view <id> --log-failed`）告诉用户，后面的 app 不再继续发。不要自己回滚、重跑或改代码修复，让用户决定。
@@ -171,10 +197,17 @@ git fetch <remote>
 git rev-parse production <remote>/production
 ```
 
-两个 sha 必须相同。不同就用 `git merge --ff-only <remote>/production` 补齐；补不齐（本地多出提交）就告诉用户，不要强行重置。之前切过分支的，切回原来的分支。
+两个 sha 必须相同。不同就用 `git merge --ff-only <remote>/production` 补齐；补不齐（本地多出提交）就告诉用户，不要强行重置。之前切过分支的，切回 `<原分支>`。
+
+## 执行阶段中途停下时
+
+第 5、6 步里任何一处「停下」，在把情况告诉用户之前先收尾，不要把用户留在不知情的状态里：
+
+- 合并有冲突、还在合并中：保持原样（不 `--abort`、不切分支），明确告诉用户哪个工作区正停在 `production` 的合并中，原来的分支是 `<原分支>`，解决或放弃合并后可以切回去。
+- 其他情况（对齐前发现本地多出提交、推送被拒、PR 合不了、部署失败等）：之前 `git switch` 过的，确认工作区干净后切回 `<原分支>`；然后照第 7 步核对本地 `production` 和 `<remote>/production`，把结果一起告诉用户（比如推送被拒时，本地 `production` 上还留着没推上去的合并提交）。
 
 ## 8. 汇报
 
-几句话说清：合进 `production` 的是 `main` 的哪个提交、用了什么方式；每个 app 的发布结果（成功 / 失败 / 跳过，带上工作流运行的链接）；本地 `production` 和远程已一致（给出 sha）；还需要用户自己跟进的事（比如把 `production` 独有的热修合回 `main`、去平台上确认部署）。
+几句话说清：合进 `production` 的是 `main` 的哪个提交（`<target>`）、用了什么方式；每个 app 的发布结果（成功 / 失败 / 跳过，带上工作流运行的链接）；本地 `production` 和远程已一致（给出 sha）；还需要用户自己跟进的事（比如把 `production` 独有的热修合回 `main`、去平台上确认部署、删掉发布用的临时分支）。
 
 这次发布方式如果有一部分是问用户才知道的（第 2 步标了「不确定」的），提醒用户把它写进项目的 `CLAUDE.md` 或发布文档，下次就不用再问。
