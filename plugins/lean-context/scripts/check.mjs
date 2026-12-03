@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// context-keeper 结构检查：把规范里能确定性校验的部分交给脚本，模型只处理需要判断的部分。
+// lean-context 结构检查：把规范里能确定性校验的部分交给脚本，模型只处理需要判断的部分。
 // 无第三方依赖。复制进项目接 CI 时连同 lib/ 目录一起复制。
 //
 // 用法：node check.mjs [路径] [--comments] [--json]
@@ -399,7 +399,7 @@ for (const rule of rules) {
   const bodyLines = body.filter((l) => l.trim()).length;
   ruleBodyLines.set(rule, bodyLines);
   if (INDEX_RULE_RE.test(rule)) {
-    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /context-keeper:organize-context 处理）');
+    add('warn', 'legacy', rule, '旧版领域索引 rule：0.10.0 起不再有项目文档，也不再登记文档。每一行的重点按准入门槛重过，过了的放到该放的地方（窄 rule、某处注释或包级 CLAUDE.md），然后删掉这条 rule（由用户输入 /lean-context:organize-context 处理）');
     continue;
   }
   if (bodyLines > RULE_MAX_LINES) {
@@ -641,7 +641,7 @@ for (const dir of [...legacyDocs.keys(), ...ignoredLegacyDirs]) {
   scopes.add(dir.slice(0, dir.slice(0, -1).lastIndexOf('/') + 1));
 }
 for (const [dir, list] of legacyDocs) {
-  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /context-keeper:organize-context 处理，文档多的按领域分批）`);
+  addDir('warn', 'legacy', dir, `旧版文档目录（${list.length} 份文档）：0.10.0 起不再有项目文档。每份文档里过得了准入门槛、原处还没有的结论放回原处，其余随文档删掉，指针只留重点（由用户输入 /lean-context:organize-context 处理，文档多的按领域分批）`);
 }
 for (const dir of ignoredLegacyDirs) {
   if (legacyDocs.has(dir)) continue;
@@ -803,7 +803,7 @@ if (WANT_JSON) {
   console.log(JSON.stringify({ root: ROOT, filter: FILTER || null, claudeMd: claudeMdStats, scale, findings, counts, pruneCounts }, null, 2));
 } else {
   const label = { error: '错误', warn: '警告', info: '提示' };
-  console.log(`context-keeper check：${ROOT}${FILTER ? `（只看 ${FILTER}）` : ''}`);
+  console.log(`lean-context check：${ROOT}${FILTER ? `（只看 ${FILTER}）` : ''}`);
   const stats = claudeMdStats.filter((s) => inScope(s.file));
   if (stats.length) console.log(`CLAUDE.md 行数：${stats.map((s) => `${s.file} ${s.lines}`).join('；')}`);
   console.log(`规模：${scale.map((x) => {
