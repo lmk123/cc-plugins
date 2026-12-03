@@ -236,13 +236,13 @@ function parseFrontmatter(text) {
     const q = t.match(/^(["'])(.*?)\1/);
     return q ? q[0] : t.replace(/\s+#.*$/, '').replace(/^#.*$/, '');
   };
-  const res = { paths: null, description: null, body: lines.slice(end + 1) };
+  const res = { paths: null, description: null, name: null, body: lines.slice(end + 1) };
   for (let i = 0; i < fm.length; i++) {
-    const m = fm[i].match(/^(paths|description)\s*:\s*(.*)$/);
+    const m = fm[i].match(/^(paths|description|name)\s*:\s*(.*)$/);
     if (!m) continue;
     const [, key] = m;
     const rest = noComment(m[2]);
-    if (key === 'description') { res.description = unq(rest); continue; }
+    if (key === 'description' || key === 'name') { res[key] = unq(rest); continue; }
     if (rest.startsWith('[')) {
       res.paths = splitTopLevel(rest.replace(/^\[|\]$/g, '')).map(unq).filter(Boolean);
     } else if (rest) {
@@ -704,11 +704,15 @@ for (const f of MD_SOURCES) {
 // 1.0.0 起 context-keeper 改名为 lean-context，两个 skill 去掉 -context 后缀。Claude 会加载的 Markdown 里还写着旧名的行
 // （主要是旧模板的写入约定「装了 context-keeper 插件就用 record-context」）会让 Claude 以为插件没装、找不到 skill。
 // 代码块里的也报：多半是照着执行的安装命令或配置。organize-context 连同照旧名半改的 lean-context:organize-context 一起认。
-// 项目自己有同名 skill / 命令时，不带插件前缀的 record-context、organize-context 指的是它，不报
+// 项目自己有同名 skill / 命令时，不带插件前缀的 record-context、organize-context 指的是它，不报。
+// 只认这个仓库里的（skill 按目录名和 frontmatter 的 name 都认）；用户级 ~/.claude 下的不读，结果不随机器变
 const OLD_NAME_RE = /(?<![\w-])(?:(lean-context:)?(record-context|organize-context)|context-keeper)(?![\w-])/gi;
 const ownCommandNames = new Set(OWN.flatMap((f) => {
   const m = f.match(/(?:^|\/)\.claude\/(?:skills\/([^/]+)\/SKILL\.md|commands\/(?:.+\/)?([^/]+)\.(?:md|mdx|markdown))$/i);
-  return m ? [(m[1] || m[2]).toLowerCase()] : [];
+  if (!m) return [];
+  const names = [m[1] || m[2]];
+  if (m[1]) { const fm = parseFrontmatter(read(f) ?? ''); if (fm?.name) names.push(fm.name); }
+  return names.map((n) => n.toLowerCase());
 }));
 const mentionsOldName = (line) => [...line.matchAll(OLD_NAME_RE)].some(([, prefix, skill]) => !skill || prefix || !ownCommandNames.has(skill.toLowerCase()));
 const ROOT_CLAUDE_MD_RE = /^(\.claude\/)?CLAUDE\.md$/;
@@ -722,12 +726,19 @@ for (const f of MD_SOURCES) {
   const who = isLocalMd(f) ? '只留本机的文件，由用户自己改' : '由用户输入 /lean-context:organize 处理，也可以手动改';
   add('warn', 'legacy-name', f, `${lineList(hits)}还写着插件旧名：1.0.0 起 context-keeper 改名为 lean-context，record-context 改为 lean-context:record，/context-keeper:organize-context 改为 /lean-context:organize，照旧名 Claude 找不到插件和 skill。按这个对应改掉${template}（${who}）`, hits[0]);
 }
-// settings 里启用的还是旧名时，市场更新后 Claude Code 直接跳过这个插件、不提示，队友那边插件悄悄失效。按文本逐行找，带注释的 JSON 也能查
-for (const f of OWN.filter((x) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(x))) {
+// settings 里启用的还是旧名时，市场更新后 Claude Code 直接跳过这个插件、不提示，队友那边插件悄悄失效。按文本逐行找，带注释的 JSON 也能查。
+// settings.local.json 一般被 .gitignore 忽略（--scope local 装的写在这里），不在 OWN 里，像 CLAUDE.local.md 一样单独列出来。值是 false 的已经停用，不报
+const SETTINGS_RE = /(^|\/)\.claude\/settings(\.local)?\.json$/;
+function ignoredLocalSettings() {
+  if (!IS_GIT) return [];
+  const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--', '*.claude/settings.local.json']);
+  return r.stdout.split('\0').filter((f) => SETTINGS_RE.test(f) && !isThirdParty(f) && fs.existsSync(path.join(ROOT, f)));
+}
+for (const f of [...new Set([...OWN.filter((x) => SETTINGS_RE.test(x)), ...ignoredLocalSettings()])].sort()) {
   const lines = (read(f) ?? '').split(/\r?\n/);
   const plugin = [], env = [];
   lines.forEach((line, i) => {
-    if (/"context-keeper@[^"]*"/i.test(line)) plugin.push(i + 1);
+    if (/"context-keeper@[^"]*"(?!\s*:\s*false\b)/i.test(line)) plugin.push(i + 1);
     if (/\bCONTEXT_KEEPER_COMMENT_HOOK\b/.test(line)) env.push(i + 1);
   });
   if (plugin.length) {

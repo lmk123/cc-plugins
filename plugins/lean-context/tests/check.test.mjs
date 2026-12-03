@@ -347,6 +347,29 @@ test('settings.json 里启用旧插件名报警告，旧环境变量名报提示
   assert.equal(r.status, 0);
 });
 
+test('被 .gitignore 忽略的 settings.local.json 也查旧插件名，值为 false 的已停用、不报', () => {
+  const OLD = ['context', 'keeper'].join('-');
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.gitignore': '.claude/settings.local.json\napps/web/.claude/settings.local.json\n',
+    '.claude/settings.local.json': `{\n  "enabledPlugins": {\n    "${OLD}@lmk123": true\n  }\n}\n`,
+    'apps/web/.claude/settings.local.json': `{\n  "enabledPlugins": { "${OLD}@lmk123": false }\n}\n`,
+    '.claude/settings.json': `{\n  "enabledPlugins": {\n    "${OLD}@lmk123" : false\n  }\n}\n`,
+  }));
+  assert.deepEqual(of(r, 'legacy-name').map((f) => [f.level, f.file, f.line]), [['warn', '.claude/settings.local.json', 3]]);
+});
+
+test('项目 skill 的 frontmatter name 和插件旧 skill 同名时，不带前缀的写法也不报', () => {
+  const r = check(makeRepo({
+    ...CLEAN,
+    '.claude/skills/ctx/SKILL.md': '---\nname: record-context\ndescription: 记录会话上下文。用户要求记录时使用。\n---\n\n1. 导出\n',
+    'CLAUDE.md': `${CLEAN['CLAUDE.md']}- 记录用 \`record-context\`\n- 整理用 \`organize-context\`\n`,
+  }));
+  const hits = of(r, 'legacy-name');
+  assert.deepEqual(hits.map((f) => [f.file, f.line]), [['CLAUDE.md', 8]]);
+  assert.match(hits[0].msg, /第 8 行还写着/);
+});
+
 test('没被 .gitignore 忽略的 CLAUDE.local.md 报警告，忽略了的不报', () => {
   const local = { 'CLAUDE.local.md': '- 定价先看竞品\n', 'apps/web/CLAUDE.local.md': '- 定价先看竞品\n' };
   const r = check(makeRepo({ ...CLEAN, ...local }));
