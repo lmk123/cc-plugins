@@ -76,6 +76,8 @@ which -a pnpm
 realpath "$(command -v pnpm)"
 ```
 
+`command -v pnpm` 什么都没输出时，先看官方脚本的默认目录 `~/Library/pnpm/bin/pnpm`（Linux 是 `~/.local/share/pnpm/bin/pnpm`）在不在：在的话说明 shell 的 `PATH` 没跟上（比如用户刚换了安装方式），后面用这个完整路径代替 `pnpm`，汇报时提醒用户重开终端；也不在就告诉用户没找到 pnpm，停下。
+
 在项目里跑 `pnpm --version`，看到的可能是 `packageManager` 钉的版本（pnpm 会自动切到那个版本），不是全局装的那个。要看全局版本，到项目外面跑：`(cd "$(mktemp -d)" && pnpm --version)`。下面所有全局升级命令也都这样在项目外跑，免得 pnpm 顺手改了项目的 `packageManager`。
 
 按 `realpath` 的结果判断安装方式，用对应的方式升级：
