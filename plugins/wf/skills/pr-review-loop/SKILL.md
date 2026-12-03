@@ -52,6 +52,7 @@ allowed-tools:
 1. 用 `mcp__ccd_pr__get_status`（`session_id` 填任务会话的 id）查它绑定的 PR。查不到时再看它的分支（`mcp__ccd_session_mgmt__get_session` 里有）：`gh pr list --head <分支> --state open --json number,url`。
 2. 还没有 PR：说明它停在等用户（审批计划、回答问题）或者还没做完。告诉用户一句它在等什么、去哪里处理，结束这一轮。不要替用户回答它。
 3. 有 PR：调用 `mcp__ccd_pr__bind_pr` 绑定到当前会话。绑定后**不要**开启 Auto-fix 或自动合并：后面三轮 review 会往 PR 分支推送，Auto-fix 会和它们抢着改。
+4. 确认它们确实关着：用 `mcp__ccd_pr__get_status` 分别查当前会话（`session_id` 不填）和任务会话，看 `auto_fix`、`auto_merge`。当前会话的 `auto_fix` 开着就用 `mcp__ccd_pr__set_monitor`（`auto_fix: false`，带上 PR 的 `url`）关掉；任一处 `auto_merge` 开着就用 `mcp__ccd_pr__set_auto_merge`（`enabled: false`）关掉。任务会话的 `auto_fix` 开着，当前会话关不了它：告诉用户去任务会话里把 Auto-fix 关掉，结束这一轮，等用户说关好了再开第 1 轮 review。
 
 用 `gh pr view <number> --json number,url,headRefName,headRefOid,headRepository,baseRefName` 记下 PR 的信息，再对照 `git remote -v` 找出两个远程：URL 指向 head 仓库（`headRepository`）的记作 `<head-remote>`，指向 PR 目标仓库（`url` 里的 `<owner>/<repo>`）的记作 `<base-remote>`。同仓库 PR 两者通常都是 `origin`。
 
@@ -64,7 +65,7 @@ allowed-tools:
 - `initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`、`wake_when_done: true`；`permission_mode` 不填（继承当前会话）
 - `source_branch`：PR 的 `headRefName`（本地有这个分支时才填，没有就不填）
 - `title`：`PR #<number> 第 k 轮 code review`
-- `prompt`：写清下面的步骤，PR 号、链接、`<head-remote>`、`headRefName` 都填成实际值：
+- `prompt`：写清下面的步骤，PR 号、链接、`<head-remote>`、`headRefName`、`<base-remote>`、`baseRefName` 都填成实际值，prompt 里不留任何尖括号占位符：
 
   1. 先同步到 PR 远程分支的最新提交：确认 `git status --porcelain` 为空（新 worktree 应该是空的，不空就停下汇报），然后 `git fetch <head-remote> <headRefName>`、`git reset --hard FETCH_HEAD`。
   2. 用 Skill 工具调用 `code-review`，参数填 PR 号，review 这个 PR。不要带 `--comment`，不要往 PR 上发评论。
@@ -80,11 +81,11 @@ allowed-tools:
 
 **review 会话回报后**：
 
-- 回报只会带来它最终汇报的前 400 字左右。用 `mcp__ccd_session_mgmt__list_events` 读它完整的最终汇报，再用 `git fetch <head-remote> <headRefName>` + `git log --oneline` 核对它说推了的提交确实在远程分支上。
+- 回报只会带来它最终汇报的前 400 字左右。用 `mcp__ccd_session_mgmt__list_events` 读它完整的最终汇报，再 `git fetch <head-remote> <headRefName>`，对它说推了的每个提交 SHA 跑 `git merge-base --is-ancestor <SHA> FETCH_HEAD`，核对它们确实在远程分支上（比对的是 `FETCH_HEAD`，不是当前会话自己的 HEAD）。
 - 它停下来问用户问题，或者推送被拒：把情况告诉用户，结束这一轮，等用户处理完再继续，不要跳过这一轮。
 - 正常完成：记下这一轮的结果，接着开下一轮。
 
-如果应用拒绝在被唤醒的这一轮里开新会话（结果里会说），就改用 `initiation: "own_initiative"` 提出同样的会话卡片，请用户点一下启动。
+如果应用拒绝在被唤醒的这一轮里开新会话（结果里会说），就改用 `initiation: "own_initiative"` 提出同样的会话卡片，请用户点一下启动。其他参数照旧，但要去掉 `wake_when_done`：它不能和 `own_initiative` 一起用，带上会被拒绝。用户点卡片启动后，它结束一轮时应用照样会唤醒当前会话。
 
 ## 4. 总结，等用户确认
 
@@ -98,16 +99,16 @@ allowed-tools:
   - 要归档的子会话（任务会话和三个 review 会话，归档会顺带删除它们的 worktree）
   - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`
 
-然后问用户是否确认合并并清理。**用户明确同意之前什么都不做**。用户要求再改的，按要求处理（需要改代码就再开一个子会话，照第 3 步的写法），处理完重新给总结。
+然后问用户是否确认合并并清理。**用户明确同意之前什么都不做**。用户要求再改的，按要求处理：需要改代码就再开一个子会话，参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录），不跑 `code-review`，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。处理完重新给总结。
 
 ## 5. 合并并清理
 
 用户确认后：
 
-1. 合并：`gh pr merge <number> --merge`（或第 4 步定下的 `--squash` / `--rebase`）。**不要**加 `--delete-branch`：PR 分支正被任务会话的 worktree 检出，gh 删本地分支会失败。合并后用 `gh pr view <number> --json state` 确认是 `MERGED`，不是就把报错告诉用户，停下，不做后面的清理。
+1. 合并前先记下 PR 现在的 head：`gh pr view <number> --json headRefOid`，记作 `<final-oid>`（「2. 等 PR 出来」那一节记下的 `headRefOid` 是三轮 review 推送之前的，已经过时，不能用），再 `git fetch <head-remote> <headRefName>` 把它取到本地。然后合并：`gh pr merge <number> --merge`（或第 4 步定下的 `--squash` / `--rebase`）。**不要**加 `--delete-branch`：PR 分支正被任务会话的 worktree 检出，gh 删本地分支会失败。合并后用 `gh pr view <number> --json state` 确认是 `MERGED`，不是就把报错告诉用户，停下，不做后面的清理。
 2. 归档子会话：对任务会话和三个 review 会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户。
-3. 清理残留 worktree：`git worktree list` 看这几个会话的 worktree 是否还在。还在的，先 `git -C <path> status --porcelain` 确认没有未提交改动，再 `git worktree remove <path>`；有改动就列给用户，问过再删。
-4. 删本地分支：对每个子会话的分支，先 `git merge-base --is-ancestor <分支> <PR 最终 headRefOid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
+3. 清理残留 worktree：`git worktree list` 看这几个会话的 worktree 是否还在。还在的，直接 `git worktree remove <path>`（**不要**加 `--force`）：worktree 里有未提交或未跟踪的文件时 git 会拒绝删除，这一步本身就是检查。被拒的就把路径和报错列给用户，问过再删。
+4. 删本地分支：对每个子会话的分支，先 `git merge-base --is-ancestor <分支> <final-oid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
 5. 删远程分支：`git ls-remote --heads <head-remote> <headRefName>` 还有输出（仓库没开合并后自动删分支）就 `git push <head-remote> --delete <headRefName>`，然后 `git fetch --prune <head-remote>`。
 
 只清理这个流程里产生的东西：不动当前会话自己的 worktree 和分支，不动主 checkout，不动 base 分支。
