@@ -32,17 +32,17 @@ allowed-tools:
 
 ## 1. 确定范围
 
-- **前缀**（记作 `<prefix>`）：默认 `claude`，同时覆盖 `claude/xxx` 和 `claude-xxx`。
+- **前缀**（记作 `<prefix>`）：默认 `claude`，同时覆盖 `claude/xxx` 和 `claude-xxx`；`claudette` 这类前缀后面直接跟字母的不算。下文「带前缀」都按这个意思。
 - **远程**（记作 `<remote>`）：有 `origin` 用 `origin`；没有就用 `git remote -v` 里唯一的那个；有多个又没有 `origin` 就问用户。没有远程就只处理本地分支和 worktree。
 - **base 分支**（记作 `<base>`）：参数里给了就用；否则 `git ls-remote --symref <remote> HEAD`，取 `ref: refs/heads/<base>` 里的名字。
 - 先同步远程：`git fetch --prune <remote>`。fetch 只能用这个形式，不要加 `+` refspec 或往本地分支里 fetch。
 - 当前会话所在的目录：`git rev-parse --show-toplevel`；当前分支：`git branch --show-current`。这两个都不在清理范围内。
 
-列引用时 `git for-each-ref` 要同时给两个模式，单写 `refs/heads/<prefix>*` 匹配不到 `claude/xxx`（`*` 不跨 `/`）：
+列引用时 `git for-each-ref` 要给下面三个模式：`*` 不跨 `/`，单写 `<prefix>-*` 匹配不到 `claude-xxx/yyy`；也不要写成 `<prefix>*`，那会连 `claudette` 一起匹配上：
 
 ```bash
-git for-each-ref --format='%(refname:short) %(objectname) %(committerdate:relative)' 'refs/heads/<prefix>*' 'refs/heads/<prefix>*/**'
-git for-each-ref --format='%(refname:short) %(objectname) %(committerdate:relative)' 'refs/remotes/<remote>/<prefix>*' 'refs/remotes/<remote>/<prefix>*/**'
+git for-each-ref --format='%(refname:short) %(objectname) %(committerdate:relative)' 'refs/heads/<prefix>/**' 'refs/heads/<prefix>-*' 'refs/heads/<prefix>-*/**'
+git for-each-ref --format='%(refname:short) %(objectname) %(committerdate:relative)' 'refs/remotes/<remote>/<prefix>/**' 'refs/remotes/<remote>/<prefix>-*' 'refs/remotes/<remote>/<prefix>-*/**'
 git worktree list --porcelain
 ```
 
@@ -65,7 +65,7 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
   - 有同名、已合并（`state` 为 `MERGED`）的 PR，且 tip 已在那个 PR 里：`git merge-base --is-ancestor <tip> <headRefOid>`。`<headRefOid>` 本地没有时（`git rev-parse --verify --quiet <headRefOid>^{commit}` 没输出）不算满足。这条覆盖 squash / rebase 合并。
 - **有 open PR**（同名 PR 里有 `OPEN` 的）：保留，不管上面满不满足。
 - **PR 已关闭未合并**（同名 PR 只有 `CLOSED` 的，且不满足「已无用」）：单列，默认保留，用户点名才删。
-- **其他**（有不在 base、也不在已合并 PR 里的提交）：保留，用 `git rev-list --count refs/remotes/<remote>/<base>..<tip>` 列出领先的提交数和最后提交时间。
+- **其他**（有不在 base、也不在已合并 PR 里的提交）：保留，用 `git rev-list --count refs/remotes/<remote>/<base>..<tip>`（没有远程时用 `refs/heads/<base>..<tip>`）列出领先的提交数和最后提交时间。
 
 不碰：`<base>` 本身、当前分支、`<remote>/HEAD`。
 
@@ -74,7 +74,7 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
 范围：`git worktree list --porcelain` 里分支带前缀的项，以及 `detached` 且路径在 `.claude/worktrees/` 下的项。
 
 - 跳过：第一项（主 checkout）、当前会话所在的目录。
-- 标着 `prunable`（目录已经不在了）：列入清单，执行时用 `git worktree prune` 清掉记录。
+- 标着 `prunable`（目录已经不在了）：列入清单，执行时用 `git worktree prune` 清掉记录。`git worktree prune` 会清掉所有 `prunable`、未 `locked` 的记录，不只本范围内的，所以范围外（分支不带前缀）的 `prunable` 记录也一并列进清单，注明会顺带清掉。
 - 标着 `locked`：保留，说明被锁定（有锁定原因一并列出）。
 - 它的分支（detached 的就是它的 HEAD）没达到「已无用」：保留，原因同那个分支。
 - 达到了的，看工作区。把这些 worktree 的路径都填进下面这一条命令里一起跑（只弹一次权限确认），路径加引号：
@@ -108,7 +108,7 @@ worktree 检出着的分支，只有那个 worktree 也在本次删除之列时�
 
 按下面的分组列出，每项编号，方便用户点名。每项写出分支名 / worktree 路径、tip 短 SHA、最后提交时间、判定依据（已在 base 里，或者是哪个已合并的 PR）：
 
-1. **将删除的 worktree**（工作区干净的、`prunable` 的记录）
+1. **将删除的 worktree**（工作区干净的、`prunable` 的记录；范围外会被 `git worktree prune` 顺带清掉的 `prunable` 记录也列在这里并注明）
 2. **需要你确认的 worktree**：逐个列出路径和它的被忽略文件清单（附上面标的「与主 checkout 相同」「只在这个 worktree 里」、目录大小）
 3. **将删除的本地分支**、**将删除的远程分支**（`<remote>/<分支>`）
 4. **默认保留、可点名删除的**：PR 已关闭未合并的分支、属于未归档会话的分支和 worktree
@@ -127,21 +127,21 @@ worktree 检出着的分支，只有那个 worktree 也在本次删除之列时�
    ```
 
    不加 `--force`，被拒就跳过，不要改用 `--force`、`-f -f` 或 `git worktree unlock`。
-2. **删本地分支**：worktree 没删成的，它的分支跳过。其余的先 `git rev-parse refs/heads/<分支>`，和清单里的 SHA 不一样（期间有新提交）就跳过；一样就：
+2. **清 worktree 记录**：有 `prunable` 项，或者上面删过 worktree，就跑一次 `git worktree prune`。必须在删本地分支之前：`prunable` 的记录清掉前，git 仍认为它的分支被那个 worktree 占用，`git branch -D` 会拒绝。
+3. **删本地分支**：worktree 没删成的，它的分支跳过。其余的先 `git rev-parse refs/heads/<分支>`，和清单里的 SHA 不一样（期间有新提交）就跳过；一样就：
 
    ```bash
    git branch -D <分支>
    ```
 
-   用 `-D` 是因为 squash / rebase 合并的分支 `-d` 会拒绝；是否已合并在第 2 步已经核对过。
-3. **删远程分支**：每个分支用清单里的 SHA 做 lease，远程分支在这期间被推了新提交时 git 会拒绝：
+   用 `-D` 是因为 squash / rebase 合并的分支 `-d` 会拒绝；是否已合并在第 2 步（判断哪些无用）已经核对过。
+4. **删远程分支**：每个分支用清单里的 SHA 做 lease，远程分支在这期间被推了新提交时 git 会拒绝：
 
    ```bash
    git push --force-with-lease=refs/heads/<分支>:<清单里的 SHA> <remote> --delete <分支>
    ```
 
    只能用这个形式，被拒（`stale info`、受保护分支、没权限）就跳过，不要去掉 lease 或改用别的写法重试。多个分支可以在一条命令里给多个 `--force-with-lease=…` 和多个分支名。
-4. **清 worktree 记录**：有 `prunable` 项，或者上面删过 worktree，就跑一次 `git worktree prune`。
 
 不碰：主 checkout、当前会话所在的 worktree 和分支、`<base>`、不带前缀的分支；不 stash、不 reset、不 checkout / switch。
 
