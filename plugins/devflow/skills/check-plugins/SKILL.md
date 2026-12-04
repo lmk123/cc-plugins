@@ -120,7 +120,7 @@ claude plugin list --json
 claude plugin update <插件>@lmk123 --scope <scope>
 ```
 
-更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认；其他原因更新失败的，最后连同报错告诉用户。
+更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认（scope 为 project 或 local 的，要先 `cd` 到当前项目目录再运行，汇报里写出这个目录）；其他原因更新失败的，最后连同报错告诉用户。
 
 ## 6. 汇报
 
