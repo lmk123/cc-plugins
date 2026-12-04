@@ -93,7 +93,7 @@ lmk-market 没装好的，先不卸 lmk-feedback；卸载失败的连同报错�
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
 - **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-market@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
-- **enabledPlugins 里有 `"lmk-feedback@lmk123"`**（不论 true 还是 false）：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，直接删掉这条，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。
+- **enabledPlugins 里有 `"lmk-feedback@lmk123"`**（不论 true 还是 false）：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，直接删掉这条，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步因为 lmk-market 没装好而留着的 project 级 lmk-feedback，这条也先留着，最后告诉用户。
 - **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
 - **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。
