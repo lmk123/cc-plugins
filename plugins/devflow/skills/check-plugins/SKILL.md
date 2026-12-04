@@ -61,7 +61,7 @@ claude plugin marketplace list --json
   claude plugin marketplace update lmk123
   ```
 
-- 已有的 lmk123 来源不是这个 git URL（比如 github 源）：最后告诉用户，不要自己删了重加（删市场会连带卸载它的插件）。
+- 已有的 lmk123 来源不是这个 git URL（比如 github 源）：照样运行上面的 `update`，最后告诉用户，不要自己删了重加（删市场会连带卸载它的插件）。
 
 ## 3. 用户级装好 devflow 和 lmk-feedback
 
@@ -76,6 +76,8 @@ claude plugin list --json
 
 ## 4. 整理当前项目的 `.claude/settings.json`
 
+当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
+
 - **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-feedback@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
 - **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
@@ -88,7 +90,7 @@ claude plugin list --json
 
   - 已有但写成 github 源（`{"source": "github", "repo": "lmk123/cc-plugins"}`）就改成这个，不管项目装没装 lean-context。
   - 写成其他形式（比如本地目录）的先问用户。
-  - 项目装了 lean-context 但没有这一项就补上，不然别的电脑打开项目不会提示安装。
+  - 处理完上面几条后 enabledPlugins 里还有值为 true 的 `@lmk123` 插件（比如装了 lean-context）但没有这一项，就补上，不然别的电脑打开项目不会提示安装。
   - 处理完上面几条后 enabledPlugins 里已经没有值为 true 的 `@lmk123` 插件的话，问用户要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。
 
 ## 5. 汇报
