@@ -30,23 +30,24 @@ allowed-tools:
 ## 1. 摸清现状
 
 ```bash
-git status --short --branch
+git status
 git remote -v
 ```
 
-- 正在 merge、rebase、cherry-pick 或 revert（`git status` 会提示）：告诉用户，停下。
-- 定远程 `<remote>`：有 `origin` 就用它；没有 `origin` 但只有一个远程就用那个；有多个远程又没有 `origin`，问用户推到哪个。
+- 正在 merge、rebase、cherry-pick 或 revert（`git status` 会写 `You are currently …`、`still merging` 或 `unmerged paths`）：告诉用户，停下。这里要用不带 `--short` 的 `git status`，短格式不显示这些状态，冲突解决完、还没提交的 merge 会被当成普通改动提交掉。
+- 定远程 `<remote>`：先用 `git branch --show-current` 拿到当前分支名，`git config --get branch.<当前分支>.remote` 的结果是 `git remote -v` 里的某个远程名就用它；否则有 `origin` 就用它；没有 `origin` 但只有一个远程就用那个；有多个远程又没有 `origin`，问用户推到哪个。
 - 定 `<base>`：参数里写了就用它；没写就跑 `git ls-remote --symref <remote> HEAD`，取输出第一行 `ref: refs/heads/<name>` 里的 `<name>`。取不到就问用户。
 - **`git branch --show-current` 不等于 `<base>`（在别的分支上，或者输出为空的 detached HEAD）**：告诉用户当前在哪个分支、`<base>` 是什么，直接停下。不切分支、不提交、不推送，也不给出其他做法让用户选。
 
-然后取远程 `<base>` 的最新提交：
+然后先记下本地对远程 `<base>` 的旧记录，再取远程 `<base>` 的最新提交：
 
 ```bash
+git rev-parse --verify --quiet refs/remotes/<remote>/<base>
 git fetch <remote> refs/heads/<base>
 git rev-parse FETCH_HEAD
 ```
 
-源端写全 `refs/heads/`：只写分支名时，远程有同名 tag 会先匹配到 tag。`git rev-parse` 的结果记作 `<remote-base>`，后面都用这个 sha。fetch 失败（远程没有这个分支、网络、凭据等）：把报错告诉用户，停下。
+第一条的结果记作 `<old-tracking>`（没有这个 ref 时输出为空，记为空），第 3 步用它判断远程是否被强推改写过。源端写全 `refs/heads/`：只写分支名时，远程有同名 tag 会先匹配到 tag。`git rev-parse FETCH_HEAD` 的结果记作 `<remote-base>`，后面都用这个 sha。fetch 失败（远程没有这个分支、网络、凭据等）：把报错告诉用户，停下。
 
 ## 2. 提交未提交的改动
 
@@ -65,7 +66,7 @@ git diff --cached
 - 暂存区已经有内容，同时还有没暂存的改动或未跟踪文件：用户可能有意只提交一部分，问是只提交暂存区，还是全部提交。
 - 未跟踪文件里有不像该提交的东西：密钥、凭据、`.env`、证书、大体积的构建产物或日志等。列出来问要不要提交，不提交的就不加，也不替用户改 `.gitignore`。
 
-其余情况全部提交。用 `git add -- <文件>...` 明确列出要加的文件，不用 `git add -A` 或 `git add .`。提交信息按项目约定写：先看项目的 `CLAUDE.md` 等说明里对 commit message 的要求，没有就照 `git log --oneline -10` 里的语言和格式。提交被 hook 拦下：把报错告诉用户，停下，不加 `--no-verify` 绕过。
+其余情况全部提交。用 `git add -- <文件>...` 明确列出要加的文件，不用 `git add -A` 或 `git add .`；用 `git commit -m …` 新建提交，不加 `--amend`、`-a`：免确认列表里的 `git commit` 按前缀匹配，会连这些一起放行。提交信息按项目约定写：先看项目的 `CLAUDE.md` 等说明里对 commit message 的要求，没有就照 `git log --oneline -10` 里的语言和格式。提交被 hook 拦下：把报错告诉用户，停下，不加 `--no-verify` 绕过。
 
 ## 3. 确定要推的提交
 
@@ -79,11 +80,15 @@ git log --oneline <remote-base>..HEAD
 
 - 成立：直接做第 4 步。
 - 不成立（远程 `<base>` 有本地没有的提交）：先用 `git log --oneline HEAD..<remote-base>` 列出远程多出来的提交，再看要推的提交能不能放心 rebase：
-  - `git rev-list --count <remote-base>..HEAD --not --remotes` 等于要推的提交总数（它们都还没推到任何远程分支上），并且 `git rev-list --merges <remote-base>..HEAD` 没有输出（没有 merge 提交）：直接 `git rebase <remote-base>`，不用问。
-  - 否则：告诉用户 rebase 会改写已经推到别的远程分支上的提交，或者把 merge 提交拆平，问要 rebase 还是停下。
+  - 同时满足下面三条：直接 `git rebase --autostash <remote-base>`，不用问。
+    - `git rev-list --count <remote-base>..HEAD --not --remotes` 等于要推的提交总数（它们都还没推到任何远程分支上）。
+    - `git rev-list --merges <remote-base>..HEAD` 没有输出（没有 merge 提交）。
+    - `<old-tracking>` 为空，或者 `git merge-base --is-ancestor <old-tracking> <remote-base>` 成立（远程 `<base>` 没被强推改写过）。被改写过时，本地早先推上去、后来被别人从远程删掉的提交，会因为不在任何远程分支上而通过第一条，rebase 后又被推回去。
+  - 否则：告诉用户哪一条不满足——rebase 会改写已经推到别的远程分支上的提交、会把 merge 提交拆平，或者远程 `<base>` 被强推改写过、rebase 可能把被删掉的提交加回去——问要 rebase（同样用 `git rebase --autostash <remote-base>`）还是停下。
   - rebase 有冲突：停下，告诉用户 rebase 停在哪个提交、哪些文件冲突，需要他自己解决；不要替他解决，也不要 `--abort`。
+  - 输出 `Applying autostash resulted in conflicts`：rebase 本身已经完成，照常推送；汇报时告诉用户第 2 步没提交的改动留在 stash 里，需要他自己 `git stash pop` 处理冲突。
 
-`git rebase` 没放进免确认列表，执行时会弹权限确认，这是有意的。
+带 `--autostash` 是因为第 2 步用户可能只提交了暂存区，工作区还留着改动，这时不带它 `git rebase` 会直接拒绝。`git rebase` 没放进免确认列表，执行时会弹权限确认，这是有意的。
 
 ## 4. 推送
 
@@ -95,7 +100,7 @@ git push <remote> HEAD:refs/heads/<base>
 
 **推送被拒时**先看报错属于哪一类，不要换成强推：
 
-- **non-fast-forward**（`! [rejected] … (non-fast-forward)` 或 `(fetch first)`）：第 1 步 fetch 之后远程又有了新提交。重新跑第 1 步末尾的 `git fetch` 和 `git rev-parse FETCH_HEAD` 更新 `<remote-base>`，回到第 3 步再来一次。第二次还被拒：把报错告诉用户，停下。
+- **non-fast-forward**（`! [rejected] … (non-fast-forward)` 或 `(fetch first)`）：第 1 步 fetch 之后远程又有了新提交。重新跑第 1 步末尾的 `git fetch` 和 `git rev-parse FETCH_HEAD` 更新 `<remote-base>`（`<old-tracking>` 不重取，沿用第一次记下的值），回到第 3 步再来一次。第二次还被拒：把报错告诉用户，停下。
 - **受保护分支**（`GH006`、`protected branch hook declined`、要求 PR、要求状态检查等）：告诉用户 `<base>` 不允许直接推送，需要改走 PR，停下。
 - **没有权限**（`Permission … denied`、`403` 等）、网络、凭据等其他报错：原样告诉用户，停下。
 
