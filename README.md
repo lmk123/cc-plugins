@@ -32,7 +32,7 @@ claude plugin marketplace update lmk123
 - 新电脑还没装 devflow：把下面这句发给 Claude：
 
   ```text
-  按 https://github.com/lmk123/cc-plugins/blob/main/plugins/devflow/skills/check-plugins/SKILL.md 里的步骤，检查这台电脑上 lmk123 市场的插件
+  读取 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/devflow/skills/check-plugins/SKILL.md 的原文，按里面的步骤检查这台电脑上 lmk123 市场的插件
   ```
 
 ### 在项目中共享插件

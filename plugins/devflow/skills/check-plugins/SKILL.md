@@ -5,11 +5,14 @@ disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
   - Bash(claude plugin marketplace list:*)
-  - Bash(claude plugin marketplace add:*)
-  - Bash(claude plugin marketplace update:*)
+  - Bash(claude plugin marketplace add https://github.com/lmk123/cc-plugins.git)
+  - Bash(claude plugin marketplace update lmk123)
   - Bash(claude plugin list:*)
-  - Bash(claude plugin install:*)
-  - Bash(claude plugin enable:*)
+  - Bash(claude plugin install devflow@lmk123:*)
+  - Bash(claude plugin install lmk-feedback@lmk123:*)
+  - Bash(claude plugin install lean-context@lmk123:*)
+  - Bash(claude plugin enable devflow@lmk123:*)
+  - Bash(claude plugin enable lmk-feedback@lmk123:*)
 ---
 
 # 换环境后检查插件
@@ -75,6 +78,7 @@ claude plugin list --json
 
 - **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-feedback@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
 - **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
+- **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
 - **没有 lean-context**：先问用户这个项目要不要装，不是每个项目都要装。用户同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。必须写进 `.claude/settings.json`，不要用 `--scope local`，也不要写进 `.claude/settings.local.json`；如果 `.claude/settings.local.json` 里已经有它，问用户要不要挪到 `.claude/settings.json`。
 - **extraKnownMarketplaces.lmk123** 的值应为：
 
