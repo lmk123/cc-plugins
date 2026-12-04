@@ -31,11 +31,13 @@ allowed-tools:
 | `Bash` 带 `run_in_background`，或 `Monitor` | task id、命令、端口 | `TaskStop` |
 | 前台 `Bash` 里用 `&`、`nohup`、`disown`、`setsid` 放到后台的 | PID（输出里有的话）、命令、端口 | 第 3 步的 `kill` |
 | 会自己转入后台的命令：`docker compose up -d`、`docker run -d`、`pm2 start`、`brew services start`、`xcrun simctl boot`、Android emulator、ngrok / cloudflared 等 | 容器名、compose 项目目录、服务名、设备 udid | 各自的停止命令，见第 3 步 |
-| 内置浏览器的 `preview_start` | serverId | `preview_stop` |
-| 内置浏览器里本会话 `tabs_create` 开的标签页 | tabId | `tabs_close` |
+| 内置浏览器的 `preview_start` 传 `name` 启动的开发服务 | serverId | `preview_stop` |
+| 内置浏览器里本会话开的标签页：`tabs_create`、`preview_start` 传 `url`、面板没开时 `navigate` 打开的 | tabId | `tabs_close` |
 | `run_in_terminal`、`open_terminal_tab` 开的终端标签页 | tab_id | `stop_terminal_tab` |
-| 浏览器类 MCP（Playwright MCP、Chrome DevTools MCP 等）开过的浏览器 | 用的是哪个 MCP | 它自己的关闭工具，如 `mcp__<server>__browser_close`；工具没加载就先用 ToolSearch 按名字加载 |
+| 浏览器类 MCP（Playwright MCP、Chrome DevTools MCP 等）开过的浏览器 | 用的是哪个 MCP | 它自己的关闭工具，如 `mcp__<server>__browser_close` |
 | Claude in Chrome 里本会话 `tabs_create_mcp` 开的标签页 | tabId | `tabs_close_mcp`，用户原有的标签页不动 |
+
+表里的关闭工具（`stop_terminal_tab`、`tabs_close`、`tabs_close_mcp`、浏览器 MCP 的关闭工具等）常常是 deferred 的，只列了名字没加载：先用 ToolSearch 按名字加载，不要当成不可用而跳过。
 
 开过之后在对话里已经关掉、或者已经自己退出的（比如后台任务的完成通知已经来了），不用再列。
 
@@ -43,7 +45,13 @@ allowed-tools:
 
 对话记录可能不全（压缩后丢了 task id，或者命令自己拉起了别的进程），再从系统这边查一遍。
 
-**Claude 进程的子进程**。Bash 工具每条命令跑在一个新 shell 里，这个 shell 的父进程就是 Claude 进程，所以：
+**Claude 进程的子进程**。Bash 工具每条命令跑在一个新 shell 里，这个 shell 的父进程一般就是 Claude 进程。先确认：
+
+```bash
+ps -o pid,pgid,command -p $PPID
+```
+
+命令行是 `claude` 才往下查，记下它的 pgid，第 3 步要用。显示的是沙箱包装进程（比如 Linux 上的 `bwrap`）或别的东西的话，下面的进程树查不准：跳过这一段，只靠对话记录和端口来认，第 3 步的进程也一律按 PID 逐个关。
 
 ```bash
 pgrep -lf -P $PPID
@@ -56,8 +64,10 @@ pgrep -lf -P $PPID
 - 其余的多半是还在跑的后台任务的 shell。每个都看一下整个进程组，开发服务拉起的子进程、浏览器一般都在组里：
 
   ```bash
-  ps -o pid,ppid,pgid,etime,command -g <pgid>
+  pgrep -lf -g <pgid>
   ```
+
+  按进程组查用 `pgrep -g`，不要用 `ps -g`：Linux 的 `ps -g` 是按会话 ID 或组名筛选的，不是进程组。
 
 **监听端口**：
 
@@ -67,7 +77,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 对第 1 步记下的端口找到对应的 PID。`&`、`nohup` 放到后台、外层 shell 已经退出的进程，父进程会变成 1，上面的进程树里找不到，只能靠对话记录里的端口或命令行来认。
 
-进程树或端口里找到、但对话记录里对不上的：列出来（PID、命令、端口、运行时长）问用户要不要关，不要自己判断后直接关。
+进程树或端口里找到、但对话记录里对不上的：列出来（PID、命令、端口、运行时长，运行时长用 `ps -o etime= -p <pid>` 查）问用户要不要关，不要自己判断后直接关。
 
 ## 3. 关闭
 
@@ -75,20 +85,16 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 **用工具关**：`TaskStop`、`preview_stop`、`stop_terminal_tab`、浏览器 MCP 的关闭工具、关标签页。`TaskStop` 不一定会连带关掉任务拉起的子进程，第 4 步要核对。
 
-**进程**：先看 Claude 进程自己的进程组：
-
-```bash
-ps -o pid,pgid,command -p $PPID
-```
+**进程**：拿要关的进程的 pgid 和第 2 步记下的 Claude 进程的 pgid 比：
 
 - 要关的进程 pgid 和它**不同**：关整个进程组，开发服务拉起的子进程一起关：`kill -TERM -<pgid>`
-- pgid **相同**：不能按进程组关，会连 Claude 一起杀掉。改成按 PID 从子进程到父进程逐个 `kill -TERM <pid>`
+- pgid **相同**，或者第 2 步没能确认 Claude 进程：不能按进程组关，会连 Claude 一起杀掉。改成按 PID 从子进程到父进程逐个 `kill -TERM <pid>`
 
 等两三秒再看（第 4 步），还在的再 `kill -KILL`。
 
 **容器和守护进程**，用各自的停止命令，只停本会话开的那几个：
 
-- docker compose：在当初启动的目录里 `docker compose down`，不加 `-v`，卷里的数据要留着
+- docker compose：在当初启动的目录里 `docker compose stop <本会话启动的服务>`，只停不删。不要用 `down`：它会删掉容器，容器里没挂卷的数据和容器日志一起没了，还会停掉同一项目里用户自己开着的服务
 - 单个容器：`docker stop <容器>`；当初用 `--rm` 启动的会自动删掉，没用的不要顺手 `docker rm`
 - pm2：`pm2 delete <名字>`
 - brew services：`brew services stop <服务>`
@@ -100,9 +106,9 @@ ps -o pid,pgid,command -p $PPID
 
 ## 4. 核对
 
-- 关过的进程组：`ps -o pid,command -g <pgid>`，确认没有剩下的进程
+- 关过的进程组：`pgrep -lf -g <pgid>`，确认没有剩下的进程
 - 第 1 步记下的端口：`lsof -nP -iTCP:<port> -sTCP:LISTEN`，确认已经释放
-- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：`pgrep -lf <项目路径>` 找残留进程，确认是本会话拉起的再关
+- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf <工作目录>` 找残留进程。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
 - 端口被不是本会话开的进程占着：只汇报，不关
 
 ## 5. 汇报
