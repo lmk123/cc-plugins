@@ -6,8 +6,8 @@
   "extraKnownMarketplaces": {
     "lmk123": {
       "source": {
-        "source": "github",
-        "repo": "lmk123/cc-plugins"
+        "source": "git",
+        "url": "https://github.com/lmk123/cc-plugins.git"
       }
     }
   }
