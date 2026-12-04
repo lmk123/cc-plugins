@@ -19,7 +19,7 @@ lmk-market 原名 lmk-feedback。之前装过 lmk-feedback 的，按根目录 RE
 
 | 命令 | 作用 |
 | --- | --- |
-| `/lmk-market:check-plugins` | 换了电脑或重装后检查 lmk123 市场的插件：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market（卸掉改名前的 lmk-feedback）；整理当前项目的 `.claude/settings.json`（删掉和用户级重复的 devflow / lmk-market 和旧名 lmk-feedback，问你要不要装 lean-context，把市场来源改成 git 源）；把已装的插件更新到最新版本；最后汇报各插件状态、版本变化和改动 |
+| `/lmk-market:check-plugins` | 换了电脑或重装后检查 lmk123 市场的插件：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market（卸掉改名前的 lmk-feedback，以及当前项目里和用户级重复的 devflow / lmk-market 项目级、local 级安装）；整理当前项目的 `.claude/settings.json`（删掉和用户级重复的 devflow / lmk-market 和旧名 lmk-feedback，问你要不要装 lean-context，把市场来源改成 git 源）；把已装的插件更新到最新版本；最后汇报各插件状态、版本变化和改动 |
 | `/lmk-market:feedback [插件名或 <插件>:<skill>] [哪里卡住了]` | 在用某个插件卡壳、绕了路的那个对话里调用：复盘问题出在插件的哪里（skill、命令、hook、脚本或参考文档），把在别的项目也成立的改进写回 cc-plugins 仓库并开 PR |
 
 ## check-plugins
