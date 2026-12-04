@@ -7,7 +7,7 @@
 先添加市场（已添加过可跳过），再安装：
 
 ```
-/plugin marketplace add lmk123/cc-plugins
+/plugin marketplace add https://github.com/lmk123/cc-plugins.git
 /plugin install devflow@lmk123
 ```
 

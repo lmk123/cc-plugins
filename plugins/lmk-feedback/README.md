@@ -9,7 +9,7 @@ skill 在 frontmatter 里设了 `disable-model-invocation: true`，Claude 不会
 先添加市场（已添加过可跳过），再安装：
 
 ```
-/plugin marketplace add lmk123/cc-plugins
+/plugin marketplace add https://github.com/lmk123/cc-plugins.git
 /plugin install lmk-feedback@lmk123
 ```
 
