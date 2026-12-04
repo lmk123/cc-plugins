@@ -7,7 +7,7 @@ lmk123 自用的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 插�
 添加市场：
 
 ```bash
-claude plugin marketplace add lmk123/cc-plugins
+claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
 ```
 
 安装插件：
@@ -16,7 +16,7 @@ claude plugin marketplace add lmk123/cc-plugins
 claude plugin install lean-context@lmk123
 ```
 
-或在 Claude Code 交互界面中使用 `/plugin marketplace add lmk123/cc-plugins` 和 `/plugin install lean-context@lmk123`。
+或在 Claude Code 交互界面中使用 `/plugin marketplace add https://github.com/lmk123/cc-plugins.git` 和 `/plugin install lean-context@lmk123`。
 
 更新市场：
 
