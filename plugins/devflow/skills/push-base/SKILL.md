@@ -62,6 +62,8 @@ git diff
 git diff --cached
 ```
 
+`git config --get status.showUntrackedFiles` 是 `no` 或 `false` 时，用户有意不看未跟踪文件（常见于整个 home 目录做仓库的情况），上面改用 `--untracked-files=no`，未跟踪文件一律不提交，汇报时提一句；第 1 步的 `git status --long` 这时也不显示它们，只有未跟踪文件时就算干净。
+
 改动很多时先看 `git diff --stat`，再挑有分量的文件细看。下面两种情况先问用户，得到答复再继续：
 
 - 暂存区已经有内容，同时还有没暂存的改动或未跟踪文件：用户可能有意只提交一部分，问是只提交暂存区，还是全部提交。
@@ -89,7 +91,7 @@ git log --oneline <remote-base>..HEAD
   - 否则：告诉用户哪一条不满足——rebase 会改写已经推到别的远程分支上的提交，或者会把 merge 提交拆平——问要 rebase（同样用 `git rebase --autostash <remote-base>`）还是停下。
   - rebase 停在冲突上：停下，告诉用户 rebase 停在哪个提交、哪些文件冲突，需要他自己解决；不要替他解决，也不要 `--abort`。
   - rebase 没开始就失败（比如未跟踪文件会被覆盖）：把报错原样告诉用户，停下。
-  - 提示 autostash 恢复时有冲突（英文是 `Applying autostash resulted in conflicts`）：rebase 本身已经完成，照常往下。这时冲突标记已经写进工作区、相关文件处于未合并状态，那条 autostash 也还留在 stash 列表里。之后不管是推送成功还是在哪一步停下，都要告诉用户：先解决工作区里的冲突并 `git add`，再从 `git stash list` 里找到这次的 autostash 条目用 `git stash drop` 删掉；不要 `git stash pop`，那会把同一份改动再套用一次。第 4 步推送被拒、回到这里又需要 rebase 时，工作区还有未合并的文件，`git rebase --autostash` 建不了 stash，不要去跑，直接停下，说明是因为上一次 autostash 留下的冲突还没解决。
+  - 提示 autostash 恢复时有冲突（英文是 `Applying autostash resulted in conflicts`）：rebase 本身已经完成，照常往下。这时冲突标记已经写进工作区、相关文件处于未合并状态，没冲突的那些改动则被放进了暂存区，那条 autostash 也还留在 stash 列表里。这些改动原本都没暂存（暂存了的在第 2 步已经提交），之后不管是推送成功还是在哪一步停下，都要告诉用户：先手动去掉冲突文件里的冲突标记，再用 `git restore --staged <文件>...` 把冲突文件和被暂存的文件都退回未暂存状态（对未合并的文件也有效），不要用 `git add` 标记解决，那样这些改动会留在暂存区，下次提交会被一起带上；然后从 `git stash list` 里找到这次的 autostash 条目用 `git stash drop` 删掉；不要 `git stash pop`，那会把同一份改动再套用一次。第 4 步推送被拒、回到这里又需要 rebase 时，工作区还有未合并的文件，`git rebase --autostash` 建不了 stash，不要去跑，直接停下，说明是因为上一次 autostash 留下的冲突还没解决。
   - rebase 完成后重跑 `git log --oneline <remote-base>..HEAD`：没有输出说明本地提交的内容远程都已经有了，rebase 时全被跳过，告诉用户没有要推的，停下。
 
 带 `--autostash` 是因为第 2 步用户可能只提交了暂存区，工作区还留着改动，这时不带它 `git rebase` 会直接拒绝。`git rebase` 没放进免确认列表，执行时会弹权限确认，这是有意的。
