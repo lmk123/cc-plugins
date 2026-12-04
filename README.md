@@ -24,6 +24,22 @@ claude plugin install lean-context@lmk123
 claude plugin marketplace update lmk123
 ```
 
+### 换环境后检查插件
+
+换了电脑或重装后，在项目目录里打开 Claude Code，把下面这段发给它：
+
+```text
+帮我检查这台电脑上 lmk123 市场（lmk123/cc-plugins）的插件装好没有：
+
+1. 运行 `claude plugin marketplace list --json`：没有 lmk123 就运行 `claude plugin marketplace add lmk123/cc-plugins`，有就运行 `claude plugin marketplace update lmk123`。
+2. 运行 `claude plugin list --json`，确认 devflow@lmk123 和 lmk-feedback@lmk123 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。没装的用 `claude plugin install <插件>@lmk123 --scope user` 装上，装了没启用的用 `claude plugin enable <插件>@lmk123 --scope user` 启用。这两个不用问我。
+3. 看当前项目的 `.claude/settings.json`：
+   - enabledPlugins 里已有 "lean-context@lmk123": true：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问我。
+   - 没有：先问我这个项目要不要装 lean-context，不是每个项目都要装。我同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。必须写进 `.claude/settings.json`，不要用 --scope local，也不要写进 `.claude/settings.local.json`；如果 `.claude/settings.local.json` 里已经有它，问我要不要挪到 `.claude/settings.json`。
+   - 项目装了 lean-context 时，确认 `.claude/settings.json` 里有 extraKnownMarketplaces.lmk123，值为 {"source": {"source": "github", "repo": "lmk123/cc-plugins"}}，没有就补上，不然别的电脑打开项目不会提示安装。
+4. 最后列出三个插件各自的状态和你改了什么；装了或启用了插件的话，提醒我运行 /reload-plugins 或重启 Claude Code 才会生效。
+```
+
 ### 在项目中共享插件
 
 以项目范围（`--scope project`）安装插件时，Claude Code 只会往项目的 `.claude/settings.json` 写入 `enabledPlugins`，不会记录市场来源。换一台没添加过本市场的电脑打开项目，Claude Code 不认识 `lmk123`，会直接跳过这些插件，也不会提示安装。
