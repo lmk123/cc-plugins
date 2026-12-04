@@ -34,10 +34,11 @@ git status
 git remote -v
 ```
 
-- 正在 merge、rebase、cherry-pick 或 revert（`git status` 会写 `You are currently …`、`still merging` 或 `unmerged paths`）：告诉用户，停下。这里要用不带 `--short` 的 `git status`，短格式不显示这些状态，冲突解决完、还没提交的 merge 会被当成普通改动提交掉。
-- 定远程 `<remote>`：先用 `git branch --show-current` 拿到当前分支名，`git config --get branch.<当前分支>.remote` 的结果是 `git remote -v` 里的某个远程名就用它；否则有 `origin` 就用它；没有 `origin` 但只有一个远程就用那个；有多个远程又没有 `origin`，问用户推到哪个。
+- 有 merge、rebase、cherry-pick、revert、am 或 bisect 正在进行：告诉用户，停下。按含义判断，不要只认某几句：英文输出有 `You are currently …`、`You are in the middle of an am session`、`… currently in progress`（多提交的 cherry-pick/revert 进行到两个提交之间时）、`still merging`、`unmerged paths` 等，git 设成中文时是对应的中文提示。这里要用不带 `--short` 的 `git status`，短格式不显示这些状态，冲突解决完、还没提交的 merge 会被当成普通改动提交掉。
+- 用 `git branch --show-current` 拿到当前分支名。输出为空（detached HEAD）：告诉用户，直接停下，不用再往下定远程和 `<base>`。
+- 定远程 `<remote>`：`git config --get branch.<当前分支>.remote` 的结果是 `git remote -v` 里的某个远程名就用它；否则有 `origin` 就用它；没有 `origin` 但只有一个远程就用那个；有多个远程又没有 `origin`，问用户推到哪个。
 - 定 `<base>`：参数里写了就用它；没写就跑 `git ls-remote --symref <remote> HEAD`，取输出第一行 `ref: refs/heads/<name>` 里的 `<name>`。取不到就问用户。
-- **`git branch --show-current` 不等于 `<base>`（在别的分支上，或者输出为空的 detached HEAD）**：告诉用户当前在哪个分支、`<base>` 是什么，直接停下。不切分支、不提交、不推送，也不给出其他做法让用户选。
+- **当前分支不等于 `<base>`**：告诉用户当前在哪个分支、`<base>` 是什么，直接停下。不切分支、不提交、不推送，也不给出其他做法让用户选。
 
 然后先记下本地对远程 `<base>` 的旧记录，再取远程 `<base>` 的最新提交：
 
@@ -76,17 +77,19 @@ git log --oneline <remote-base>..HEAD
 
 没有输出：告诉用户本地 `<base>` 没有远程没有的提交，没有要推的，停下。
 
+**先看远程 `<base>` 有没有被强推改写过**：`<old-tracking>` 不为空，并且 `git merge-base --is-ancestor <old-tracking> <remote-base>` 不成立，就是被改写过。这时用 `git log --oneline <remote-base>..<old-tracking>` 列出被远程删掉的提交告诉用户：其中还在本地的，不管下面是快进还是 rebase，推上去都会把它们加回远程。问继续还是停下，用户说继续再往下走。没被改写过（包括 `<old-tracking>` 为空）就直接往下。
+
 再看能不能直接快进：`git merge-base --is-ancestor <remote-base> HEAD`。
 
 - 成立：直接做第 4 步。
 - 不成立（远程 `<base>` 有本地没有的提交）：先用 `git log --oneline HEAD..<remote-base>` 列出远程多出来的提交，再看要推的提交能不能放心 rebase：
-  - 同时满足下面三条：直接 `git rebase --autostash <remote-base>`，不用问。
+  - 同时满足下面两条：直接 `git rebase --autostash <remote-base>`，不用问。
     - `git rev-list --count <remote-base>..HEAD --not --remotes` 等于要推的提交总数（它们都还没推到任何远程分支上）。
     - `git rev-list --merges <remote-base>..HEAD` 没有输出（没有 merge 提交）。
-    - `<old-tracking>` 为空，或者 `git merge-base --is-ancestor <old-tracking> <remote-base>` 成立（远程 `<base>` 没被强推改写过）。被改写过时，本地早先推上去、后来被别人从远程删掉的提交，会因为不在任何远程分支上而通过第一条，rebase 后又被推回去。
-  - 否则：告诉用户哪一条不满足——rebase 会改写已经推到别的远程分支上的提交、会把 merge 提交拆平，或者远程 `<base>` 被强推改写过、rebase 可能把被删掉的提交加回去——问要 rebase（同样用 `git rebase --autostash <remote-base>`）还是停下。
+  - 否则：告诉用户哪一条不满足——rebase 会改写已经推到别的远程分支上的提交，或者会把 merge 提交拆平——问要 rebase（同样用 `git rebase --autostash <remote-base>`）还是停下。
   - rebase 有冲突：停下，告诉用户 rebase 停在哪个提交、哪些文件冲突，需要他自己解决；不要替他解决，也不要 `--abort`。
-  - 输出 `Applying autostash resulted in conflicts`：rebase 本身已经完成，照常推送；汇报时告诉用户第 2 步没提交的改动留在 stash 里，需要他自己 `git stash pop` 处理冲突。
+  - 提示 autostash 恢复时有冲突（英文是 `Applying autostash resulted in conflicts`）：rebase 本身已经完成，照常往下；汇报时告诉用户第 2 步没提交的改动留在 stash 里，需要他自己 `git stash pop` 处理冲突。
+  - rebase 完成后重跑 `git log --oneline <remote-base>..HEAD`：没有输出说明本地提交的内容远程都已经有了，rebase 时全被跳过，告诉用户没有要推的，停下。
 
 带 `--autostash` 是因为第 2 步用户可能只提交了暂存区，工作区还留着改动，这时不带它 `git rebase` 会直接拒绝。`git rebase` 没放进免确认列表，执行时会弹权限确认，这是有意的。
 
@@ -100,7 +103,7 @@ git push <remote> HEAD:refs/heads/<base>
 
 **推送被拒时**先看报错属于哪一类，不要换成强推：
 
-- **non-fast-forward**（`! [rejected] … (non-fast-forward)` 或 `(fetch first)`）：第 1 步 fetch 之后远程又有了新提交。重新跑第 1 步末尾的 `git fetch` 和 `git rev-parse FETCH_HEAD` 更新 `<remote-base>`（`<old-tracking>` 不重取，沿用第一次记下的值），回到第 3 步再来一次。第二次还被拒：把报错告诉用户，停下。
+- **non-fast-forward**（`! [rejected] … (non-fast-forward)` 或 `(fetch first)`，git 设成中文时是对应的中文提示）：第 1 步 fetch 之后远程又有了新提交。重新跑第 1 步末尾的 `git fetch` 和 `git rev-parse FETCH_HEAD` 更新 `<remote-base>`（`<old-tracking>` 不重取，沿用第一次记下的值），回到第 3 步再来一次（强推改写那一问用户已经答过继续的，不再问）。第二次还被拒：把报错告诉用户，停下。
 - **受保护分支**（`GH006`、`protected branch hook declined`、要求 PR、要求状态检查等）：告诉用户 `<base>` 不允许直接推送，需要改走 PR，停下。
 - **没有权限**（`Permission … denied`、`403` 等）、网络、凭据等其他报错：原样告诉用户，停下。
 
