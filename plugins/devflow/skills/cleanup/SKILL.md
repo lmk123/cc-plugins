@@ -29,8 +29,8 @@ allowed-tools:
 | 怎么开的 | 要记下的 | 怎么关 |
 | --- | --- | --- |
 | `Bash` 带 `run_in_background`，或 `Monitor` | task id、命令、端口 | `TaskStop` |
-| 前台 `Bash` 里用 `&`、`nohup`、`disown`、`setsid` 放到后台的 | PID（输出里有的话）、命令、端口 | 第 3 步的 `kill` |
-| 会自己转入后台的命令：`docker compose up -d`、`docker run -d`、`pm2 start`、`brew services start`、`xcrun simctl boot`、Android emulator、ngrok / cloudflared 等 | 容器名、compose 项目目录、服务名、设备 udid | 各自的停止命令，见第 3 步 |
+| `Bash`（前台或 `run_in_background` 都算）里用 `&`、`nohup`、`disown`、`setsid` 放到后台的 | PID（输出里有的话）、命令、端口 | 第 3 步的 `kill` |
+| 会自己转入后台的命令：`docker compose up -d`、`docker run -d`、`pm2 start`、`brew services start`、`xcrun simctl boot`、Android emulator、ngrok / cloudflared 等 | 容器名、compose 项目目录和完整启动命令（连同 `-f`、`-p`、`--profile` 参数）、服务名、设备 udid | 各自的停止命令，见第 3 步 |
 | 内置浏览器的 `preview_start` 传 `name` 启动的开发服务 | serverId | `preview_stop` |
 | 内置浏览器里本会话开的标签页：`tabs_create`、`preview_start` 传 `url`、面板没开时 `navigate` 打开的 | tabId | `tabs_close` |
 | `run_in_terminal`、`open_terminal_tab` 开的终端标签页 | tab_id | `stop_terminal_tab` |
@@ -39,7 +39,9 @@ allowed-tools:
 
 表里的关闭工具（`stop_terminal_tab`、`tabs_close`、`tabs_close_mcp`、浏览器 MCP 的关闭工具等）常常是 deferred 的，只列了名字没加载：先用 ToolSearch 按名字加载，不要当成不可用而跳过。
 
-开过之后在对话里已经关掉、或者已经自己退出的（比如后台任务的完成通知已经来了），不用再列。
+开过之后在对话里已经关掉、或者已经自己退出的（比如后台任务的完成通知已经来了），不用再列。但完成通知只说明外层 shell 退出了：命令里用 `&`、`nohup` 等放到后台的进程可能还在跑，照表里第 2 行列出来。
+
+会自己转入后台的那类命令，目标原本就在运行时什么也不做：compose 输出 `Running`（不是 `Started` / `Created`）、`brew services start` 说 already started、`simctl boot` 报设备已经 boot。看当时的命令输出，原本就在运行的不算本会话开的，不要关，汇报时归到「保留了」。
 
 ## 2. 补查：进程树和端口
 
@@ -56,6 +58,8 @@ ps -o pid,pgid,command -p $PPID
 ```bash
 pgrep -lf -P $PPID
 ```
+
+本 skill 里的 `pgrep -lf` 是 macOS 写法，`-l` 配 `-f` 会显示完整命令行。Linux（procps）的 `-l` 只显示进程名，看不出是哪条命令，要换成 `pgrep -af`。
 
 列出的是 Claude 进程的直接子进程，其中：
 
@@ -94,7 +98,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 **容器和守护进程**，用各自的停止命令，只停本会话开的那几个：
 
-- docker compose：在当初启动的目录里 `docker compose stop <本会话启动的服务>`，只停不删。不要用 `down`：它会删掉容器，容器里没挂卷的数据和容器日志一起没了，还会停掉同一项目里用户自己开着的服务
+- docker compose：在当初启动的目录里，带上启动时的 `-f`、`-p`、`--profile` 参数执行 `docker compose [同样的参数] stop <本会话启动的服务>`，只停不删。少了这些参数会落到默认的 compose 文件和项目名上，停不掉，或者停错项目。不要用 `down`：它会删掉容器，容器里没挂卷的数据和容器日志一起没了，还会停掉同一项目里用户自己开着的服务
 - 单个容器：`docker stop <容器>`；当初用 `--rm` 启动的会自动删掉，没用的不要顺手 `docker rm`
 - pm2：`pm2 delete <名字>`
 - brew services：`brew services stop <服务>`
@@ -108,7 +112,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 - 关过的进程组：`pgrep -lf -g <pgid>`，确认没有剩下的进程
 - 第 1 步记下的端口：`lsof -nP -iTCP:<port> -sTCP:LISTEN`，确认已经释放
-- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf <工作目录>` 找残留进程。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
+- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf '<工作目录>'` 找残留进程。路径要加单引号，否则带空格的路径会被拆开；pgrep 把它当正则，路径里有 `+`、`(`、`[` 等字符的要用反斜杠转义。会话就在主仓库里时，命令行里带 `<主仓库>/.claude/worktrees/` 的进程是其他会话的，排除掉。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
 - 端口被不是本会话开的进程占着：只汇报，不关
 
 ## 5. 汇报
