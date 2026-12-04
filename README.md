@@ -26,7 +26,7 @@ claude plugin marketplace update lmk123
 
 ### 换环境后检查插件
 
-换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 devflow 的 [`check-plugins`](plugins/devflow/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，并整理当前项目的插件设置。
+换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 devflow 的 [`check-plugins`](plugins/devflow/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，整理当前项目的插件设置，并把已装的插件更新到最新版本。
 
 - 已经装了 devflow：输入 `/devflow:check-plugins`。提示找不到这个命令的话，是本机的 devflow 还是旧版：先运行 `claude plugin marketplace update lmk123` 和 `claude plugin update devflow@lmk123`，再在 Claude Code 里运行 `/reload-plugins`；或者直接用下一条的方式。
 - 新电脑还没装 devflow：把下面这句发给 Claude：
