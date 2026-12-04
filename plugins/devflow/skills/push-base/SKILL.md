@@ -44,11 +44,11 @@ git remote -v
 
 ```bash
 git rev-parse --verify --quiet refs/remotes/<remote>/<base>
-git fetch <remote> refs/heads/<base>
+git fetch --refmap= <remote> refs/heads/<base>
 git rev-parse FETCH_HEAD
 ```
 
-第一条的结果记作 `<old-tracking>`（没有这个 ref 时输出为空，记为空），第 3 步用它判断远程是否被强推改写过。源端写全 `refs/heads/`：只写分支名时，远程有同名 tag 会先匹配到 tag。`git rev-parse FETCH_HEAD` 的结果记作 `<remote-base>`，后面都用这个 sha。fetch 失败（远程没有这个分支、网络、凭据等）：把报错告诉用户，停下。
+第一条的结果记作 `<old-tracking>`（没有这个 ref 时输出为空，记为空），第 3 步用它判断远程是否被强推改写过。fetch 带 `--refmap=`，只写 FETCH_HEAD、不动 `refs/remotes/<remote>/<base>`：不带的话跟踪分支会被顺带更新到远程最新，这次在推送前停下后再跑，`<old-tracking>` 就已经是改写后的值，查不出强推；推送成功时 git 会自己更新它。源端写全 `refs/heads/`：只写分支名时，远程有同名 tag 会先匹配到 tag。`git rev-parse FETCH_HEAD` 的结果记作 `<remote-base>`，后面都用这个 sha。fetch 失败（远程没有这个分支、网络、凭据等）：把报错告诉用户，停下。
 
 ## 2. 提交未提交的改动
 
@@ -87,8 +87,9 @@ git log --oneline <remote-base>..HEAD
     - `git rev-list --count <remote-base>..HEAD --not --remotes` 等于要推的提交总数（它们都还没推到任何远程分支上）。
     - `git rev-list --merges <remote-base>..HEAD` 没有输出（没有 merge 提交）。
   - 否则：告诉用户哪一条不满足——rebase 会改写已经推到别的远程分支上的提交，或者会把 merge 提交拆平——问要 rebase（同样用 `git rebase --autostash <remote-base>`）还是停下。
-  - rebase 有冲突：停下，告诉用户 rebase 停在哪个提交、哪些文件冲突，需要他自己解决；不要替他解决，也不要 `--abort`。
-  - 提示 autostash 恢复时有冲突（英文是 `Applying autostash resulted in conflicts`）：rebase 本身已经完成，照常往下；汇报时告诉用户第 2 步没提交的改动留在 stash 里，需要他自己 `git stash pop` 处理冲突。
+  - rebase 停在冲突上：停下，告诉用户 rebase 停在哪个提交、哪些文件冲突，需要他自己解决；不要替他解决，也不要 `--abort`。
+  - rebase 没开始就失败（比如未跟踪文件会被覆盖）：把报错原样告诉用户，停下。
+  - 提示 autostash 恢复时有冲突（英文是 `Applying autostash resulted in conflicts`）：rebase 本身已经完成，照常往下。这时冲突标记已经写进工作区、相关文件处于未合并状态，那条 autostash 也还留在 stash 列表里。汇报时告诉用户：先解决工作区里的冲突并 `git add`，再从 `git stash list` 里找到这次的 autostash 条目用 `git stash drop` 删掉；不要 `git stash pop`，那会把同一份改动再套用一次。
   - rebase 完成后重跑 `git log --oneline <remote-base>..HEAD`：没有输出说明本地提交的内容远程都已经有了，rebase 时全被跳过，告诉用户没有要推的，停下。
 
 带 `--autostash` 是因为第 2 步用户可能只提交了暂存区，工作区还留着改动，这时不带它 `git rebase` 会直接拒绝。`git rebase` 没放进免确认列表，执行时会弹权限确认，这是有意的。
@@ -110,3 +111,5 @@ git push <remote> HEAD:refs/heads/<base>
 ## 5. 汇报
 
 用两三句话告诉用户：提交了哪些改动（有提交的话，给出提交信息）、有没有 rebase 到远程的新提交上、推了几个提交到 `<remote>/<base>`（推送输出里 `<old>..<new>` 的短 sha）。
+
+第 2 步建了提交、之后在第 3、4 步停下的，停下时除了说明原因，还要告诉用户这个提交已经留在本地 `<base>` 上、没有推送。
