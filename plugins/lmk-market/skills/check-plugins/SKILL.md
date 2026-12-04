@@ -4,6 +4,7 @@ description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 C
 disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
+  - Bash(pwd -P)
   - Bash(claude plugin marketplace list:*)
   - Bash(claude plugin marketplace add https://github.com/lmk123/cc-plugins.git)
   - Bash(claude plugin marketplace update lmk123)
@@ -80,20 +81,20 @@ claude plugin list --json
 - 没装的：`claude plugin install <插件>@lmk123 --scope user`
 - 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
 
-lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好后，把 list 里这些 `lmk-feedback@lmk123` 记录卸掉，不用问用户：scope 为 user 的，以及 scope 为 project 或 local、且 `projectPath` 是当前目录的（其他项目的记录不管）。每条运行下面的命令，`--scope` 填这条记录自己的 scope：
+lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好后，把 list 里这些 `lmk-feedback@lmk123` 记录卸掉，不用问用户：scope 为 user 的，以及 scope 为 project 或 local、且 `projectPath` 是当前目录的（`projectPath` 是解析过符号链接的真实路径，拿 `pwd -P` 的输出比）。每条运行下面的命令，`--scope` 填这条记录自己的 scope；卸 project 级的之前，先记下项目 `.claude/settings.json` 的 enabledPlugins 里 `lmk-feedback@lmk123` 的值（卸载会把这条一起删掉），第 4 步要用：
 
 ```bash
 claude plugin uninstall lmk-feedback@lmk123 --scope <scope>
 ```
 
-lmk-market 没装好的，先不卸 lmk-feedback；卸载失败的连同报错。这两种都最后告诉用户。
+lmk-market 没装好的，先不卸 lmk-feedback；卸载失败的连同报错；其他项目的 lmk-feedback 记录（`projectPath` 不是当前目录的）在这里卸不掉，列出它们的 `projectPath`，让用户到那些目录里再运行一次。这几种都最后告诉用户。
 
 ## 4. 整理当前项目的 `.claude/settings.json`
 
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
 - **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-market@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
-- **enabledPlugins 里有 `"lmk-feedback@lmk123"`**（不论 true 还是 false）：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，直接删掉这条，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步因为 lmk-market 没装好而留着的 project 级 lmk-feedback，这条也先留着，最后告诉用户。
+- **enabledPlugins 里有 `"lmk-feedback@lmk123"`，或第 3 步卸 project 级之前有**：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，删掉这条（第 3 步卸过的已经没了）。值为 false 的是项目有意关掉的，enabledPlugins 里还没有 lmk-market 的就补上 `"lmk-market@lmk123": false`。删完 enabledPlugins 空了（第 3 步的卸载会留下 `"enabledPlugins": {}`）就把这个键也删掉。都不用问用户。第 3 步没卸掉的 project 级 lmk-feedback（lmk-market 没装好，或卸载失败），这条也先留着，最后告诉用户。
 - **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
 - **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。
@@ -122,7 +123,7 @@ claude plugin list --json
 从中挑出 devflow、lmk-market、lean-context（都是 `@lmk123`）里这次没有新装的记录：
 
 - scope 为 user 的
-- scope 为 project 或 local、且 `projectPath` 是当前目录的；其他项目的记录不管。第 4 步刚从项目设置里删掉的 devflow / lmk-market 项目级条目也不用管
+- scope 为 project 或 local、且 `projectPath` 是当前目录的（拿 `pwd -P` 的输出比，见第 3 步）；其他项目的记录不管。第 4 步刚从项目设置里删掉的 devflow / lmk-market 项目级条目也不用管
 
 每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户；已经是最新版的会直接提示不用更新：
 
