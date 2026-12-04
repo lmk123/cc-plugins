@@ -1,6 +1,6 @@
 ---
 name: check-plugins
-description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，并整理当前项目的插件设置
+description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，整理当前项目的插件设置，并把已装的插件更新到最新版本
 disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
@@ -13,13 +13,16 @@ allowed-tools:
   - Bash(claude plugin install lean-context@lmk123:*)
   - Bash(claude plugin enable devflow@lmk123:*)
   - Bash(claude plugin enable lmk-feedback@lmk123:*)
+  - Bash(claude plugin update devflow@lmk123:*)
+  - Bash(claude plugin update lmk-feedback@lmk123:*)
+  - Bash(claude plugin update lean-context@lmk123:*)
 ---
 
 # 换环境后检查插件
 
 换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。用户可能是输入 `/devflow:check-plugins` 调用的，也可能是在还没装 devflow 的新电脑上让你读这个文件照做，两种情况步骤一样。
 
-下面写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 5 步一起汇报。
+下面写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 6 步一起汇报。
 
 ## 1. 确认装了 Claude Code 命令行
 
@@ -96,6 +99,29 @@ claude plugin list --json
   - 处理完上面几条后 enabledPlugins 里还有值为 true 的 `@lmk123` 插件（比如装了 lean-context）但没有这一项，就补上，不然别的电脑打开项目不会提示安装。
   - 处理完上面几条后 enabledPlugins 里已经没有值为 true 的 `@lmk123` 插件的话，问用户要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。
 
-## 5. 汇报
+## 5. 把已装的插件更新到最新版本
 
-列出三个插件（devflow、lmk-feedback、lean-context）各自的状态、你改了什么，以及前面说要最后告诉用户的情况。装了或启用了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+第 2 步市场没能添加或更新成功的话，跳过这一步，最后告诉用户（`claude plugin update` 从本机的市场副本取最新版，市场没更新就取不到新版本）。
+
+重新运行一次：
+
+```bash
+claude plugin list --json
+```
+
+从中挑出 devflow、lmk-feedback、lean-context（都是 `@lmk123`）里这次没有新装的记录：
+
+- scope 为 user 的
+- scope 为 project 或 local、且 `projectPath` 是当前目录的；其他项目的记录不管。第 4 步刚从项目设置里删掉的 devflow / lmk-feedback 项目级条目也不用管
+
+每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户；已经是最新版的会直接提示不用更新：
+
+```bash
+claude plugin update <插件>@lmk123 --scope <scope>
+```
+
+更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新时提示要确认市场声明的安装命令的，不要加 `-y` 或 `--accept-command`，最后告诉用户。
+
+## 6. 汇报
+
+列出三个插件（devflow、lmk-feedback、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本）、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
