@@ -33,7 +33,7 @@ allowed-tools:
 | 会自己转入后台的命令：`docker compose up -d`、`docker run -d`、`pm2 start`、`brew services start`、`xcrun simctl boot`、Android emulator、ngrok / cloudflared 等 | 容器名、compose 项目目录和完整启动命令（连同 `-f`、`-p`、`--profile` 参数）、服务名、设备 udid | 各自的停止命令，见第 3 步 |
 | 内置浏览器的 `preview_start` 传 `name` 启动的开发服务 | serverId | `preview_stop` |
 | 内置浏览器里本会话开的标签页：`tabs_create`、`preview_start` 传 `url`、面板没开时 `navigate` 打开的 | tabId | `tabs_close` |
-| `run_in_terminal`、`open_terminal_tab` 开的终端标签页 | tab_id | `stop_terminal_tab` |
+| `run_in_terminal`、`open_terminal_tab` 开的终端标签页 | tab_id | `stop_terminal_tab` 传 `close: true`：不传只发 Ctrl-C，标签页还留着，忽略 Ctrl-C 的程序也还在跑。用户在里面打过字的标签页工具会拒绝，归到「保留了」 |
 | 浏览器类 MCP（Playwright MCP、Chrome DevTools MCP 等）开过的浏览器 | 用的是哪个 MCP | 它自己的关闭工具，如 `mcp__<server>__browser_close` |
 | Claude in Chrome 里本会话 `tabs_create_mcp` 开的标签页 | tabId | `tabs_close_mcp`，用户原有的标签页不动 |
 
@@ -41,7 +41,7 @@ allowed-tools:
 
 开过之后在对话里已经关掉、或者已经自己退出的（比如后台任务的完成通知已经来了），不用再列。但完成通知只说明外层 shell 退出了：命令里用 `&`、`nohup` 等放到后台的进程可能还在跑，照表里第 2 行列出来。
 
-会自己转入后台的那类命令，目标原本就在运行时什么也不做：compose 输出 `Running`（不是 `Started` / `Created`）、`brew services start` 说 already started、`simctl boot` 报设备已经 boot。看当时的命令输出，原本就在运行的不算本会话开的，不要关，汇报时归到「保留了」。
+会自己转入后台的那类命令，目标原本就在运行时什么也不做：compose 输出 `Running`（不是 `Started` / `Created`）、`pm2 start` 说 already launched、`brew services start` 说 already started、`simctl boot` 报设备已经 boot。看当时的命令输出，原本就在运行的不算本会话开的，不要关，汇报时归到「保留了」。compose 输出 `Recreated` 的是原本就有、因配置变了被重建的容器，看不出原本在不在跑：列出来问用户。
 
 ## 2. 补查：进程树和端口
 
@@ -79,7 +79,7 @@ pgrep -lf -P $PPID
 lsof -nP -iTCP -sTCP:LISTEN
 ```
 
-对第 1 步记下的端口找到对应的 PID。`&`、`nohup` 放到后台、外层 shell 已经退出的进程，父进程会变成 1，上面的进程树里找不到，只能靠对话记录里的端口或命令行来认。
+对第 1 步记下的端口找到对应的 PID。端口以当时命令输出里实际监听的为准：端口被占时，开发服务可能启动失败，或者像 Vite 那样自动换到下一个端口，原先那个端口上跑的是用户自己的进程，命令行还可能一模一样。所以按端口找到的 PID 还要核对确实是本会话的：在上面查到的后台任务进程组里，或者运行时长（`ps -o etime= -p <pid>`）和本会话启动它的时间对得上；对不上的按下一段问用户。`&`、`nohup` 放到后台、外层 shell 已经退出的进程，父进程会变成 1，上面的进程树里找不到，只能靠对话记录里的端口或命令行来认。
 
 进程树或端口里找到、但对话记录里对不上的：列出来（PID、命令、端口、运行时长，运行时长用 `ps -o etime= -p <pid>` 查）问用户要不要关，不要自己判断后直接关。
 
@@ -87,12 +87,12 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 先用工具关，再处理剩下的进程。
 
-**用工具关**：`TaskStop`、`preview_stop`、`stop_terminal_tab`、浏览器 MCP 的关闭工具、关标签页。`TaskStop` 不一定会连带关掉任务拉起的子进程，第 4 步要核对。
+**用工具关**：`TaskStop`、`preview_stop`、`stop_terminal_tab`（传 `close: true`）、浏览器 MCP 的关闭工具、关标签页。`TaskStop` 不一定会连带关掉任务拉起的子进程，第 4 步要核对。
 
 **进程**：拿要关的进程的 pgid 和第 2 步记下的 Claude 进程的 pgid 比：
 
 - 要关的进程 pgid 和它**不同**：关整个进程组，开发服务拉起的子进程一起关：`kill -TERM -<pgid>`
-- pgid **相同**，或者第 2 步没能确认 Claude 进程：不能按进程组关，会连 Claude 一起杀掉。改成按 PID 从子进程到父进程逐个 `kill -TERM <pid>`
+- pgid **相同**，或者第 2 步没能确认 Claude 进程：不能按进程组关，会连 Claude 一起杀掉。改成按 PID 从子进程到父进程逐个 `kill -TERM <pid>`。这时 `pgrep -g` 列出的是 Claude 所在的整组进程，不能拿来找子进程：从要关的进程开始用 `pgrep -lf -P <pid>` 一层层往下找，只关这棵子树
 
 等两三秒再看（第 4 步），还在的再 `kill -KILL`。
 
@@ -100,7 +100,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 - docker compose：在当初启动的目录里，带上启动时的 `-f`、`-p`、`--profile` 参数执行 `docker compose [同样的参数] stop <本会话启动的服务>`，只停不删。少了这些参数会落到默认的 compose 文件和项目名上，停不掉，或者停错项目。不要用 `down`：它会删掉容器，容器里没挂卷的数据和容器日志一起没了，还会停掉同一项目里用户自己开着的服务
 - 单个容器：`docker stop <容器>`；当初用 `--rm` 启动的会自动删掉，没用的不要顺手 `docker rm`
-- pm2：`pm2 delete <名字>`
+- pm2：本会话新加进 pm2 的用 `pm2 delete <名字>`；当时 `pm2 start` 是重启列表里原有的、已停止的应用（输出是 `Applying action restartProcessId` 之类，不是 `Starting ...`）的只 `pm2 stop <名字>`，不要 delete，否则会删掉用户原有的应用配置
 - brew services：`brew services stop <服务>`
 - iOS 模拟器：`xcrun simctl shutdown <udid>`；Android emulator：`adb -s <serial> emu kill`
 
@@ -112,7 +112,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 - 关过的进程组：`pgrep -lf -g <pgid>`，确认没有剩下的进程
 - 第 1 步记下的端口：`lsof -nP -iTCP:<port> -sTCP:LISTEN`，确认已经释放
-- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf '<工作目录>'` 找残留进程。路径要加单引号，否则带空格的路径会被拆开；pgrep 把它当正则，路径里有 `+`、`(`、`[` 等字符的要用反斜杠转义。会话就在主仓库里时，命令行里带 `<主仓库>/.claude/worktrees/` 的进程是其他会话的，排除掉。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
+- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf '<工作目录>'` 找残留进程。路径要加单引号，否则带空格的路径会被拆开；pgrep 把它当正则，路径里有 `+`、`(`、`[` 等字符的要用反斜杠转义。会话就在主仓库里时，命令行里带 `<主仓库>/.claude/worktrees/` 的进程是其他会话的，排除掉。这是子串匹配，`/a/proj` 也会命中 `/a/proj-old` 下的进程：路径后面紧跟的不是 `/`、空格或结尾的排除掉。Linux 的 pgrep 不排除祖先进程，正在跑这条命令的 shell 也会被列出来，跳过。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
 - 端口被不是本会话开的进程占着：只汇报，不关
 
 ## 5. 汇报
