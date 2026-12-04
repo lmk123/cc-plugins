@@ -38,8 +38,8 @@ claude plugin marketplace update lmk123
    - enabledPlugins 里有 "devflow@lmk123": true 或 "lmk-feedback@lmk123": true：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问我。第 3 步没装好的先留着，最后告诉我。值为 false 的是项目有意关掉的，不要动。
    - enabledPlugins 里已有 "lean-context@lmk123": true：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问我。
    - 没有 lean-context：先问我这个项目要不要装，不是每个项目都要装。我同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。必须写进 `.claude/settings.json`，不要用 --scope local，也不要写进 `.claude/settings.local.json`；如果 `.claude/settings.local.json` 里已经有它，问我要不要挪到 `.claude/settings.json`。
-   - extraKnownMarketplaces.lmk123 的值应为 {"source": {"source": "git", "url": "https://github.com/lmk123/cc-plugins.git"}}。已有但写成 github 源（{"source": "github", "repo": "lmk123/cc-plugins"}）就改成这个，不管项目装没装 lean-context；写成其他形式（比如本地目录）的先问我。项目装了 lean-context 但没有这一项就补上，不然别的电脑打开项目不会提示安装。
-5. 最后列出三个插件各自的状态和你改了什么；装了或启用了插件的话，提醒我运行 /reload-plugins 或重启 Claude Code 才会生效。
+   - extraKnownMarketplaces.lmk123 的值应为 {"source": {"source": "git", "url": "https://github.com/lmk123/cc-plugins.git"}}。已有但写成 github 源（{"source": "github", "repo": "lmk123/cc-plugins"}）就改成这个，不管项目装没装 lean-context；写成其他形式（比如本地目录）的先问我。项目装了 lean-context 但没有这一项就补上，不然别的电脑打开项目不会提示安装。处理完上面几条后 enabledPlugins 里已经没有值为 true 的 @lmk123 插件的话，问我要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。
+5. 最后列出三个插件各自的状态、你改了什么，以及前面说要最后告诉我的情况；装了或启用了插件的话，提醒我运行 /reload-plugins 或重启 Claude Code 才会生效。
 ```
 
 ### 在项目中共享插件
