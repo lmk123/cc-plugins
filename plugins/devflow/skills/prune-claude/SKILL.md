@@ -28,14 +28,14 @@ allowed-tools:
 1. **出清单**（第 1–3 步）：只读，不删任何东西。
 2. **执行**（第 4–5 步）：用户明确同意后才做，只删清单里列出、用户同意的项。
 
-调用参数：`$ARGUMENTS`（可能为空）。里面写了分支前缀、远程名或 base 分支名的，以它为准。
+调用参数：`$ARGUMENTS`（可能为空）。里面写了分支前缀、远程名或 base 分支名的，以它为准。参数里的词按这个顺序认：是 `git remote -v` 里的远程名就当远程；是已有分支名（`git rev-parse --verify --quiet refs/heads/<词>` 或 `refs/remotes/<remote>/<词>` 有输出）就当 base；其余当前缀。一个词能对上好几种、或者看不出用意时，问用户。
 
 ## 1. 确定范围
 
 - **前缀**（记作 `<prefix>`）：默认 `claude`，同时覆盖 `claude/xxx` 和 `claude-xxx`；`claudette` 这类前缀后面直接跟字母的不算。下文「带前缀」都按这个意思。
 - **远程**（记作 `<remote>`）：有 `origin` 用 `origin`；没有就用 `git remote -v` 里唯一的那个；有多个又没有 `origin` 就问用户。没有远程就只处理本地分支和 worktree。
-- **base 分支**（记作 `<base>`）：参数里给了就用；否则 `git ls-remote --symref <remote> HEAD`，取 `ref: refs/heads/<base>` 里的名字。
-- 先同步远程：`git fetch --prune <remote>`。fetch 只能用这个形式，不要加 `+` refspec 或往本地分支里 fetch。
+- **base 分支**（记作 `<base>`）：参数里给了就用；否则 `git ls-remote --symref <remote> HEAD`，取 `ref: refs/heads/<base>` 里的名字。没有远程时：`git config --get init.defaultBranch` 给出的分支本地存在就用它，否则本地 `main`、`master` 里存在的那个；都没有或两个都有就问用户。
+- 先同步远程：`git fetch --prune <remote>`。fetch 只能用这个形式，不要加 `+` refspec 或往本地分支里 fetch。没有远程时跳过 fetch，也跳过下面的 PR 信息，只按祖先关系判断。
 - 当前会话所在的目录：`git rev-parse --show-toplevel`；当前分支：`git branch --show-current`。这两个都不在清理范围内。
 
 列引用时 `git for-each-ref` 要给下面三个模式：`*` 不跨 `/`，单写 `<prefix>-*` 匹配不到 `claude-xxx/yyy`；也不要写成 `<prefix>*`，那会连 `claudette` 一起匹配上：
@@ -74,16 +74,16 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
 范围：`git worktree list --porcelain` 里分支带前缀的项，以及 `detached` 且路径在 `.claude/worktrees/` 下的项。
 
 - 跳过：第一项（主 checkout）、当前会话所在的目录。
-- 标着 `prunable`（目录已经不在了）：列入清单，执行时用 `git worktree prune` 清掉记录。`git worktree prune` 会清掉所有 `prunable`、未 `locked` 的记录，不只本范围内的，所以范围外（分支不带前缀）的 `prunable` 记录也一并列进清单，注明会顺带清掉。
 - 标着 `locked`：保留，说明被锁定（有锁定原因一并列出）。
-- 它的分支（detached 的就是它的 HEAD）没达到「已无用」：保留，原因同那个分支。
-- 达到了的，看工作区。把这些 worktree 的路径都填进下面这一条命令里一起跑（只弹一次权限确认），路径加引号：
+- 它的分支（detached 的就是它的 HEAD）没达到「已无用」：保留，原因同那个分支。`prunable` 的也一样：detached 的 `prunable` 记录里的 HEAD 可能是那些提交唯一的引用，目录也可能只是被移走或在没挂载的盘上（`git worktree repair` 能接回来），清掉记录提交就找不回了。
+- 达到了、标着 `prunable`（目录已经不在了）的：列入「将删除的 worktree」，执行时用 `git worktree remove "<path>"` 只清这一条记录。不要用 `git worktree prune`：它会把所有 `prunable`、未 `locked` 的记录一起清掉，包括范围外的和用户说了要留的。
+- 达到了、目录还在的，看工作区。把这些 worktree 的路径都填进下面这一条命令里一起跑（只弹一次权限确认），路径加引号：
 
   ```bash
-  for p in "<path1>" "<path2>"; do echo "== $p"; git -C "$p" status --porcelain --ignored --untracked-files=normal; done
+  for p in "<path1>" "<path2>"; do echo "== $p"; git -C "$p" -c core.quotePath=false status --porcelain --ignored --untracked-files=normal; done
   ```
 
-  `--untracked-files=normal` 不能省：用户配置了 `status.showUntrackedFiles=no` 时，省掉它就看不到未跟踪文件。按每个 worktree 的输出分三种：
+  `--untracked-files=normal` 不能省：用户配置了 `status.showUntrackedFiles=no` 时，省掉它就看不到未跟踪文件。`core.quotePath=false` 让中文文件名原样输出；含空格、引号等的路径仍会被双引号包起来、带转义，后面拼路径前要先还原。按每个 worktree 的输出分三种：
 
   - **有 `!!` 以外的行**（已跟踪文件的改动、`??` 未跟踪文件）：保留，把这些行列出来。`git worktree remove` 不加 `--force` 也会拒绝删它。
   - **只有 `!!` 行**：归入「需要你确认的 worktree」。`git worktree remove` 不加 `--force` 也会把被 git 忽略的文件一起删掉、不提示，所以这一组必须让用户看过再决定。为了帮用户判断，用一条命令把这组的每个 `!!` 条目都过一遍（`<main>` 是主 checkout 的路径）：
@@ -108,9 +108,9 @@ worktree 检出着的分支，只有那个 worktree 也在本次删除之列时�
 
 按下面的分组列出，每项编号，方便用户点名。每项写出分支名 / worktree 路径、tip 短 SHA、最后提交时间、判定依据（已在 base 里，或者是哪个已合并的 PR）：
 
-1. **将删除的 worktree**（工作区干净的、`prunable` 的记录；范围外会被 `git worktree prune` 顺带清掉的 `prunable` 记录也列在这里并注明）
+1. **将删除的 worktree**（工作区干净的，以及分支已无用的 `prunable` 记录）
 2. **需要你确认的 worktree**：逐个列出路径和它的被忽略文件清单（附上面标的「与主 checkout 相同」「只在这个 worktree 里」、目录大小）
-3. **将删除的本地分支**、**将删除的远程分支**（`<remote>/<分支>`）
+3. **将删除的本地分支**、**将删除的远程分支**（`<remote>/<分支>`）。第 2 组 worktree 检出着的本地分支也列在这里，注明「跟随 worktree：那个 worktree 不删就保留」
 4. **默认保留、可点名删除的**：PR 已关闭未合并的分支、属于未归档会话的分支和 worktree
 5. **保留**：有 open PR、有未合并提交、有未提交改动、被锁定、会话正在用的，各写一句原因
 
@@ -120,22 +120,25 @@ worktree 检出着的分支，只有那个 worktree 也在本次删除之列时�
 
 按这个顺序做，每一步失败都只是跳过那一项、记下原因，不换别的办法绕过去：
 
-1. **删 worktree**：删之前对要删的 worktree 再跑一次第 2 步那条 status 命令。输出和给用户看的不一样（多了被忽略的文件、出现了改动）就不删，汇报。一样就逐个：
+1. **删 worktree**（包括 `prunable` 的记录）：删之前再核对一遍：
+   - 重跑 `git worktree list --porcelain`，要删的每个 worktree 的 `HEAD` 和清单里的 SHA 不一样（期间有新提交，detached 的删了就找不回）就不删，汇报。
+   - 目录还在的，再跑一次第 2 步那条 status 命令，输出和给用户看的不一样（多了被忽略的文件、出现了改动）就不删，汇报。
+
+   都一样就逐个：
 
    ```bash
    git worktree remove "<path>"
    ```
 
-   不加 `--force`，被拒就跳过，不要改用 `--force`、`-f -f` 或 `git worktree unlock`。
-2. **清 worktree 记录**：有 `prunable` 项，或者上面删过 worktree，就跑一次 `git worktree prune`。必须在删本地分支之前：`prunable` 的记录清掉前，git 仍认为它的分支被那个 worktree 占用，`git branch -D` 会拒绝。
-3. **删本地分支**：worktree 没删成的，它的分支跳过。其余的先 `git rev-parse refs/heads/<分支>`，和清单里的 SHA 不一样（期间有新提交）就跳过；一样就：
+   不加 `--force`，被拒就跳过，不要改用 `--force`、`-f -f`、`git worktree unlock` 或 `git worktree prune`。`prunable` 的记录也用这条命令删，只清掉那一条；必须在删本地分支之前，记录还在时 git 仍认为它的分支被占用，`git branch -D` 会拒绝。
+2. **删本地分支**：还被 worktree 检出着的分支（worktree 没删成，或者用户没点名删第 2、4 组里那个 worktree）跳过。其余的先 `git rev-parse refs/heads/<分支>`，和清单里的 SHA 不一样（期间有新提交）就跳过；一样就：
 
    ```bash
    git branch -D <分支>
    ```
 
    用 `-D` 是因为 squash / rebase 合并的分支 `-d` 会拒绝；是否已合并在第 2 步（判断哪些无用）已经核对过。
-4. **删远程分支**：每个分支用清单里的 SHA 做 lease，远程分支在这期间被推了新提交时 git 会拒绝：
+3. **删远程分支**：每个分支用清单里的 SHA 做 lease，远程分支在这期间被推了新提交时 git 会拒绝：
 
    ```bash
    git push --force-with-lease=refs/heads/<分支>:<清单里的 SHA> <remote> --delete <分支>
@@ -145,7 +148,7 @@ worktree 检出着的分支，只有那个 worktree 也在本次删除之列时�
 
 不碰：主 checkout、当前会话所在的 worktree 和分支、`<base>`、不带前缀的分支；不 stash、不 reset、不 checkout / switch。
 
-`git worktree remove`、`git branch -D`、`git push`、`git -C …`、`git worktree prune` 都有意不放进免确认列表，执行时会弹权限确认：这些前缀按前缀匹配，放进去会连 `--force`、删 base 分支、任意 git 子命令一起放行。
+`git worktree remove`、`git branch -D`、`git push`、`git -C …` 都有意不放进免确认列表，执行时会弹权限确认：这些前缀按前缀匹配，放进去会连 `--force`、删 base 分支、任意 git 子命令一起放行。
 
 ## 5. 汇报
 
