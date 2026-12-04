@@ -1,6 +1,6 @@
 ---
 name: check-plugins
-description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，整理当前项目的插件设置，并把已装的插件更新到最新版本
+description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market，整理当前项目的插件设置，并把已装的插件更新到最新版本
 disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
@@ -9,18 +9,19 @@ allowed-tools:
   - Bash(claude plugin marketplace update lmk123)
   - Bash(claude plugin list:*)
   - Bash(claude plugin install devflow@lmk123:*)
-  - Bash(claude plugin install lmk-feedback@lmk123:*)
+  - Bash(claude plugin install lmk-market@lmk123:*)
   - Bash(claude plugin install lean-context@lmk123:*)
   - Bash(claude plugin enable devflow@lmk123:*)
-  - Bash(claude plugin enable lmk-feedback@lmk123:*)
+  - Bash(claude plugin enable lmk-market@lmk123:*)
   - Bash(claude plugin update devflow@lmk123:*)
-  - Bash(claude plugin update lmk-feedback@lmk123:*)
+  - Bash(claude plugin update lmk-market@lmk123:*)
   - Bash(claude plugin update lean-context@lmk123:*)
+  - Bash(claude plugin uninstall lmk-feedback@lmk123:*)
 ---
 
 # 换环境后检查插件
 
-换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。用户可能是输入 `/devflow:check-plugins` 调用的，也可能是在还没装 devflow 的新电脑上让你读这个文件照做，两种情况步骤一样。
+换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。用户可能是输入 `/lmk-market:check-plugins` 调用的，也可能是在还没装 lmk-market 的新电脑上让你读这个文件照做，两种情况步骤一样。
 
 下面写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 6 步一起汇报。
 
@@ -68,22 +69,25 @@ claude plugin marketplace list --json
 
 - 已有的 lmk123 来源不是这个 git URL（比如 github 源）：照样运行上面的 `update`，最后告诉用户，不要自己删了重加（删市场会连带卸载它的插件）。
 
-## 3. 用户级装好 devflow 和 lmk-feedback
+## 3. 用户级装好 devflow 和 lmk-market
 
 ```bash
 claude plugin list --json
 ```
 
-确认 `devflow@lmk123` 和 `lmk-feedback@lmk123` 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。这两个不用问用户：
+确认 `devflow@lmk123` 和 `lmk-market@lmk123` 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。这两个不用问用户：
 
 - 没装的：`claude plugin install <插件>@lmk123 --scope user`
 - 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
+
+lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好后，list 里还有 scope 为 user 的 `lmk-feedback@lmk123` 记录的，运行 `claude plugin uninstall lmk-feedback@lmk123 --scope user` 卸掉，不用问用户。
 
 ## 4. 整理当前项目的 `.claude/settings.json`
 
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
-- **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-feedback@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
+- **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-market@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
+- **enabledPlugins 里有 `"lmk-feedback@lmk123"`**（不论 true 还是 false）：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，直接删掉这条，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。
 - **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
 - **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。
@@ -109,10 +113,10 @@ claude plugin list --json
 claude plugin list --json
 ```
 
-从中挑出 devflow、lmk-feedback、lean-context（都是 `@lmk123`）里这次没有新装的记录：
+从中挑出 devflow、lmk-market、lean-context（都是 `@lmk123`）里这次没有新装的记录：
 
 - scope 为 user 的
-- scope 为 project 或 local、且 `projectPath` 是当前目录的；其他项目的记录不管。第 4 步刚从项目设置里删掉的 devflow / lmk-feedback 项目级条目也不用管
+- scope 为 project 或 local、且 `projectPath` 是当前目录的；其他项目的记录不管。第 4 步刚从项目设置里删掉的 devflow / lmk-market 项目级条目也不用管
 
 每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户；已经是最新版的会直接提示不用更新：
 
@@ -124,4 +128,4 @@ claude plugin update <插件>@lmk123 --scope <scope>
 
 ## 6. 汇报
 
-列出三个插件（devflow、lmk-feedback、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本）、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本）、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
