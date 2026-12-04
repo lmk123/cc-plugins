@@ -69,7 +69,7 @@ git diff --cached
 - 暂存区已经有内容，同时还有没暂存的改动或未跟踪文件：用户可能有意只提交一部分，问是只提交暂存区，还是全部提交。
 - 未跟踪文件里有不像该提交的东西：密钥、凭据、`.env`、证书、大体积的构建产物或日志等。列出来问要不要提交，不提交的就不加，也不替用户改 `.gitignore`。
 
-其余情况全部提交。用 `git add -- <文件>...` 明确列出要加的文件，不用 `git add -A` 或 `git add .`；用 `git commit -m …` 新建提交，不加 `--amend`、`-a`：免确认列表里的 `git commit` 按前缀匹配，会连这些一起放行。提交信息按项目约定写：先看项目的 `CLAUDE.md` 等说明里对 commit message 的要求，没有就照 `git log --oneline -10` 里的语言和格式。提交被 hook 拦下：把报错告诉用户，停下，不加 `--no-verify` 绕过。
+其余情况全部提交。用 `git add -- <文件>...` 明确列出要加的文件，不用 `git add -A` 或 `git add .`。含中文等非 ASCII 或特殊字符的路径，`git status --short` 会加上双引号、写成八进制转义（如 `"\344\270\255.md"`），原样照抄给 `git add` 会报 pathspec 不匹配：去掉双引号改写成 `$'\344\270\255.md'`（ANSI-C 引号，转义规则相同）；之后让用户跑 `git restore --staged` 时文件名也这样写。用 `git commit -m …` 新建提交，不加 `--amend`、`-a`：免确认列表里的 `git commit` 按前缀匹配，会连这些一起放行。提交信息按项目约定写：先看项目的 `CLAUDE.md` 等说明里对 commit message 的要求，没有就照 `git log --oneline -10` 里的语言和格式。提交被 hook 拦下：把报错告诉用户，停下，不加 `--no-verify` 绕过。
 
 ## 3. 确定要推的提交
 
