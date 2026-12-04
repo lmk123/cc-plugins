@@ -120,7 +120,7 @@ claude plugin list --json
 claude plugin update <插件>@lmk123 --scope <scope>
 ```
 
-更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新时提示要确认市场声明的安装命令的，不要加 `-y` 或 `--accept-command`，最后告诉用户。
+更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户。
 
 ## 6. 汇报
 
