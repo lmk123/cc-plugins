@@ -26,13 +26,13 @@ claude plugin marketplace update lmk123
 
 ### 换环境后检查插件
 
-换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 devflow 的 [`check-plugins`](plugins/devflow/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，整理当前项目的插件设置，并把已装的插件更新到最新版本。
+换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market（卸掉改名前的 lmk-feedback），整理当前项目的插件设置，并把已装的插件更新到最新版本。
 
-- 已经装了 devflow：输入 `/devflow:check-plugins`。提示找不到这个命令的话，是本机的 devflow 还是旧版：先运行 `claude plugin marketplace update lmk123` 和 `claude plugin update devflow@lmk123`，再在 Claude Code 里运行 `/reload-plugins`；或者直接用下一条的方式。
-- 新电脑还没装 devflow：把下面这句发给 Claude：
+- 已经装了 lmk-market：输入 `/lmk-market:check-plugins`。
+- 还没装 lmk-market（新电脑，或者装的还是改名前的 lmk-feedback、只有旧版 devflow 里的 `/devflow:check-plugins`）：把下面这句发给 Claude：
 
   ```text
-  用 curl -fsSL 下载 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/devflow/skills/check-plugins/SKILL.md 读原文（不要用 WebFetch，它可能只给摘要），按里面的步骤检查这台电脑上 lmk123 市场的插件
+  用 curl -fsSL 下载 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md 读原文（不要用 WebFetch，它可能只给摘要），按里面的步骤检查这台电脑上 lmk123 市场的插件
   ```
 
 ### 在项目中共享插件
@@ -65,7 +65,7 @@ claude plugin marketplace update lmk123
 | --- | --- |
 | [lean-context](plugins/lean-context) | 只把 Claude 不知道就会做错的结论记进项目：单个文件的写成紧贴代码的短注释，多个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md；经过、历史、实测流水留给 commit 和 PR；兼容 monorepo 与单仓库 |
 | [devflow](plugins/devflow) | 只能由用户用斜杠命令主动调用的 skill 合集，Claude 不会自行触发 |
-| [lmk-feedback](plugins/lmk-feedback) | 在用 cc-plugins 插件卡壳、绕路的那个对话里调用：复盘问题出在插件哪里，把通用的改进写回 cc-plugins 仓库并开 PR |
+| [lmk-market](plugins/lmk-market) | 针对 lmk123 市场本身的 skill 合集：换环境后检查本市场的插件装好没有；在用插件卡壳、绕路的对话里复盘问题，把通用的改进写回 cc-plugins 仓库并开 PR |
 
 ## 目录结构
 

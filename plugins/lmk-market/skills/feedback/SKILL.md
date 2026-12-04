@@ -1,5 +1,5 @@
 ---
-name: lmk-feedback
+name: feedback
 description: 复盘当前对话里用过的 cc-plugins 插件在哪卡壳、绕了路，把通用的改进写回 cc-plugins 仓库并开 PR
 argument-hint: "[可选：插件名或 <插件>:<skill>，和/或哪里卡住了]"
 disable-model-invocation: true
@@ -17,18 +17,20 @@ allowed-tools:
 
 # 把这次对话里插件的问题反馈成 PR
 
-在当前对话里调用：要反馈的是这次对话前面用过的 cc-plugins 插件（`lmk123` 市场里的插件，lmk-feedback 自己也算），问题可能在它的 skill、命令、hook、脚本或参考文档里。卡在哪、绕了什么、最后怎么走通的，都在上下文里。
+在当前对话里调用：要反馈的是这次对话前面用过的 cc-plugins 插件（`lmk123` 市场里的插件，lmk-market 自己也算），问题可能在它的 skill、命令、hook、脚本或参考文档里。卡在哪、绕了什么、最后怎么走通的，都在上下文里。
 
 调用参数：`$ARGUMENTS`（可能为空）。里面可能有插件名、`<插件>:<skill>`、对卡壳之处的补充说明，都以它为准。
 
-用户输入 `/lmk-feedback`（或全名 `/lmk-feedback:lmk-feedback`）就是同意改这个插件的源文件，并在 cc-plugins 仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
+用户输入 `/lmk-market:feedback` 就是同意改这个插件的源文件，并在 cc-plugins 仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
 
 ## 1. 确定要改哪个插件、哪一部分
 
 先弄清 cc-plugins 有哪些插件：读 `~/.claude/plugins/known_marketplaces.json` 里 `lmk123` 的 `installLocation`，再读它下面 `.claude-plugin/marketplace.json` 的 `plugins`，每项的 `name` 是插件名、`source` 是插件在仓库里的目录（如 `./plugins/devflow`）。没添加这个市场的（插件用 `--plugin-dir` 加载），看对话里 base directory 上级的 `.claude-plugin/plugin.json`：`repository` 是 `https://github.com/lmk123/cc-plugins` 的才是 cc-plugins 的插件，插件名取它的 `name`；问题出在命令、hook 上（加载时没有 base directory）的，按斜杠命令前缀或 hook 提示列出候选插件，问用户插件目录在哪，再读那里的 `.claude-plugin/plugin.json` 判断。
 
+改名前的 lmk-feedback 就是 lmk-market：参数、斜杠命令、Skill 调用里的 `lmk-feedback` 都按 lmk-market 处理，旧插件的 `skills/lmk-feedback/SKILL.md` 在仓库里是 `skills/feedback/SKILL.md`。
+
 - 参数里点了名就用它。
-- 否则看对话里用过这些插件的什么：用户输入的斜杠命令、Skill 工具的调用（前缀是上面的插件名；不算这一次的 `/lmk-feedback` 或 `/lmk-feedback:lmk-feedback`，之前调用过、卡在里面的照样算）；hook 注入的提示（system reminder 里 `PostToolUse` 等 hook 的输出），对照各插件的 `hooks/hooks.json` 和它调用的脚本判断是哪个插件的。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
+- 否则看对话里用过这些插件的什么：用户输入的斜杠命令、Skill 工具的调用（前缀是上面的插件名；不算这一次的 `/lmk-market:feedback`，之前调用过、卡在里面的照样算）；hook 注入的提示（system reminder 里 `PostToolUse` 等 hook 的输出），对照各插件的 `hooks/hooks.json` 和它调用的脚本判断是哪个插件的。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
 - 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个插件，拿到再继续。
 - 卡壳的不是 cc-plugins 的插件（项目、用户、内置的 skill，或别的市场的插件）：告诉用户这里只给 cc-plugins 的插件开 PR，停下。
 
@@ -75,7 +77,7 @@ allowed-tools:
   1. 定仓库：`source` 是 `github` 类型的，`<owner>/<repo>` 取它的 `repo`（用户添加的可能是 fork，PR 就开到这个仓库）；`git` 类型的 `url` 主机是 `github.com` 的，从 `url` 里取，`https://github.com/<owner>/<repo>.git` 和 `git@github.com:<owner>/<repo>.git` 两种写法都取主机后面那两段，去掉末尾的 `.git`；其他情况用 `lmk123/cc-plugins`。`<owner>/<repo>` 是从 `source` 里取到的，`source` 里有 `ref` 的一并记下；用 `lmk123/cc-plugins` 的不用 `source` 里的 `ref`。地址是 `https://github.com/<owner>/<repo>.git`。
   2. 克隆：先 `mktemp -d` 建临时目录并记下路径，再 `git clone --filter=blob:none <地址> <临时目录>/repo`。用部分克隆而不是 `--depth=1`：提交历史都在，第 4 步要看；文件内容用到才下载，克隆很快，但第 4 步查文件历史时会逐个下载旧版本，历史长时要等一会儿，不是卡住。克隆在当前工作目录之外，`cd` 过去不会保留到下一条命令，之后对它的 git 命令一律写成 `git -C <临时目录>/repo <子命令>`；这样写匹配不到免确认列表，会弹确认，是正常的。从这里起，不管在哪一步结束（交付完，或者用户放弃、发现不用改、改不了而提前停下），结束前都删掉这个临时目录；第 5 步存的补丁文件不在里面，不受影响。插件根目录按克隆下来的 `.claude-plugin/marketplace.json` 里 `<plugin>` 的 `source` 算。
      - 基准分支：没记下 `ref` 就用默认分支。记下了 `ref` 的，先 `git -C <临时目录>/repo ls-remote --heads origin refs/heads/<ref>` 确认它是分支，是就用它；查不到（是 tag 或提交），问用户 PR 要开到哪个分支。
-     - 已有反馈 PR：`gh pr list --repo <owner>/<repo> --state open --limit 100 --json number,url,headRefName,headRepositoryOwner,headRepository`，找分支名是 `feedback/<plugin>` 或以 `feedback/<plugin>-` 开头的；同时以另一个更长的插件名 `feedback/<其他插件>` 开头的（如插件 `lean` 遇到 `feedback/lean-context-…`）算那个插件的，不算。有就列给用户，问是接着在它上面改，还是另开一个。接着改：`<分支>` 就是它的分支名；`headRepositoryOwner.login` 是 `<owner>` 的用 `git -C <临时目录>/repo switch -c <分支> origin/<分支>` 建出来，`<PR 远程>` 是 `origin`；是别人的（PR 来自 fork）就 `git -C <临时目录>/repo remote add pr-head https://github.com/<headRepositoryOwner.login>/<headRepository.name>.git`（fork 可能改过名，仓库名以 `headRepository.name` 为准），`git -C <临时目录>/repo fetch pr-head <分支>` 后从 `pr-head/<分支>` 建，`<PR 远程>` 是 `pr-head`；跳过下一条。
+     - 已有反馈 PR：`gh pr list --repo <owner>/<repo> --state open --limit 100 --json number,url,headRefName,headRepositoryOwner,headRepository`，找分支名是 `feedback/<plugin>` 或以 `feedback/<plugin>-` 开头的（lmk-market 的还要算改名前的 `feedback/lmk-feedback` 和 `feedback/lmk-feedback-…`）；同时以另一个更长的插件名 `feedback/<其他插件>` 开头的（如插件 `lean` 遇到 `feedback/lean-context-…`）算那个插件的，不算。有就列给用户，问是接着在它上面改，还是另开一个。接着改：`<分支>` 就是它的分支名；`headRepositoryOwner.login` 是 `<owner>` 的用 `git -C <临时目录>/repo switch -c <分支> origin/<分支>` 建出来，`<PR 远程>` 是 `origin`；是别人的（PR 来自 fork）就 `git -C <临时目录>/repo remote add pr-head https://github.com/<headRepositoryOwner.login>/<headRepository.name>.git`（fork 可能改过名，仓库名以 `headRepository.name` 为准），`git -C <临时目录>/repo fetch pr-head <分支>` 后从 `pr-head/<分支>` 建，`<PR 远程>` 是 `pr-head`；跳过下一条。
      - 新分支：`git -C <临时目录>/repo ls-remote --heads origin refs/heads/feedback/<slug>` 看远程有没有同名分支，没有就用 `feedback/<slug>`，有就加后缀（如 `feedback/<slug>-2`，再查一次）。定下的名字下文记作 `<分支>`，用 `git -C <临时目录>/repo switch -c <分支> origin/<基准分支>` 建出来。
   3. 拿基准分支上的文件（`git -C <临时目录>/repo show origin/<基准分支>:<文件在仓库里的路径>`）和本机安装的副本比对。不要读工作区：接着已有 PR 改时工作区是 PR 分支，PR 里还没合并的改动会被当成源头已经改过。副本在 `installed_plugins.json` 的 `plugins` 里键为 `<plugin>@lmk123` 的记录的 `installPath` 下（同一个键有多条记录时挑 `projectPath` 是当前项目的，没有就挑用户级的；skill 的 base directory 就是 `<installPath>/skills/<name>`）。不要拿对话里加载的那份比：加载时调用参数的占位符等已经换成了实际内容，一定对不上。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。要改的问题都已经修了的：不提交、不开 PR，删掉临时目录，直接到第 6 步汇报。
 
