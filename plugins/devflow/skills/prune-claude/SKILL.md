@@ -51,10 +51,10 @@ git worktree list --porcelain
 ### PR 信息
 
 ```bash
-gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,state,headRefName,headRefOid,isCrossRepository
+gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,state,headRefName,headRefOid,baseRefName,isCrossRepository
 ```
 
-`<owner>/<repo>` 取 `<remote>` 的 URL（不区分 SSH / HTTPS，去掉末尾 `.git`）。只认 `isCrossRepository` 为 false 的 PR，fork 里的同名分支不算。返回条数等于 `--limit` 时调大再查。gh 用不了（没装、没登录、不是 GitHub）时跳过，只按下面的祖先关系判断，并告诉用户：squash / rebase 合并的分支会因此被判成「有未合并的提交」而保留。
+`<owner>/<repo>` 取 `<remote>` 的 URL（不区分 SSH / HTTPS，去掉末尾 `.git`）；主机不是 `github.com`（GitHub Enterprise）时写成 `<host>/<owner>/<repo>`，否则 gh 会去查 github.com 上的同名仓库。按 `headRefName` 对分支时只认 `isCrossRepository` 为 false 的 PR，fork 里的同名分支不算；按 `baseRefName` 对分支时不过滤，fork 发来的 PR 也会以本仓库的分支为 base。返回条数等于 `--limit` 时调大再查。gh 用不了（没装、没登录、不是 GitHub）时跳过，只按下面的祖先关系判断，并告诉用户：squash / rebase 合并的分支会因此被判成「有未合并的提交」而保留。
 
 ### 分支
 
@@ -64,6 +64,7 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
   - tip 已在 base 里：`git merge-base --is-ancestor <tip> refs/remotes/<remote>/<base>`（没有远程时用本地 `refs/heads/<base>`）。没提交过东西的空分支也算。
   - 有同名、已合并（`state` 为 `MERGED`）的 PR，且 tip 已在那个 PR 里：`git merge-base --is-ancestor <tip> <headRefOid>`。`<headRefOid>` 本地没有时（`git rev-parse --verify --quiet <headRefOid>^{commit}` 没输出）不算满足。这条覆盖 squash / rebase 合并。
 - **有 open PR**（同名 PR 里有 `OPEN` 的）：保留，不管上面满不满足。
+- **是 open PR 的 base**（远程分支是某个 `OPEN` PR 的 `baseRefName`，比如叠起来的 PR）：远程分支保留，不管上面满不满足，写明是哪个 PR 的 base。删掉 PR 的 base 分支，GitHub 会把那个 PR 直接关掉。本地分支不受这条影响。
 - **PR 已关闭未合并**（同名 PR 只有 `CLOSED` 的，且不满足「已无用」）：单列，默认保留，用户点名才删。
 - **其他**（有不在 base、也不在已合并 PR 里的提交）：保留，用 `git rev-list --count refs/remotes/<remote>/<base>..<tip>`（没有远程时用 `refs/heads/<base>..<tip>`）列出领先的提交数和最后提交时间。
 
@@ -93,7 +94,7 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
 
 ### Claude 桌面应用里的会话
 
-有 `mcp__ccd_session_mgmt__list_sessions` 工具时（没加载的先用 ToolSearch 按名字加载；加载不到就跳过这一节），用它列出未归档的会话（`limit` 给大一点，比如 200），按每个会话的 `branch` 和 `cwd` 对上分支和 worktree：
+有 `mcp__ccd_session_mgmt__list_sessions` 工具时（没加载的先用 ToolSearch 按名字加载；加载不到就跳过这一节），用它列出未归档的会话（`limit` 给大一点，比如 200；返回条数等于 `limit` 时调大再查，漏掉的会话就保护不到），按每个会话的 `branch` 和 `cwd` 对上分支和 worktree（`cwd` 等于 worktree 路径或在它的子目录里都算）：
 
 - 会话 `live` 为 true，或 `state` 是 `working`、`needs_input`：一律保留，说明在哪个会话里。
 - 其他未归档会话的分支和 worktree：即使满足「已无用」也单列，默认保留，用户点名才删。删了 worktree 和分支，那个会话就没法接着用了。
@@ -112,7 +113,7 @@ worktree 检出着的分支，只有那个 worktree 也在本次删除之列时�
 2. **需要你确认的 worktree**：逐个列出路径和它的被忽略文件清单（附上面标的「与主 checkout 相同」「只在这个 worktree 里」、目录大小）
 3. **将删除的本地分支**、**将删除的远程分支**（`<remote>/<分支>`）。第 2 组 worktree 检出着的本地分支也列在这里，注明「跟随 worktree：那个 worktree 不删就保留」
 4. **默认保留、可点名删除的**：PR 已关闭未合并的分支、属于未归档会话的分支和 worktree
-5. **保留**：有 open PR、有未合并提交、有未提交改动、被锁定、会话正在用的，各写一句原因
+5. **保留**：有 open PR、是 open PR 的 base、有未合并提交、有未提交改动、被锁定、会话正在用的，各写一句原因
 
 然后问用户是否按清单删除。说明第 2、4 组只删用户明确点名的（用户说「全部」就是这一组全删），第 1、3 组用户没反对的都删。**用户明确同意前什么都不做**。用户说了要删第 5 组的东西：有未合并提交、有未提交改动的，这个 skill 不删，告诉用户自己处理；其余的照用户说的加进删除清单。
 
