@@ -19,6 +19,7 @@
 | `/devflow:pr-review-loop <任务>` | 开一个带 worktree、计划模式的子会话完成任务并开 PR，绑定到当前会话；再依次开三个子会话对 PR 做 `/code-review`、修复全部发现、推送并同步 PR 标题和描述；最后给出总结，你确认后合并 PR，归档子会话并清理本地分支、worktree 和远程分支，再把本地 base 分支安全地快进到远程最新。仅限 Claude 桌面应用 |
 | `/devflow:release` | 对比 monorepo 的 `main` 和 `production` 分支，列出要发布的 app、顺序和方式；你确认后合并进 `production`、按顺序部署，并确保本地 `production` 与远程一致 |
 | `/devflow:upgrade-deps` | 把 pnpm 项目里 `package.json` 的依赖全部升到最新版本；全局 pnpm 按原来的安装方式（brew、npm、Corepack、官方脚本等）升级，项目里钉的 pnpm 版本（`packageManager` 等）一起改；依赖要用浏览器的（Playwright、Puppeteer、Extension.js 等），把浏览器也升到最新；最后跑类型检查、lint、测试、构建验证，改动留在工作区不提交 |
+| `/devflow:check-plugins` | 换了电脑或重装后检查 lmk123 市场的插件：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback；整理当前项目的 `.claude/settings.json`（删掉和用户级重复的 devflow / lmk-feedback，问你要不要装 lean-context，把市场来源改成 git 源）；最后汇报各插件状态和改动 |
 
 ## 新增 skill
 
