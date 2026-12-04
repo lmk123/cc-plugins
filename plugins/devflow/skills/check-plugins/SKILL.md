@@ -1,0 +1,92 @@
+---
+name: check-plugins
+description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，并整理当前项目的插件设置
+disable-model-invocation: true
+allowed-tools:
+  - Bash(claude --version)
+  - Bash(claude plugin marketplace list:*)
+  - Bash(claude plugin marketplace add:*)
+  - Bash(claude plugin marketplace update:*)
+  - Bash(claude plugin list:*)
+  - Bash(claude plugin install:*)
+  - Bash(claude plugin enable:*)
+---
+
+# 换环境后检查插件
+
+换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。用户可能是输入 `/devflow:check-plugins` 调用的，也可能是在还没装 devflow 的新电脑上让你读这个文件照做，两种情况步骤一样。
+
+下面写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 5 步一起汇报。
+
+## 1. 确认装了 Claude Code 命令行
+
+```bash
+claude --version
+```
+
+在 Claude Desktop 里用时可能还没装命令行。没装就用官方安装方式装上，不用问用户：
+
+- macOS / Linux：
+
+  ```bash
+  curl -fsSL https://claude.ai/install.sh | bash
+  ```
+
+- Windows：
+
+  ```bash
+  powershell -NoProfile -Command "irm https://claude.ai/install.ps1 | iex"
+  ```
+
+装完当前终端找不到 `claude` 的话，后面的命令改用安装输出里给的完整路径（macOS / Linux 一般是 `~/.local/bin/claude`，Windows 一般是 `~/.local/bin/claude.exe`，即 `%USERPROFILE%\.local\bin\claude.exe`）。
+
+## 2. 添加或更新市场
+
+```bash
+claude plugin marketplace list --json
+```
+
+- 没有 lmk123：
+
+  ```bash
+  claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
+  ```
+
+- 有 lmk123：
+
+  ```bash
+  claude plugin marketplace update lmk123
+  ```
+
+- 已有的 lmk123 来源不是这个 git URL（比如 github 源）：最后告诉用户，不要自己删了重加（删市场会连带卸载它的插件）。
+
+## 3. 用户级装好 devflow 和 lmk-feedback
+
+```bash
+claude plugin list --json
+```
+
+确认 `devflow@lmk123` 和 `lmk-feedback@lmk123` 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。这两个不用问用户：
+
+- 没装的：`claude plugin install <插件>@lmk123 --scope user`
+- 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
+
+## 4. 整理当前项目的 `.claude/settings.json`
+
+- **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-feedback@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
+- **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
+- **没有 lean-context**：先问用户这个项目要不要装，不是每个项目都要装。用户同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。必须写进 `.claude/settings.json`，不要用 `--scope local`，也不要写进 `.claude/settings.local.json`；如果 `.claude/settings.local.json` 里已经有它，问用户要不要挪到 `.claude/settings.json`。
+- **extraKnownMarketplaces.lmk123** 的值应为：
+
+  ```json
+  {"source": {"source": "git", "url": "https://github.com/lmk123/cc-plugins.git"}}
+  ```
+
+  - 已有但写成 github 源（`{"source": "github", "repo": "lmk123/cc-plugins"}`）就改成这个，不管项目装没装 lean-context。
+  - 写成其他形式（比如本地目录）的先问用户。
+  - 项目装了 lean-context 但没有这一项就补上，不然别的电脑打开项目不会提示安装。
+  - 处理完上面几条后 enabledPlugins 里已经没有值为 true 的 `@lmk123` 插件的话，问用户要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。
+
+## 5. 汇报
+
+列出三个插件（devflow、lmk-feedback、lean-context）各自的状态、你改了什么，以及前面说要最后告诉用户的情况。装了或启用了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
