@@ -80,7 +80,13 @@ claude plugin list --json
 - 没装的：`claude plugin install <插件>@lmk123 --scope user`
 - 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
 
-lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好后，list 里还有 scope 为 user 的 `lmk-feedback@lmk123` 记录的，运行 `claude plugin uninstall lmk-feedback@lmk123 --scope user` 卸掉，不用问用户。
+lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好后，把 list 里这些 `lmk-feedback@lmk123` 记录卸掉，不用问用户：scope 为 user 的，以及 scope 为 project 或 local、且 `projectPath` 是当前目录的（其他项目的记录不管）。每条运行下面的命令，`--scope` 填这条记录自己的 scope：
+
+```bash
+claude plugin uninstall lmk-feedback@lmk123 --scope <scope>
+```
+
+lmk-market 没装好的，先不卸 lmk-feedback；卸载失败的连同报错。这两种都最后告诉用户。
 
 ## 4. 整理当前项目的 `.claude/settings.json`
 
@@ -128,4 +134,4 @@ claude plugin update <插件>@lmk123 --scope <scope>
 
 ## 6. 汇报
 
-列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本）、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本）、卸掉了哪些 scope 的 lmk-feedback、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
