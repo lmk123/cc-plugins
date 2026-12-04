@@ -20,6 +20,7 @@
 | `/devflow:release` | 对比 monorepo 的 `main` 和 `production` 分支，列出要发布的 app、顺序和方式；你确认后合并进 `production`、按顺序部署，并确保本地 `production` 与远程一致 |
 | `/devflow:upgrade-deps` | 把 pnpm 项目里 `package.json` 的依赖全部升到最新版本；全局 pnpm 按原来的安装方式（brew、npm、Corepack、官方脚本等）升级，项目里钉的 pnpm 版本（`packageManager` 等）一起改；依赖要用浏览器的（Playwright、Puppeteer、Extension.js 等），把浏览器也升到最新；最后跑类型检查、lint、测试、构建验证，改动留在工作区不提交 |
 | `/devflow:check-plugins` | 换了电脑或重装后检查 lmk123 市场的插件：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback；整理当前项目的 `.claude/settings.json`（删掉和用户级重复的 devflow / lmk-feedback，问你要不要装 lean-context，把市场来源改成 git 源）；最后汇报各插件状态和改动 |
+| `/devflow:prune-claude [前缀]` | 找出已经无用的 `claude` 开头（前缀可改）的本地分支、远程分支和 worktree：分支已在 base 里或对应 PR 已合并才算无用，有 open PR、有未合并提交、有未提交改动、属于还开着的 Claude 会话的都保留；列清单给你确认后删除。worktree 里有被 git 忽略的文件（`.env`、依赖目录等）时，先逐个列出并标明是否和主 checkout 相同，你确认没用才删 |
 
 ## 新增 skill
 
