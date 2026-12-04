@@ -28,11 +28,11 @@ claude plugin marketplace update lmk123
 
 换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 devflow 的 [`check-plugins`](plugins/devflow/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-feedback，并整理当前项目的插件设置。
 
-- 已经装了 devflow：输入 `/devflow:check-plugins`。
+- 已经装了 devflow：输入 `/devflow:check-plugins`。提示找不到这个命令的话，是本机的 devflow 还是旧版：先运行 `claude plugin marketplace update lmk123` 和 `claude plugin update devflow@lmk123`，再在 Claude Code 里运行 `/reload-plugins`；或者直接用下一条的方式。
 - 新电脑还没装 devflow：把下面这句发给 Claude：
 
   ```text
-  读取 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/devflow/skills/check-plugins/SKILL.md 的原文，按里面的步骤检查这台电脑上 lmk123 市场的插件
+  用 curl -fsSL 下载 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/devflow/skills/check-plugins/SKILL.md 读原文（不要用 WebFetch，它可能只给摘要），按里面的步骤检查这台电脑上 lmk123 市场的插件
   ```
 
 ### 在项目中共享插件
