@@ -28,7 +28,7 @@ allowed-tools:
 先弄清 cc-plugins 有哪些插件：读 `~/.claude/plugins/known_marketplaces.json` 里 `lmk123` 的 `installLocation`，再读它下面 `.claude-plugin/marketplace.json` 的 `plugins`，每项的 `name` 是插件名、`source` 是插件在仓库里的目录（如 `./plugins/devflow`）。没添加这个市场的（插件用 `--plugin-dir` 加载），看对话里 base directory 上级的 `.claude-plugin/plugin.json`：`repository` 是 `https://github.com/lmk123/cc-plugins` 的才是 cc-plugins 的插件，插件名取它的 `name`；问题出在命令、hook 上（加载时没有 base directory）的，按斜杠命令前缀或 hook 提示列出候选插件，问用户插件目录在哪，再读那里的 `.claude-plugin/plugin.json` 判断。
 
 - 参数里点了名就用它。
-- 否则看对话里用过这些插件的什么：用户输入的斜杠命令、Skill 工具的调用（前缀是上面的插件名；不算这一次的 `/lmk-market:feedback`，之前调用过、卡在里面的照样算）；hook 注入的提示（system reminder 里 `PostToolUse` 等 hook 的输出），对照各插件的 `hooks/hooks.json` 和它调用的脚本判断是哪个插件的。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
+- 否则看对话里用过这些插件的什么：用户输入的斜杠命令、Skill 工具的调用（前缀是上面的插件名，改名前的 `lmk-feedback` 算 lmk-market；不算这一次的 `/lmk-market:feedback`，之前调用过、卡在里面的照样算）；hook 注入的提示（system reminder 里 `PostToolUse` 等 hook 的输出），对照各插件的 `hooks/hooks.json` 和它调用的脚本判断是哪个插件的。只用过一个就是它；用过多个，挑卡壳发生在其中的那个；分不清就把候选列给用户问。
 - 一个都找不到（比如对话被压缩、看不到了）：问用户是哪个插件，拿到再继续。
 - 卡壳的不是 cc-plugins 的插件（项目、用户、内置的 skill，或别的市场的插件）：告诉用户这里只给 cc-plugins 的插件开 PR，停下。
 

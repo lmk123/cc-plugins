@@ -81,20 +81,20 @@ claude plugin list --json
 - 没装的：`claude plugin install <插件>@lmk123 --scope user`
 - 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
 
-lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好后，把 list 里这些 `lmk-feedback@lmk123` 记录卸掉，不用问用户：scope 为 user 的，以及 scope 为 project 或 local、且 `projectPath` 是当前目录的（`projectPath` 是解析过符号链接的真实路径，拿 `pwd -P` 的输出比）。每条运行下面的命令，`--scope` 填这条记录自己的 scope；卸 project 级的之前，先记下项目 `.claude/settings.json` 的 enabledPlugins 里 `lmk-feedback@lmk123` 的值（卸载会把这条一起删掉），第 4 步要用：
+lmk-market 原来叫 lmk-feedback，市场里已经没有 `lmk-feedback@lmk123`，装着的旧插件更新不到新版本。`lmk-market@lmk123` 在用户级装好并启用后，把 list 里这些 `lmk-feedback@lmk123` 记录卸掉，不用问用户：scope 为 user 的，以及 scope 为 project 或 local、且 `projectPath` 是当前目录的（`projectPath` 是解析过符号链接的真实路径，拿 `pwd -P` 的输出比；Windows 的 Git Bash 里 `pwd -P` 输出 `/c/Users/…` 这种形式，换成 `C:\Users\…` 再比，不分大小写）。每条运行下面的命令，`--scope` 填这条记录自己的 scope；卸 project 级的之前，先记下项目 `.claude/settings.json` 的 enabledPlugins 里 `lmk-feedback@lmk123` 的值，卸 local 级的之前记下 `.claude/settings.local.json` 里的（卸载会把这条一起删掉），第 4 步要用：
 
 ```bash
 claude plugin uninstall lmk-feedback@lmk123 --scope <scope>
 ```
 
-lmk-market 没装好的，先不卸 lmk-feedback；卸载失败的连同报错；其他项目的 lmk-feedback 记录（`projectPath` 不是当前目录的）在这里卸不掉，列出它们的 `projectPath`，让用户到那些目录里再运行一次。这几种都最后告诉用户。
+lmk-market 没装好或没启用的，先不卸 lmk-feedback；卸载失败的连同报错；其他项目的 lmk-feedback 记录（`projectPath` 不是当前目录的）在这里卸不掉，列出它们的 `projectPath`，让用户到那些目录里再运行一次。这几种都最后告诉用户。
 
 ## 4. 整理当前项目的 `.claude/settings.json`
 
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
 - **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-market@lmk123": true`**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉，删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。
-- **enabledPlugins 里有 `"lmk-feedback@lmk123"`，或第 3 步卸 project 级之前有**：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，删掉这条（第 3 步卸过的已经没了）。值为 false 的是项目有意关掉的，enabledPlugins 里还没有 lmk-market 的就补上 `"lmk-market@lmk123": false`。删完 enabledPlugins 空了（第 3 步的卸载会留下 `"enabledPlugins": {}`）就把这个键也删掉。都不用问用户。第 3 步没卸掉的 project 级 lmk-feedback（lmk-market 没装好，或卸载失败），这条也先留着，最后告诉用户。
+- **enabledPlugins 里有 `"lmk-feedback@lmk123"`，或第 3 步卸 project 级之前有**：这是 lmk-market 改名前的旧名，市场里已经没有这个插件，删掉这条（第 3 步卸过的已经没了）。值为 false 的是项目有意关掉的，enabledPlugins 里还没有 lmk-market 的就补上 `"lmk-market@lmk123": false`。删完 enabledPlugins 空了（第 3 步的卸载会留下 `"enabledPlugins": {}`）就把这个键也删掉。都不用问用户。第 3 步没卸掉的 project 级 lmk-feedback（lmk-market 没装好，或卸载失败），这条也先留着，最后告诉用户。第 3 步卸了 local 级的，`.claude/settings.local.json` 同样处理：卸之前的值为 false 的，在它的 enabledPlugins 里补上 `"lmk-market@lmk123": false`；enabledPlugins 空了就把这个键删掉。
 - **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了，没装就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
 - **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。
