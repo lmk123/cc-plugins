@@ -39,7 +39,7 @@ allowed-tools:
 
 - **全程只读**：不 checkout、不 stash、不 pull、不改文件、分支和 PR。汇报完就停，用户没开口前不要自己开始做下一步。
 - **更新远程状态**：先 `git remote -v` 确定远程（优先 `origin`，记作 `<remote>`），再跑 `git fetch --quiet <remote>`。只能用这个形式：它只更新远程跟踪分支，不要加 `--prune`、refspec 或 `--force`。失败（离线、没权限）就用本地数据，汇报里注明「远程状态未更新」。
-- **时间范围**：参数里给了就照它算；没给默认最近 14 天，这段时间所有分支加起来的提交少于 10 个就改看最近 30 个提交。下文的 `<起点>` 指范围开头的日期（`YYYY-MM-DD`），汇报里写明实际看的范围。参数里给了关心的方向（某个模块、某个功能），各步都只挑和它相关的。
+- **时间范围**：参数里给了就照它算；没给默认最近 14 天，这段时间所有分支加起来的提交少于 10 个就改看最近 30 个提交（这时 `<起点>` 取第 30 个提交的日期：`git log --branches --remotes --format=%ad --date=short -n 30` 的最后一行）。下文的 `<起点>` 指范围开头的日期（`YYYY-MM-DD`），汇报里写明实际看的范围。参数里给了关心的方向（某个模块、某个功能），各步都只挑和它相关的。
 - **来源不可用就跳过**：不是 git 仓库、没装 gh、gh 没登录、不是 GitHub 仓库、不在 Claude 桌面应用里，都跳过对应来源，在汇报末尾一句话注明少了哪些。
 - **看仓库根**：当前目录是子目录时，用 `git rev-parse --show-toplevel` 找到仓库根，下文都以它为准；在 worktree 里时，`git rev-parse --path-format=absolute --git-common-dir` 的上一级是主 checkout。
 - 命令输出很长时先看概要（`--stat`、`--oneline`、`--limit`），不要一次读进整份 diff 或整份会话记录。
@@ -93,7 +93,7 @@ gh pr list --state open --limit 30 --json number,title,url,author,isDraft,headRe
 
 - `gh issue list --state open --limit 50 --json number,title,labels,assignees,milestone,updatedAt,url`：指派给用户的、带 milestone 的、最近更新的放前面。
 - 规划文档：用 Glob 在仓库里找 `**/TODO*`、`**/ROADMAP*`、`**/BACKLOG*`、`docs/**/plan*`（排除 `node_modules` 之类的依赖目录），CHANGELOG 只看 Unreleased 段。
-- 最近新加的 TODO / FIXME：`git diff --name-only <起点提交>..HEAD` 拿到最近改过的文件（`<起点提交>` 用 `git rev-list -1 --before=<起点> HEAD`，没有就用第一个提交），再用 Grep 在这些文件里找 `TODO|FIXME|XXX`，只挑看得出是待办的。
+- 最近新加的 TODO / FIXME：`git diff --name-only <起点提交>..HEAD` 拿到最近改过的文件（`<起点提交>` 用 `git rev-list -1 --before=<起点> HEAD`；没有输出说明仓库比范围还新，就不取文件列表，直接在整个仓库里找），再用 Grep 在这些文件里找 `TODO|FIXME|XXX`，只挑看得出是待办的。
 
 ## 5. Claude 会话
 
@@ -105,17 +105,22 @@ gh pr list --state open --limit 30 --json number,title,url,author,isDraft,headRe
 - 未归档、`state` 为 `unread` 的：做完了用户还没看。
 - 已归档的：通常是做完的事，用来补全第 2 步。
 
-**会话记录**（命令行里，或者桌面应用里补充看会话说了什么）：Claude Code 把会话存在 `~/.claude/projects/<编码后的路径>/*.jsonl`，编码规则是把绝对路径里的 `/` 和 `.` 都换成 `-`；`.claude/worktrees/<名字>` 下的 worktree 会话，目录名是主 checkout 编码后再接 `--claude-worktrees-<名字>`，所以用主 checkout 编码后的名字加 `*` 一起找：
+**会话记录**（命令行里，或者桌面应用里补充看会话说了什么）：Claude Code 把会话存在 `~/.claude/projects/<编码后的路径>/*.jsonl`，编码规则是把绝对路径里所有非字母数字的字符（`/`、`.`、`_`、空格、中文等）都换成 `-`；`.claude/worktrees/<名字>` 下的 worktree 会话，目录名是主 checkout 编码后再接 `--claude-worktrees-<名字>`，所以用主 checkout 编码后的名字加 `*` 一起找：
 
 ```bash
 ls -lt ~/.claude/projects/<编码后的主 checkout 路径>*/*.jsonl | head -20
 ```
 
+- 只认目录名正好是编码名、或以 `<编码名>--claude-worktrees-` 开头的；其他同前缀的目录（如 `…-cc-plugins-old`）是别的项目，去掉。
+- 一个都匹配不上（路径很长时目录名会被截断加哈希），就 `ls ~/.claude/projects` 按项目名找对应目录。
+
 挑修改时间在范围内的（最多 15 个），用一条 jq 只抽每个会话的标题、第一条和最后一条用户输入，不要整份读：
 
 ```bash
-jq -nr 'reduce inputs as $l ({}; input_filename as $f | if $l.type=="custom-title" then .[$f].title=$l.customTitle elif $l.type=="last-prompt" then .[$f].last=$l.lastPrompt elif ($l.type=="user" and ($l.isSidechain|not) and .[$f].first==null and ($l.message.content|type)=="string" and ($l.message.content|startswith("<system-reminder>")|not)) then .[$f].first=$l.message.content else . end) | to_entries[] | "== \(.key)\ntitle: \(.value.title // "-")\nfirst: \((.value.first // "-")[0:300])\nlast: \((.value.last // "-")[0:300])"' -- <上面挑出的 jsonl 绝对路径…>
+jq -nr 'def txt: (if type=="string" then . elif type=="array" then [.[]|select(.type=="text")|.text]|join("\n") else "" end) | gsub("<system-reminder>[\\s\\S]*?</system-reminder>";"") | gsub("^\\s+|\\s+$";""); reduce inputs as $l ({}; input_filename as $f | if $l.type=="custom-title" then .[$f].title=$l.customTitle elif ($l.type=="last-prompt" and $l.lastPrompt) then .[$f].lastp=$l.lastPrompt elif ($l.type=="user" and ($l.isSidechain|not) and ($l.isMeta|not)) then ($l.message.content|txt) as $t | if $t=="" then . else .[$f].first //= $t | .[$f].last=$t end else . end) | to_entries[] | "== \(.key)\ntitle: \(.value.title // "-")\nfirst: \((.value.first // "-")[0:300])\nlast: \((.value.lastp // .value.last // "-")[0:300])"' -- <上面挑出的 jsonl 绝对路径…>
 ```
+
+- 用户输入前面可能夹着 `<system-reminder>` 块（桌面应用、由别的会话开启的会话都这样），上面已经去掉；工具结果和 skill 展开的内容（`isMeta`）不算用户输入。
 
 - 文件名以 `-` 开头，路径要写绝对路径，并放在 `--` 后面。
 - 这是 Claude Code 的内部格式，可能变。抽不出东西或 jq 报错就跳过这个来源，不要改成整份读。
