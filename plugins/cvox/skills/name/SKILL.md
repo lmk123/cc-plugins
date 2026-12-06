@@ -5,8 +5,8 @@ argument-hint: "<播报时念的项目名>"
 disable-model-invocation: true
 allowed-tools:
   - Read
-  - Edit(**/.cvox.yml)
-  - Write(**/.cvox.yml)
+  - Edit(//**/.cvox.yml)
+  - Write(//**/.cvox.yml)
   - Bash(git rev-parse --show-toplevel)
 ---
 
@@ -24,7 +24,7 @@ allowed-tools:
 
 参数去掉首尾空白后就是名字。参数为空时：文件已存在就先告诉用户现在的 `project` 值，然后问用户要用什么名字，拿到回答再继续；不要自己起名字。
 
-名字只由文字（汉字、字母、数字等）、空格、`-`、`_`、`.` 组成，且不以 `-` 开头时原样写；否则写成 YAML 双引号字符串，名字里的 `\` 和 `"` 前各加一个 `\`。
+名字只由文字（汉字、字母、数字等）、空格、`-`、`_`、`.` 组成，不以 `-` 开头，也不是 `null`、`Null`、`NULL`（YAML 会读成空值）时原样写；否则写成 YAML 双引号字符串，名字里的 `\` 和 `"` 前各加一个 `\`。
 
 ## 3. 写入
 

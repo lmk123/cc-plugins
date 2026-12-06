@@ -42,7 +42,8 @@ esac
 if [ -n "${CVOX_BIN:-}" ]; then
   [ "$mode" = notify ] || exit 0
   [ -f "$CVOX_BIN" ] && [ -x "$CVOX_BIN" ] || fail "CVOX_BIN is not an executable file: $CVOX_BIN"
-  exec "$CVOX_BIN" notify
+  "$CVOX_BIN" notify
+  exit 0
 fi
 
 [ -n "$data" ] || exit 0
@@ -102,15 +103,29 @@ install_core() {
   rm -f "$tmp"
   trap - EXIT HUP INT TERM
 
-  # 只删 bin/ 下其他版本的目录，删不掉（Windows 上正被运行）就留到下次
+  # 只删 bin/ 下比当前旧的版本目录：升级后还开着的旧会话会重下旧版，不能反过来删掉新版、来回重下。
+  # 删不掉（Windows 上正被运行）就留到下次
   for old in "$root"/*; do
     [ -d "$old" ] || continue
-    [ "${old##*/}" = "$CVOX_CORE_VERSION" ] && continue
+    older_than_pinned "${old##*/}" || continue
     rm -rf "$old" 2>/dev/null
   done
 }
 
+# $1 是否比钉住的版本旧：只比 X.Y.Z 三段数字，三段相同（含预发布后缀不同）算不旧
+older_than_pinned() {
+  awk -v a="$1" -v b="$CVOX_CORE_VERSION" 'BEGIN {
+    split(a, x, "."); split(b, y, ".")
+    for (i = 1; i <= 3; i++) {
+      if (x[i] + 0 < y[i] + 0) exit 0
+      if (x[i] + 0 > y[i] + 0) exit 1
+    }
+    exit 1
+  }'
+}
+
 [ -f "$bin" ] && [ -x "$bin" ] || install_core
 
-[ "$mode" = notify ] && exec "$bin" notify
+# 不用 exec：二进制跑不起来时 exec 会让 sh 以 126/127 退出
+[ "$mode" = notify ] && "$bin" notify
 exit 0

@@ -1,0 +1,2 @@
+# Windows 上 core.autocrlf=true 会把 sh 脚本检出成 CRLF，sh 直接语法错误
+*.sh text eol=lf
