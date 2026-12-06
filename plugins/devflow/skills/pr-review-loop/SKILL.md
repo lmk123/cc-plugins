@@ -45,7 +45,7 @@ allowed-tools:
 
 下面的 `<n>` 一律指不带 `#` 的纯数字，`Closes #<n>` 这类地方才不会拼出 `##42`。
 
-先定下要查的仓库，记作 `<repo-ref>`：写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`。本步和第 1 步里的 `<owner>/<repo>` 只指 owner 和仓库名，不带主机：
+先定下要查的仓库，记作 `<repo-ref>`：写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`。本步里的 `<owner>/<repo>` 只指 owner 和仓库名，不带主机：
 
 - 链接：取链接里的主机和 `<owner>/<repo>`，它必须和 `git remote -v` 里某个远程的 URL 对得上（不区分 SSH / HTTPS 写法，忽略末尾的 `.git`）。对不上就告诉用户这不是当前仓库的 issue / PR，停下。只有主机对不上、`<owner>/<repo>` 对得上时（比如远程用了 `~/.ssh/config` 里的主机别名，写成 `git@github-work:<owner>/<repo>.git`），问用户是不是同一个仓库，确认了再按链接里的主机往下做。
 - `<owner>/<repo>#<n>`：在 `git remote -v` 里找 `<owner>/<repo>` 对得上的远程。远程是 HTTPS 写法，或主机就是 `github.com`，主机就取它的；SSH 写法且主机不是 `github.com` 时，光看 URL 分不出是 `~/.ssh/config` 里的主机别名还是真的 GitHub Enterprise 主机，问用户 issue / PR 在哪个主机上。找不到就告诉用户这不是当前仓库的 issue / PR，停下。
@@ -72,7 +72,7 @@ allowed-tools:
 - `prompt`：任务原文（参数原文；参数是问来的就用用户的回答；issue 模式换成「完成 GitHub issue <issue-url>」，后面附上 issue 的标题和正文原文，并说明讨论需要时用 `gh issue view <issue-url> --comments` 看），加上下面这些要求：
   - 你在计划模式下启动。先调研、写计划，用 ExitPlanMode 交给用户审批；用户同意后再动手。
   - 做完后自己提交、推送当前分支，用 `gh pr create` 开 PR，标题和描述按仓库已有 PR 的风格写，描述要对应最终的改动。
-  - （仅 issue 模式）PR 描述里写上 `Closes <owner>/<repo>#<n>`，关联这个 issue。一律写带仓库的完整形式：PR 开到别的仓库（比如 fork）时，只写 `#<n>` 会去 PR 所在仓库找 #n；同仓库时完整形式 GitHub 同样认。写进 prompt 时 `<issue-url>`、`<n>`、`<owner>/<repo>` 都填成实际值。
+  - （仅 issue 模式）用 `gh pr create --repo <repo-ref>` 把 PR 开到 issue 所在的仓库（不带 `--repo` 会开到 gh 的默认仓库，fork 里可能不是 issue 所在的那个，`Closes` 就不生效），PR 描述里写上 `Closes #<n>` 关联这个 issue。写进 prompt 时 `<issue-url>`、`<repo-ref>`、`<n>` 都填成实际值。
   - 不要开启 PR 的 Auto-fix 或自动合并，不要合并 PR。之后会有别的会话来做 code review。
   - 最后一句话写出 PR 链接。
 - `background`：这个会话之外它看不到的东西：用户在当前会话里此前说过的、和任务相关的背景、约束、已做的决定。没有就写明「无额外背景，任务以 prompt 为准」，并说明它是 `/devflow:pr-review-loop` 流程的第一步：它开出 PR 后，会有三个新会话依次对这个 PR 做 code review 并往 PR 分支推送修复，最后由用户确认合并。`background` 至少要 80 个字符，太短会被 `start_session` 拒绝。
@@ -81,7 +81,7 @@ allowed-tools:
 
 ## 2. 等 PR 出来，绑定到当前会话
 
-**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等，不走下面的唤醒流程，按这个顺序做（会停下的检查放在改动 PR 设置之前）：
+**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等，不走下面的唤醒流程，按这个顺序做（找远程放在最前面，缺远程时还没碰过 PR 的任何设置）：
 
 1. 先做本节末尾的记录 PR 信息、找远程。找不到远程就停下，这时还没碰过 PR 的任何设置。
 2. 对 `<pr-url>` 做下面唤醒流程第 3 小步的绑定。绑定被拒或失败（比如 PR 所在仓库不是这个 checkout 的 origin、也没被用户的会话绑过，应用不认；或者用户在审批时拒绝）就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。
@@ -98,7 +98,7 @@ allowed-tools:
 
 PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里有）。之后所有 `gh pr` 命令都用 `<pr-url>` 指定 PR，不要只写 PR 号：只写号时 gh 会到它认定的默认仓库里找，fork 场景下可能找到 fork 里同号的另一个 PR，后面读到的 head、合并的 PR 就都错了。
 
-用 `gh pr view <pr-url> --json number,url,headRefName,headRefOid,headRepository,baseRefName` 记下 PR 的信息，再对照 `git remote -v` 找出两个远程：URL 指向 head 仓库（`headRepository`）的记作 `<head-remote>`，指向 PR 目标仓库（`url` 里的 `<owner>/<repo>`）的记作 `<base-remote>`。同仓库 PR 两者通常都是 `origin`。比对 URL 时不区分 SSH / HTTPS 写法，忽略末尾的 `.git`。任一个找不到：告诉用户缺哪个 `<owner>/<repo>` 的远程，停下，不要拿别的远程凑数。
+用 `gh pr view <pr-url> --json number,url,headRefName,headRefOid,headRepository,baseRefName` 记下 PR 的信息，再对照 `git remote -v` 找出两个远程：URL 指向 head 仓库（`headRepository`）的记作 `<head-remote>`，指向 PR 目标仓库（`url` 里的 `<owner>/<repo>`）的记作 `<base-remote>`。同仓库 PR 两者通常都是 `origin`。比对 URL 时不区分 SSH / HTTPS 写法，忽略末尾的 `.git`。任一个找不到：告诉用户缺哪个 `<owner>/<repo>` 的远程（PR 模式接手别人 fork 发来的 PR 时常见，用户 `git remote add` 加上后重新运行即可），停下，不要拿别的远程凑数。
 
 ## 3. 三轮 code review
 
