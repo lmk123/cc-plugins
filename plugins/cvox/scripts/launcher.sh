@@ -42,7 +42,7 @@ esac
 if [ -n "${CVOX_BIN:-}" ]; then
   [ "$mode" = notify ] || exit 0
   [ -f "$CVOX_BIN" ] && [ -x "$CVOX_BIN" ] || fail "CVOX_BIN is not an executable file: $CVOX_BIN"
-  "$CVOX_BIN" notify
+  "$CVOX_BIN" notify || fail "cvox-core exited with status $?: $CVOX_BIN"
   exit 0
 fi
 
@@ -67,7 +67,8 @@ asset=cvox-core_${CVOX_CORE_VERSION}_${os}_${arch}${ext}
 url=https://github.com/lmk123/cvox-core/releases/download/v${CVOX_CORE_VERSION}/${asset}
 root=$data/bin
 dir=$root/$CVOX_CORE_VERSION
-bin=$dir/cvox-core$ext
+# 文件名带平台：~/.claude 被几个系统共用（比如挂进容器）时，各自认自己的二进制
+bin=$dir/$asset
 
 install_core() {
   mkdir -p "$dir" 2>/dev/null || fail "cannot create $dir"
@@ -126,6 +127,8 @@ older_than_pinned() {
 
 [ -f "$bin" ] && [ -x "$bin" ] || install_core
 
-# 不用 exec：二进制跑不起来时 exec 会让 sh 以 126/127 退出
-[ "$mode" = notify ] && "$bin" notify
+# 不用 exec：二进制跑不起来时 exec 会让 sh 以 126/127 退出。core 总是以 0 退出，非 0 就是没跑起来或被杀
+if [ "$mode" = notify ]; then
+  "$bin" notify || fail "cvox-core exited with status $?: $bin"
+fi
 exit 0

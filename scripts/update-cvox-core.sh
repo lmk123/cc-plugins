@@ -13,7 +13,7 @@ usage() {
 version=${1#v}
 printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$' || usage
 
-repo_root=$(cd "$(dirname "$0")/.." && pwd)
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) # 清空 CDPATH：否则 cd 会把目录打印到 stdout
 launcher=$repo_root/plugins/cvox/scripts/launcher.sh
 base=https://github.com/lmk123/cvox-core/releases/download/v$version
 
