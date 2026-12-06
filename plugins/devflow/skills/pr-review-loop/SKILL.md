@@ -48,7 +48,7 @@ allowed-tools:
 先定下要查的仓库，记作 `<repo-ref>`：写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`。本步和第 1 步里的 `<owner>/<repo>` 只指 owner 和仓库名，不带主机：
 
 - 链接：取链接里的主机和 `<owner>/<repo>`，它必须和 `git remote -v` 里某个远程的 URL 对得上（不区分 SSH / HTTPS 写法，忽略末尾的 `.git`）。对不上就告诉用户这不是当前仓库的 issue / PR，停下。只有主机对不上、`<owner>/<repo>` 对得上时（比如远程用了 `~/.ssh/config` 里的主机别名，写成 `git@github-work:<owner>/<repo>.git`），问用户是不是同一个仓库，确认了再按链接里的主机往下做。
-- `<owner>/<repo>#<n>`：在 `git remote -v` 里找 `<owner>/<repo>` 对得上的远程，主机取它的（主机别名照上一条问用户真实主机）。找不到就告诉用户这不是当前仓库的 issue / PR，停下。
+- `<owner>/<repo>#<n>`：在 `git remote -v` 里找 `<owner>/<repo>` 对得上的远程。远程是 HTTPS 写法，或主机就是 `github.com`，主机就取它的；SSH 写法且主机不是 `github.com` 时，光看 URL 分不出是 `~/.ssh/config` 里的主机别名还是真的 GitHub Enterprise 主机，问用户 issue / PR 在哪个主机上。找不到就告诉用户这不是当前仓库的 issue / PR，停下。
 - 纯编号：`gh repo view --json nameWithOwner,url` 取 gh 认定的默认仓库（任务会话的 `gh pr create` 也会开到这个仓库）。报错（比如 fork 里还没设默认仓库）就把报错告诉用户，请用户改给完整链接，停下。拿到后告诉用户一句按哪个仓库的 #n 处理，fork 场景下用户能看出是不是自己要的那个。
 
 链接里写的是 `/issues/` 还是 `/pull/` 不作数（GitHub 上 issue 和 PR 共用编号，PR 的 `/issues/<n>` 也能打开），一律按下面查。**必须先查 PR**：`gh issue view` 对 PR 号也会成功，把 PR 当成 issue 返回，先查 issue 就分不出来。
@@ -69,10 +69,10 @@ allowed-tools:
 
 - `initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`、`permission_mode: "plan"`、`wake_when_done: true`
 - `title`：概括任务，60 字以内（issue 模式用 issue 标题概括）
-- `prompt`：任务原文（`$ARGUMENTS`；issue 模式换成「完成 GitHub issue <issue-url>」，后面附上 issue 的标题和正文原文，并说明讨论需要时用 `gh issue view <issue-url> --comments` 看），加上下面这些要求：
+- `prompt`：任务原文（参数原文；参数是问来的就用用户的回答；issue 模式换成「完成 GitHub issue <issue-url>」，后面附上 issue 的标题和正文原文，并说明讨论需要时用 `gh issue view <issue-url> --comments` 看），加上下面这些要求：
   - 你在计划模式下启动。先调研、写计划，用 ExitPlanMode 交给用户审批；用户同意后再动手。
   - 做完后自己提交、推送当前分支，用 `gh pr create` 开 PR，标题和描述按仓库已有 PR 的风格写，描述要对应最终的改动。
-  - （仅 issue 模式）PR 描述里写上 `Closes #<n>`，关联这个 issue；PR 不是开在 issue 所在的 `<owner>/<repo>` 时写成 `Closes <owner>/<repo>#<n>`，否则 GitHub 会去 PR 所在仓库找 #n。写进 prompt 时 `<issue-url>`、`<n>`、`<owner>/<repo>` 都填成实际值。
+  - （仅 issue 模式）PR 描述里写上 `Closes <owner>/<repo>#<n>`，关联这个 issue。一律写带仓库的完整形式：PR 开到别的仓库（比如 fork）时，只写 `#<n>` 会去 PR 所在仓库找 #n；同仓库时完整形式 GitHub 同样认。写进 prompt 时 `<issue-url>`、`<n>`、`<owner>/<repo>` 都填成实际值。
   - 不要开启 PR 的 Auto-fix 或自动合并，不要合并 PR。之后会有别的会话来做 code review。
   - 最后一句话写出 PR 链接。
 - `background`：这个会话之外它看不到的东西：用户在当前会话里此前说过的、和任务相关的背景、约束、已做的决定。没有就写明「无额外背景，任务以 prompt 为准」，并说明它是 `/devflow:pr-review-loop` 流程的第一步：它开出 PR 后，会有三个新会话依次对这个 PR 做 code review 并往 PR 分支推送修复，最后由用户确认合并。`background` 至少要 80 个字符，太短会被 `start_session` 拒绝。
@@ -81,7 +81,12 @@ allowed-tools:
 
 ## 2. 等 PR 出来，绑定到当前会话
 
-**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定。绑定被拒或失败（比如 PR 所在仓库不是这个 checkout 的 origin、也没被用户的会话绑过，应用不认；或者用户在审批时拒绝）就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix 或自动合并，请去那里关掉，免得和 review 抢着改，或者 review 没做完、用户没确认就被合并（当前会话查不到别的会话的设置）。已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：再用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。第 5 小步和后面记录 PR 信息、找远程照常做。
+**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等，不走下面的唤醒流程，按这个顺序做（会停下的检查放在改动 PR 设置之前）：
+
+1. 先做本节末尾的记录 PR 信息、找远程。找不到远程就停下，这时还没碰过 PR 的任何设置。
+2. 对 `<pr-url>` 做下面唤醒流程第 3 小步的绑定。绑定被拒或失败（比如 PR 所在仓库不是这个 checkout 的 origin、也没被用户的会话绑过，应用不认；或者用户在审批时拒绝）就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。
+3. 做唤醒流程的第 4、5 小步，但第 4 小步只查当前会话的 `auto_fix`、`auto_merge`。开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix 或自动合并，请去那里关掉，免得和 review 抢着改，或者 review 没做完、用户没确认就被合并（当前会话查不到别的会话的设置）。
+4. 已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。
 
 任务会话每结束一轮，应用会用 `<side-sessions-event>` 唤醒当前会话。每次被唤醒：
 
