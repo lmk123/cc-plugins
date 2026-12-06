@@ -42,6 +42,8 @@ allowed-tools:
 - `42` 或 `#42`
 - 当前仓库的 issue / PR 链接：`https://<主机>/<owner>/<repo>/issues/<n>` 或 `…/pull/<n>`，后面可以带 `/files`、`#issuecomment-…` 之类
 
+下面的 `<n>` 一律指不带 `#` 的纯数字，`Closes #<n>` 这类地方才不会拼出 `##42`。
+
 先定下要查的仓库 `<repo>`，写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`：
 
 - 链接：取链接里的主机和 `<owner>/<repo>`，它必须和 `git remote -v` 里某个远程的 URL 对得上（不区分 SSH / HTTPS 写法，忽略末尾的 `.git`）。对不上就告诉用户这不是当前仓库的 issue / PR，停下。
@@ -77,7 +79,7 @@ allowed-tools:
 
 ## 2. 等 PR 出来，绑定到当前会话
 
-**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定；第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix，请去那里关掉，免得和 review 抢着改（当前会话查不到别的会话的设置）。第 5 小步和后面记录 PR 信息、找远程照常做。
+**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定；第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix，请去那里关掉，免得和 review 抢着改（当前会话查不到别的会话的设置）。已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：再用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。第 5 小步和后面记录 PR 信息、找远程照常做。
 
 任务会话每结束一轮，应用会用 `<side-sessions-event>` 唤醒当前会话。每次被唤醒：
 
@@ -129,7 +131,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 - PR 链接、最终标题；PR 做了什么（几句话）
 - PR 现在的 head：`gh pr view <pr-url> --json headRefOid`，记作 `<confirmed-oid>`，在总结里写出它的短 SHA。用户确认的就是合并这个提交
 - 每一轮：发现几条、修了什么、没修的和理由、有没有改标题或描述
-- CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <pr-url>`）、能否合并；CI 失败或有冲突要标出来
+- CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <pr-url>`）、能否合并；CI 失败或有冲突要标出来。PR 还是草稿（`gh pr view <pr-url> --json isDraft`，PR 模式接手的 PR 可能是）也要标出来：草稿合并不了，请用户先在 PR 页面标为 Ready for review 再确认
 - 确认后将要做的事，逐项列出：
   - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork），优先用 merge commit，不允许再依次用 squash、rebase
   - 要归档的子会话（子会话名单里的全部会话），以及归档后还留在磁盘上的 worktree 一并删掉（有未提交改动的，应用会弹卡片让用户再确认一次；worktree 里被 git 忽略的文件，如 `.env`、依赖目录、构建产物，也会一起永久删掉）
