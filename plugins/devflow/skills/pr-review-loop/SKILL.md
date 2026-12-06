@@ -25,7 +25,7 @@ allowed-tools:
 
 参数：`$ARGUMENTS`
 
-参数为空时问用户要做什么任务，拿到再开始。参数先按第 0 步判断是任务描述、issue 还是已有的 PR。
+参数为空时问用户要做什么任务，拿到的回答就当作参数。参数（包括这样问来的）先按第 0 步判断是任务描述、issue 还是已有的 PR。
 
 用户输入这条命令就是要求：开子会话做任务、开 PR（参数是已有的 PR 时没有这两项）、把 PR 绑定到当前会话、再依次开三个子会话做 code review 并推送修复。这些都不用再问。**合并 PR 和清理必须等用户在当前会话里看过总结、明确同意后才做**。
 
@@ -40,13 +40,15 @@ allowed-tools:
 参数去掉首尾空白后，**整个**是下面之一时按编号处理，否则一律当任务描述，直接到第 1 步：
 
 - `42` 或 `#42`
+- `<owner>/<repo>#42`
 - 当前仓库的 issue / PR 链接：`https://<主机>/<owner>/<repo>/issues/<n>` 或 `…/pull/<n>`，后面可以带 `/files`、`#issuecomment-…` 之类
 
 下面的 `<n>` 一律指不带 `#` 的纯数字，`Closes #<n>` 这类地方才不会拼出 `##42`。
 
 先定下要查的仓库，记作 `<repo-ref>`：写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`。本步和第 1 步里的 `<owner>/<repo>` 只指 owner 和仓库名，不带主机：
 
-- 链接：取链接里的主机和 `<owner>/<repo>`，它必须和 `git remote -v` 里某个远程的 URL 对得上（不区分 SSH / HTTPS 写法，忽略末尾的 `.git`）。对不上就告诉用户这不是当前仓库的 issue / PR，停下。
+- 链接：取链接里的主机和 `<owner>/<repo>`，它必须和 `git remote -v` 里某个远程的 URL 对得上（不区分 SSH / HTTPS 写法，忽略末尾的 `.git`）。对不上就告诉用户这不是当前仓库的 issue / PR，停下。只有主机对不上、`<owner>/<repo>` 对得上时（比如远程用了 `~/.ssh/config` 里的主机别名，写成 `git@github-work:<owner>/<repo>.git`），问用户是不是同一个仓库，确认了再按链接里的主机往下做。
+- `<owner>/<repo>#<n>`：在 `git remote -v` 里找 `<owner>/<repo>` 对得上的远程，主机取它的（主机别名照上一条问用户真实主机）。找不到就告诉用户这不是当前仓库的 issue / PR，停下。
 - 纯编号：`gh repo view --json nameWithOwner,url` 取 gh 认定的默认仓库（任务会话的 `gh pr create` 也会开到这个仓库）。报错（比如 fork 里还没设默认仓库）就把报错告诉用户，请用户改给完整链接，停下。拿到后告诉用户一句按哪个仓库的 #n 处理，fork 场景下用户能看出是不是自己要的那个。
 
 链接里写的是 `/issues/` 还是 `/pull/` 不作数（GitHub 上 issue 和 PR 共用编号，PR 的 `/issues/<n>` 也能打开），一律按下面查。**必须先查 PR**：`gh issue view` 对 PR 号也会成功，把 PR 当成 issue 返回，先查 issue 就分不出来。
@@ -79,7 +81,7 @@ allowed-tools:
 
 ## 2. 等 PR 出来，绑定到当前会话
 
-**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定。绑定被拒或失败（比如 PR 所在仓库不是这个 checkout 的 origin、也没被用户的会话绑过，应用不认；或者用户在审批时拒绝）就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix，请去那里关掉，免得和 review 抢着改（当前会话查不到别的会话的设置）。已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：再用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。第 5 小步和后面记录 PR 信息、找远程照常做。
+**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定。绑定被拒或失败（比如 PR 所在仓库不是这个 checkout 的 origin、也没被用户的会话绑过，应用不认；或者用户在审批时拒绝）就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix 或自动合并，请去那里关掉，免得和 review 抢着改，或者 review 没做完、用户没确认就被合并（当前会话查不到别的会话的设置）。已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：再用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。第 5 小步和后面记录 PR 信息、找远程照常做。
 
 任务会话每结束一轮，应用会用 `<side-sessions-event>` 唤醒当前会话。每次被唤醒：
 
@@ -133,7 +135,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 - 每一轮：发现几条、修了什么、没修的和理由、有没有改标题或描述
 - CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <pr-url>`）、能否合并；CI 失败或有冲突要标出来。PR 还是草稿（`gh pr view <pr-url> --json isDraft`，PR 模式接手的 PR 可能是）也要标出来：草稿合并不了，请用户先在 PR 页面标为 Ready for review 再确认
 - 确认后将要做的事，逐项列出：
-  - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork），优先用 merge commit，不允许再依次用 squash、rebase
+  - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork；主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`，否则 gh 会去默认主机上查），优先用 merge commit，不允许再依次用 squash、rebase
   - 要归档的子会话（子会话名单里的全部会话），以及归档后还留在磁盘上的 worktree 一并删掉（有未提交改动的，应用会弹卡片让用户再确认一次；worktree 里被 git 忽略的文件，如 `.env`、依赖目录、构建产物，也会一起永久删掉）
   - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`。PR 模式下这个分支不是本流程建的，可能是 `develop` 这类长期分支或别人 fork 里的分支：单独列出来、单独问用户删不删，不算在「确认合并并清理」里，用户没明确说删就不删
   - 把本地 `<baseRefName>` 快进到 `<base-remote>` 上的最新提交：只在本地有这个分支、能快进、它最多被一个 worktree 检出、且那个 worktree 没有已跟踪文件的改动时做，否则跳过并说明原因。它被检出时（写出检出它的目录，通常是主 checkout），那个目录里的文件会跟着更新
