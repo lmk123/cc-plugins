@@ -44,21 +44,21 @@ allowed-tools:
 
 下面的 `<n>` 一律指不带 `#` 的纯数字，`Closes #<n>` 这类地方才不会拼出 `##42`。
 
-先定下要查的仓库 `<repo>`，写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`：
+先定下要查的仓库，记作 `<repo-ref>`：写成 `<owner>/<repo>`，主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`。本步和第 1 步里的 `<owner>/<repo>` 只指 owner 和仓库名，不带主机：
 
 - 链接：取链接里的主机和 `<owner>/<repo>`，它必须和 `git remote -v` 里某个远程的 URL 对得上（不区分 SSH / HTTPS 写法，忽略末尾的 `.git`）。对不上就告诉用户这不是当前仓库的 issue / PR，停下。
 - 纯编号：`gh repo view --json nameWithOwner,url` 取 gh 认定的默认仓库（任务会话的 `gh pr create` 也会开到这个仓库）。报错（比如 fork 里还没设默认仓库）就把报错告诉用户，请用户改给完整链接，停下。拿到后告诉用户一句按哪个仓库的 #n 处理，fork 场景下用户能看出是不是自己要的那个。
 
 链接里写的是 `/issues/` 还是 `/pull/` 不作数（GitHub 上 issue 和 PR 共用编号，PR 的 `/issues/<n>` 也能打开），一律按下面查。**必须先查 PR**：`gh issue view` 对 PR 号也会成功，把 PR 当成 issue 返回，先查 issue 就分不出来。
 
-1. `gh pr view <n> --repo <repo> --json number,url,state,title,body`：
+1. `gh pr view <n> --repo <repo-ref> --json number,url,state,title,body`：
    - 成功，`state` 是 `OPEN`：是开着的 PR，进入 **PR 模式**。把返回的 `url` 记作 `<pr-url>`，跳过第 1 步，直接从第 2 步开始。
    - 成功，`state` 是 `CLOSED` 或 `MERGED`：告诉用户这个 PR 已关闭 / 已合并（带上链接），停下。
    - 报错 `Could not resolve to a PullRequest with the number of <n>`：不是 PR，接着查第 2 条。
    - 其他报错（网络、认证、没有权限等）：把报错原样告诉用户，停下，不要往下猜。
-2. `gh issue view <n> --repo <repo> --json number,url,state,title,body`：
+2. `gh issue view <n> --repo <repo-ref> --json number,url,state,title,body`：
    - 成功：是 issue，进入 **issue 模式**，把返回的 `url` 记作 `<issue-url>`，按第 1 步开任务会话。`state` 是 `CLOSED` 时先告诉用户这个 issue 已关闭，问是否仍要做，用户说要做再开。
-   - 报错 `Could not resolve to an issue or pull request with the number of <n>`：告诉用户 `<repo>` 里没有 #n，停下。
+   - 报错 `Could not resolve to an issue or pull request with the number of <n>`：告诉用户 `<repo-ref>` 里没有 #n，停下。
    - 其他报错：同上，原样告诉用户，停下。
 
 ## 1. 开任务子会话
@@ -79,7 +79,7 @@ allowed-tools:
 
 ## 2. 等 PR 出来，绑定到当前会话
 
-**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定；第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix，请去那里关掉，免得和 review 抢着改（当前会话查不到别的会话的设置）。已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：再用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。第 5 小步和后面记录 PR 信息、找远程照常做。
+**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等：跳过下面第 1、2 小步，直接对 `<pr-url>` 做第 3 小步的绑定。绑定被拒或失败（比如 PR 所在仓库不是这个 checkout 的 origin、也没被用户的会话绑过，应用不认；或者用户在审批时拒绝）就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。第 4 小步只查当前会话的 `auto_fix`、`auto_merge`，开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix，请去那里关掉，免得和 review 抢着改（当前会话查不到别的会话的设置）。已有的 PR 还可能早在 GitHub 上开了自动合并（网页上或 `gh pr merge --auto` 开的，各会话的 `auto_merge` 未必反映），review 推送后 CI 一过就会被合并：再用 `gh pr view <pr-url> --json autoMergeRequest` 查，不是 `null` 就用 `gh pr merge <pr-url> --disable-auto` 关掉（会弹权限确认），关不掉就告诉用户，停下，不开 review。第 5 小步和后面记录 PR 信息、找远程照常做。
 
 任务会话每结束一轮，应用会用 `<side-sessions-event>` 唤醒当前会话。每次被唤醒：
 
@@ -135,7 +135,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 - 确认后将要做的事，逐项列出：
   - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork），优先用 merge commit，不允许再依次用 squash、rebase
   - 要归档的子会话（子会话名单里的全部会话），以及归档后还留在磁盘上的 worktree 一并删掉（有未提交改动的，应用会弹卡片让用户再确认一次；worktree 里被 git 忽略的文件，如 `.env`、依赖目录、构建产物，也会一起永久删掉）
-  - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`（PR 模式下这个分支不是本流程建的，同样写明，用户确认后才删）
+  - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查）、要删除的远程分支 `<head-remote>/<headRefName>`。PR 模式下这个分支不是本流程建的，可能是 `develop` 这类长期分支或别人 fork 里的分支：单独列出来、单独问用户删不删，不算在「确认合并并清理」里，用户没明确说删就不删
   - 把本地 `<baseRefName>` 快进到 `<base-remote>` 上的最新提交：只在本地有这个分支、能快进、它最多被一个 worktree 检出、且那个 worktree 没有已跟踪文件的改动时做，否则跳过并说明原因。它被检出时（写出检出它的目录，通常是主 checkout），那个目录里的文件会跟着更新
 
 然后问用户是否确认合并并清理。**用户明确同意之前什么都不做**。用户要求再改的，按要求处理：需要改代码就再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录），不跑 `code-review`，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「review 会话回报后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。核对通过后重新给总结（重新取 `<confirmed-oid>`）。
@@ -153,7 +153,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
    删不掉的（detached HEAD 不在 PR 里，用户在卡片上拒绝，`discard_kept_worktree` 被应用拒绝或加载不到（比如会话跑在 SSH / WSL 上），或 `git worktree remove` 被拒）：这个 worktree 和它的分支都留着，把路径、原因和当时 `status --short` 的输出列在汇报里，请用户自己处理。**不要**改用 `git worktree remove --force`（或 `-f -f`）、`git worktree unlock` 绕过去。
    删掉的 worktree 里被 git 忽略的文件（依赖目录、构建产物、`.env` 等）也一起删掉了，汇报时提一句。
 4. 删本地分支：第 3 小步没删掉 worktree 的会话，分支跳过不删，和 worktree 一起列给用户。对其余每个归档成功的子会话的分支，先 `git merge-base --is-ancestor <分支> <confirmed-oid>` 确认它的提交都已在 PR 里，是就 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不是就说明它有没进 PR 的提交，列给用户，问过再删。
-5. 删远程分支：`git ls-remote --heads <head-remote> <headRefName>` 还有输出（仓库没开合并后自动删分支）就 `git push <head-remote> --delete <headRefName>`，然后 `git fetch --prune <head-remote>`。
+5. 删远程分支：PR 模式下用户没明确同意删这个分支的，跳过这一小步。其余情况 `git ls-remote --heads <head-remote> <headRefName>` 还有输出（仓库没开合并后自动删分支）就 `git push <head-remote> --delete <headRefName>`，然后 `git fetch --prune <head-remote>`。
 6. 更新本地 base 分支：
    1. `git rev-parse --verify --quiet refs/heads/<baseRefName>` 没有输出，说明本地没有这个分支，跳过，不要新建。
    2. `git fetch <base-remote> refs/heads/<baseRefName>`，再 `git rev-parse FETCH_HEAD`，结果记作 `<base-new-oid>`。源端要写全 `refs/heads/`：只写分支名时，远程有同名 tag 会先匹配到 tag。后面一律用这个 SHA，不要到别的 worktree 里用 `FETCH_HEAD`：`FETCH_HEAD` 是每个 worktree 各自的，当前会话 fetch 后，别的 worktree 里的 `FETCH_HEAD` 还是它自己上次 fetch 的结果，甚至不存在。
