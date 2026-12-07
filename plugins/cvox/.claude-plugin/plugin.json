@@ -1,0 +1,69 @@
+{
+  "name": "cvox",
+  "version": "0.1.0",
+  "description": "语音提醒：出现权限确认框和任务完成时用系统语音播报，带上项目名；运行时 cvox-core 首次使用时从 GitHub 下载并校验",
+  "author": {
+    "name": "lmk123",
+    "url": "https://github.com/lmk123"
+  },
+  "repository": "https://github.com/lmk123/cc-plugins",
+  "license": "MIT",
+  "keywords": [
+    "voice",
+    "tts",
+    "notification",
+    "permission",
+    "hooks"
+  ],
+  "network": {
+    "hosts": [
+      "github.com",
+      "release-assets.githubusercontent.com"
+    ]
+  },
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "播报语言",
+      "description": "auto 跟随系统语言；也可固定为 en、zh-cn、ja、ko",
+      "options": [
+        "auto",
+        "en",
+        "zh-cn",
+        "ja",
+        "ko"
+      ],
+      "default": "auto"
+    },
+    "permission_enabled": {
+      "type": "boolean",
+      "title": "权限确认时播报",
+      "description": "出现权限确认框时语音提醒",
+      "default": true
+    },
+    "permission_message": {
+      "type": "string",
+      "title": "权限确认的播报内容",
+      "description": "留空用所选语言的内置文案；{project} 会换成项目名",
+      "default": ""
+    },
+    "stop_enabled": {
+      "type": "boolean",
+      "title": "任务完成时播报",
+      "description": "Claude 做完、等你回复时语音提醒",
+      "default": true
+    },
+    "stop_message": {
+      "type": "string",
+      "title": "任务完成的播报内容",
+      "description": "留空用所选语言的内置文案；{project} 会换成项目名",
+      "default": ""
+    },
+    "debug": {
+      "type": "boolean",
+      "title": "调试日志",
+      "description": "把收到的每个事件和出错原因记到 ~/.claude/plugins/data/cvox-lmk123/debug.log",
+      "default": false
+    }
+  }
+}

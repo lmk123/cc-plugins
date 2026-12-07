@@ -66,6 +66,7 @@ claude plugin marketplace update lmk123
 | [lean-context](plugins/lean-context) | 只把 Claude 不知道就会做错的结论记进项目：单个文件的写成紧贴代码的短注释，多个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md；经过、历史、实测流水留给 commit 和 PR；兼容 monorepo 与单仓库 |
 | [devflow](plugins/devflow) | 只能由用户用斜杠命令主动调用的 skill 合集，Claude 不会自行触发 |
 | [lmk-market](plugins/lmk-market) | 针对 lmk123 市场本身的 skill 合集：换环境后检查本市场的插件装好没有；在用插件卡壳、绕路的对话里复盘问题，把通用的改进写回 cc-plugins 仓库并开 PR |
+| [cvox](plugins/cvox) | 语音提醒：出现权限确认框和任务完成时用系统语音播报，带上项目名；运行时 cvox-core 首次使用时从 GitHub 下载并校验 |
 
 ## 目录结构
 
@@ -73,6 +74,7 @@ claude plugin marketplace update lmk123
 .
 ├── .claude-plugin/
 │   └── marketplace.json        # 市场清单，列出所有插件
+├── scripts/                    # 仓库维护脚本，不随插件分发
 └── plugins/
     └── <plugin-name>/
         ├── .claude-plugin/
