@@ -1,0 +1,18 @@
+{
+  "name": "webext",
+  "version": "0.1.0",
+  "description": "浏览器扩展开发相关的 skill 合集：发布新版本并提交 Chrome 网上应用店审核",
+  "author": {
+    "name": "lmk123",
+    "url": "https://github.com/lmk123"
+  },
+  "repository": "https://github.com/lmk123/cc-plugins",
+  "license": "MIT",
+  "keywords": [
+    "browser-extension",
+    "webextension",
+    "chrome-web-store",
+    "release",
+    "chrome-devtools"
+  ]
+}
