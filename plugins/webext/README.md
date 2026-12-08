@@ -15,7 +15,7 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `/webext:release [版本号或补充说明]` | 发布新版本：升版本号、跑检查、打包、打 tag 并创建 GitHub release；再打开专用 Chrome profile，通过 chrome-devtools MCP 把软件包、商品详情、截图和隐私权表单提交到 Chrome 网上应用店审核；提交后下载商店签名的 crx 附到 release。只能由你输入命令调用 |
+| `/webext:release [版本号或补充说明]` | 发布新版本：升版本号、跑检查、打包、打 tag 并创建 GitHub release；再通过专用 Chrome profile 和 chrome-devtools MCP 把软件包、商品详情、截图和隐私权表单提交到 Chrome 网上应用店审核；提交后下载商店签名的 crx 附到 release。只能由你输入命令调用 |
 
 ## release
 
