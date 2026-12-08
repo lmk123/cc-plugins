@@ -22,9 +22,10 @@
 
 ## Chrome 网上应用店
 
-- Chrome profile 目录：`<例如 ~/.cache/chrome-web-store-profile>`
+- Chrome profile 目录：`<例如 $HOME/.cache/chrome-web-store-profile>`
 - 发布者 ID：`<发布者 ID>`
 - 商品 ID：`<商品 ID>`
+- 审核通过后：`<自动发布（后台默认）/ 手动发布>`
 
 ### 商品详情
 

@@ -8,7 +8,7 @@ allowed-tools:
   - Bash(git log:*)
   - Bash(git describe:*)
   - Bash(git tag --list:*)
-  - Bash(git grep:*)
+  - Bash(git grep -n '"version"')
   - Bash(git diff:*)
   - Bash(git remote -v)
   - Bash(gh release list:*)
@@ -17,6 +17,7 @@ allowed-tools:
   - Bash(unzip -p:*)
   - Bash(file:*)
   - Bash(curl -s http://127.0.0.1:9222/json/version)
+  - Bash(pgrep -f:*)
   - mcp__chrome-devtools__list_pages
   - mcp__chrome-devtools__take_snapshot
   - mcp__chrome-devtools__take_screenshot
@@ -27,7 +28,7 @@ allowed-tools:
 
 整个流程分两段：仓库内（版本号、检查、打包、tag、GitHub release），以及 Chrome 网上应用店开发者后台（上传、更新详情、提交审核、下载签名的 crx）。
 
-调用参数：`$ARGUMENTS`（可能为空）。写了版本号就用它；写了只做其中一段的（例如只提交商店），跳过另一段。
+调用参数：`$ARGUMENTS`（可能为空）。写了版本号就用它；写了只做其中一段的（例如只提交商店），跳过另一段。只做商店那段时，仍要确认给 Chrome 的 zip 在、`unzip -p <zip> manifest.json | grep '"version"'` 读出的就是要提交的版本号；没有或不对，先照配置跑打包命令（第 2 段第 3 步）。
 
 ## 0. 读项目配置
 
@@ -36,9 +37,10 @@ allowed-tools:
 - 没有这个文件（第一次在这个项目里用）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草。
   - 能从仓库里查到的自己填：`git grep -n '"version"'` 找版本号所在文件，`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案。
   - 项目里已有别的发布说明（项目自己的 release skill、CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
-  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。发布者 ID 和商品 ID 可以先空着，第 3 段打开后台后从地址栏读。
+  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。发布者 ID 和商品 ID 可以先空着，第 3 段打开后台后再定：在后台的商品列表里按 manifest 里的扩展名找到这个商品，给用户确认是它，再从地址栏读出两个 ID 写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
+- 这次要做第 3 段的，读完配置就先照第 3 段「打开专用 profile」的第 1 步确认 chrome-devtools MCP 可用。不可用就在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。
 
 ## 1. 先问用户
 
@@ -50,13 +52,13 @@ allowed-tools:
 2. **检查**：跑配置里的检查命令，要跑两分钟以上的放后台。有失败就停下告诉用户，不带着失败往下发。
 3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令。
    - `unzip -l <zip>` 确认 `manifest.json` 在 zip 根目录，`unzip -p <zip> manifest.json | grep '"version"'` 确认是新版本号。
-   - 商店图片用 `file` 确认是 `8-bit/color RGB`，不能是 `RGBA`：商店拒收带 alpha 通道的图。尺寸：截图 1280×800 或 640×400，小型宣传图块 440×280，顶部宣传图块 1400×560。
+   - 商店拒收带 alpha 通道的图：PNG 用 `file` 确认是 `8-bit/color RGB`，不能是 `RGBA`；JPEG 没有 alpha，不用查这一项。尺寸：截图 1280×800 或 640×400，小型宣传图块 440×280，顶部宣传图块 1400×560。
    - 商店每种语言最多 5 张截图。多了就改生成截图的脚本或配置，不要上传时随手丢掉某一张。
 4. **其他浏览器的包**（配置里有的）：照配置打包，作为 release 附件。
-5. **提交、打 tag、推送**：照配置的提交信息和 tag 格式提交，`git tag -a <tag> -m "<标题>"`，再 `git push <远程> <分支> <tag>`。配置写的是开 PR 的，先开 PR，等用户合并后在合并进去的提交上打 tag 再推。
+5. **提交、打 tag、推送**：照配置的提交信息和 tag 格式提交，`git tag -a <tag> -m "<tag 说明>"`，再 `git push --atomic <远程> <分支> <tag>`（分支被拒时 tag 也不推上去）；被拒就停下告诉用户，不要强推。配置写的是开 PR 的，先开 PR，等用户合并后在合并进去的提交上打 tag，再 `git push <远程> <tag>`。
 6. **GitHub release**（项目用 GitHub release 的）：先在 scratchpad 里写好 release notes，再 `gh release create <tag> --title "<标题>" --notes-file <notes> <附件>`。格式照配置，配置没写就照上一个 release（`gh release view <上一个 tag>`）。
    - 新增权限要专门说明：更新时浏览器会要求用户确认新权限。
-   - 写上商店链接 `https://chromewebstore.google.com/detail/<商品 ID>`，并注明这个版本正在审核。
+   - 写上商店链接 `https://chromewebstore.google.com/detail/<商品 ID>`。这时还没提交审核，先不写「正在审核」，第 3 段提交成功后在第 4 段补上。
 
 ## 3. Chrome 网上应用店
 
@@ -73,17 +75,22 @@ allowed-tools:
    }
    ```
 
-2. `curl -s http://127.0.0.1:9222/json/version` 已经有输出的，说明端口被占了：用 `ps -ax -o command | grep -- '--user-data-dir=<profile 目录>'` 看是不是专用 profile 那个 Chrome。是就跳过第 3 步直接用；不是就请用户关掉占着端口的那个 Chrome，再往下走。
-3. 用配置里的 profile 目录（配置没写就用 `$HOME/.cache/chrome-web-store-profile`）启动 Chrome。macOS：
+2. 定下 profile 目录：用配置里的，配置没写就用 `$HOME/.cache/chrome-web-store-profile`；开头是 `~` 的换成 `$HOME`。下面的命令都把它放在双引号里：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
+3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。
+   - `curl -s http://127.0.0.1:9222/json/version` 有输出，说明端口被占了。`pgrep -f -- "--remote-debugging-port=9222 --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
+   - 端口没被占，但 `pgrep -f -- "--user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开调试端口的 Chrome 打开着。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
+4. 用这个 profile 目录启动 Chrome。macOS：
 
    ```bash
    open -na "Google Chrome" --args --remote-debugging-port=9222 --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
    ```
 
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
-4. 用 `curl -s http://127.0.0.1:9222/json/version` 等它起来，再用 `list_pages` 连上、选中后台那一页。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+5. 用 `curl -s http://127.0.0.1:9222/json/version` 等它起来，再用 `list_pages` 连上、选中后台那一页。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 
 后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。后台里还没有这个商品的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
+
+上传前先看 `edit/status`：上一个版本还在「待审核」的，要先取消那次审核才能上传新的软件包。停下把状态告诉用户，由用户决定要不要取消，不要自己点「取消审核」。
 
 ### 操作要点
 
@@ -108,7 +115,7 @@ allowed-tools:
    - 数据使用的勾选和声明是对商店的承诺，以项目里记的为准；没记的问用户，不要自己判断。
    - 改完保存草稿。
 4. **提交**：点“提请审核”。这个按钮只在商品详情、隐私权等页的顶部，“文件包”页没有。
-   - 确认框里“通过审核后自动发布”默认是勾选的，配置没另外说明就保持不变，点“提交审核”。
+   - 确认框里“通过审核后自动发布”默认是勾选的。配置没写或写的是自动发布，就保持勾选；写了审核通过后手动发布的，取消勾选。再点“提交审核”。
    - 又弹出“发布将被推迟……深入审核”的（宽泛的主机权限等会触发）：配置里写明了这是预期的，就直接点“提请审核”；没写的把提示原文给用户看，问要不要继续。
    - 最后状态应显示“待审核”。
 5. **下载商店签名的 crx**（提交后马上就能下，不用等审核通过）：
@@ -123,6 +130,6 @@ allowed-tools:
 
 ## 4. 收尾
 
-- release notes 里还没有商店链接的，用 `gh release edit <tag> --notes-file <notes>` 补上。
+- 项目用 GitHub release 的，用 `gh release edit <tag> --notes-file <notes>` 更新 release notes：提交审核成功的，注明这个版本正在 Chrome 网上应用店审核；还没有商店链接的一起补上。
 - 过程中改了仓库文件（截图脚本、隐私权答案、`.claude/webext-release.md`），按项目规范检查后提交。这次发现配置缺了或过时的（新的深入审核原因、新加的语言），同一次提交里改掉。
 - 告诉用户：商店状态（待审核、是否走深入审核）、release 地址和附件，以及这次没做的事（其他浏览器的商店没有自动上架，要手动上传）。
