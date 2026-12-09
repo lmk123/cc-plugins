@@ -95,7 +95,7 @@ allowed-tools:
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。
    - `curl -s http://127.0.0.1:<端口>/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
-   - 端口没被占，但 `pgrep -f -- "[-]-user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开这个端口的 Chrome 打开着（没开调试端口，或者是别的项目用另一个端口开的）。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
+   - 端口没被占，但 `pgrep -f -l -- "[-]-user-data-dir=<profile 目录>"` 匹配到了 Chrome 的进程（chrome-devtools-mcp 的参数也能写成 `--user-data-dir`，匹配到的 node、npm 进程不算）：这个 profile 被一个没开这个端口的 Chrome 打开着（没开调试端口，或者是别的项目用另一个端口开的）。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
 4. 用这个 profile 目录启动 Chrome。macOS：
 
    ```bash
@@ -105,7 +105,7 @@ allowed-tools:
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
 5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 
-后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。切换后地址栏里带着标识账号的参数（例如 `authuser=1`）的，后面自己拼的后台地址和下载 crx 的链接都带上同样的参数，不然可能又按默认账号打开。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
+后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。打开配置里的编辑页提示没有权限、跳到了别的发布者，或者商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。切换后地址栏里带着标识账号的参数（例如 `authuser=1`）的，后面自己拼的后台地址和下载 crx 的链接都带上同样的参数，不然可能又按默认账号打开。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
 
 第 0 段先看一次 `edit/status`，上传前再看一次：上一个版本还在「待审核」的，要先取消那次审核才能上传新的软件包。停下把状态告诉用户，由用户决定要不要取消，不要自己点「取消审核」。上一个版本已通过审核、还没发布的（设成手动发布时会出现），也停下告诉用户，问要不要先发布那一版。
 
