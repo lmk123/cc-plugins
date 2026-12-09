@@ -18,6 +18,12 @@ allowed-tools:
   - Bash(file:*)
   - Bash(curl -s http://127.0.0.1:*/json/version)
   - Bash(pgrep -f:*)
+  - Bash(claude mcp list)
+  - Bash(claude mcp get:*)
+  - mcp__chrome-webstore__list_pages
+  - mcp__chrome-webstore__take_snapshot
+  - mcp__chrome-webstore__take_screenshot
+  - mcp__chrome-webstore__wait_for
   - mcp__chrome-devtools__list_pages
   - mcp__chrome-devtools__take_snapshot
   - mcp__chrome-devtools__take_screenshot
@@ -71,18 +77,19 @@ allowed-tools:
 
 后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具（`mcp__<服务器名>__<工具>`）。
 
-1. 选定 MCP 服务器。名字不限：在当前会话里有工具的 MCP 服务器中，找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`），逐个看参数：
+1. 选定 MCP 服务器。名字不限：找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`）。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__<服务器名>__list_pages` 等它连上，再下结论。逐个看参数：
    - 带 `--browser-url`（或 `-u`）的：它连本机已经开着调试端口的 Chrome，最合适。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
    - 没带的：它会自己启动 Chrome，只有 `--userDataDir` 正好是第 2 步的 profile 目录时能用，登录状态在那个目录里。这时跳过第 3 步的端口检查、第 4 步和第 5 步的 curl，第一次调用它的工具时它自己启动 Chrome；第 3 步第二条 pgrep 有输出的（profile 被别的 Chrome 开着），先请用户关掉。带 `--isolated`（临时 profile，登录留不住）的不能用；带 `--headless` 的没有窗口给用户登录，还没登录过就不能用。
    - 带 `--wsEndpoint` 的不能用：地址里的浏览器 ID 每次启动 Chrome 都会变，配死在配置里连不上新启动的 Chrome。
-   - 一个能用的都没有：停下，告诉用户在项目的 `.mcp.json` 里另加一项（名字不和已有的重名），重启 Claude Code 后再调用本 skill。已有的那项不要改，项目里别的用法可能靠它自己启动 Chrome；也不要替用户改 MCP 配置。
+   - 一个能用的都没有：问用户可不可以给这个项目加一个本地作用域的服务器（只对这个用户、这个项目目录生效，存在 `~/.claude.json`，不进 git），用户同意了再跑下面这条。`chrome-webstore` 这个名字已被占用的换一个。不改 `.mcp.json`，也不改已有的服务器：项目里别的用法可能靠它们自己启动 Chrome。
 
-   ```json
-   "chrome-webstore": {
-     "command": "npx",
-     "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]
-   }
-   ```
+     ```bash
+     claude mcp add chrome-webstore -- npx chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222
+     ```
+
+     当前会话用不上新加的服务器，要换一个会话接着做。这时还在第 0 段，仓库没动，新会话从头调用本 skill 就行：
+     - 有 `start_session` 工具的（Claude 桌面 app）：在同一个文件夹开新会话（`use_worktree: false`：本地作用域按文件夹路径区分，换了 worktree 就读不到）。提示词写「调用 `/webext:release <这次的参数>`」，再写明：第 0 段已经改了哪些文件（它们算第 0 段的改动，随发版提交）；新服务器的工具要先用 ToolSearch 搜 `mcp__<新加的服务器名>__list_pages` 等它连上。开好后告诉用户去那个会话，这个会话停下。
+     - 没有的：请用户新开一个会话（或重启 Claude Code）再调用本 skill。
 
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。

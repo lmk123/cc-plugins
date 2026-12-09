@@ -32,20 +32,15 @@
 
 ### 准备
 
-- **chrome-devtools MCP**：会话里要有一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器，名字不限。skill 会读项目里已有的配置，挑能连上专用 profile 的那个：带 `--browser-url` 的用它的端口，没带的要 `--userDataDir` 指向下面的 profile 目录。一个能用的都没有时，skill 会停下告诉你怎么加，例如在 `.mcp.json` 里另加一项（已有的那项别改，别的用法可能靠它自己启动 Chrome）：
+- **chrome-devtools MCP**：要用一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器，不用提前配。skill 会先找项目里已有的、能连上专用 profile 的那个：带 `--browser-url` 的用它的端口，没带的要 `--userDataDir` 指向下面的 profile 目录。一个能用的都没有时，它会问你可不可以给这个项目加一个本地作用域的 `chrome-webstore`：
 
-  ```json
-  {
-    "mcpServers": {
-      "chrome-webstore": {
-        "command": "npx",
-        "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]
-      }
-    }
-  }
+  ```bash
+  claude mcp add chrome-webstore -- npx chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222
   ```
 
-  skill 只预先放行了名叫 `chrome-devtools` 的服务器的只读工具（权限规则的服务器名不能用通配）；用别的名字的，查看页面时也会弹权限确认。
+  本地作用域只对你、只对这个项目目录生效，存在 `~/.claude.json`，不进 git；`.mcp.json` 和已有的服务器都不动。加好后，在桌面 app 里它会在同一个文件夹开一个新会话接着发布；在 CLI 里会请你新开会话再调用。
+
+  skill 预先放行了 `chrome-webstore` 和 `chrome-devtools` 这两个名字的只读工具（权限规则的服务器名不能用通配）；用别的名字的，查看页面时也会弹权限确认。
 
 - **专用 Chrome profile**：skill 会用单独的 profile 目录 `~/.cache/chrome-web-store-profile` 开一个带远程调试端口的 Chrome，所有项目共用这一个。第一次要你自己在那个窗口里登录开发者账号，之后各项目都不用再登录；项目在别的 Google 账号下的，在同一个窗口里切换或添加账号。
 
