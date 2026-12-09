@@ -18,6 +18,12 @@ allowed-tools:
   - Bash(file:*)
   - Bash(curl -s http://127.0.0.1:9222/json/version)
   - Bash(pgrep -f:*)
+  - Bash(claude mcp list)
+  - Bash(claude mcp get:*)
+  - mcp__chrome-webstore__list_pages
+  - mcp__chrome-webstore__take_snapshot
+  - mcp__chrome-webstore__take_screenshot
+  - mcp__chrome-webstore__wait_for
   - mcp__chrome-devtools__list_pages
   - mcp__chrome-devtools__take_snapshot
   - mcp__chrome-devtools__take_screenshot
@@ -36,13 +42,14 @@ allowed-tools:
 
 项目特有的信息（版本号所在文件、检查和打包命令、商品 ID、各语言的说明和截图、隐私权答案……）记在项目根目录的 `.claude/webext-release.md`，以它为准；下文说「照配置」的地方都指它。
 
-- 没有这个文件（第一次在这个项目里用）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草。
-  - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案。
+- 没有这个文件（第一次在这个项目里用），文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项），或者记了说明文件、隐私权答案却没有「商店材料目录」（旧版模板没有这一项）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草或补全。
+  - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案，以及它们所在的目录（商店材料目录）。
   - 项目里已有别的发布说明（项目自己的 release skill、CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
-  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。发布者 ID 和商品 ID 可以先空着，等下面打开后台时再定：在后台的商品列表里按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找到这个商品，给用户确认是它，再从地址栏读出两个 ID 写回配置。
+  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等第 3 段「打开专用 profile」第 6 步打开后台时再定、写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
-- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 5 步确认 chrome-devtools MCP 可用并打开后台，定下发布者 ID 和商品 ID（配置里空着的照上面的办法找），再照那一节后面两段确认后台有这个商品、看 `edit/status`。MCP 不可用、后台没有这个商品、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
+- 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。写的不是共用的那个目录的，告诉用户原来的目录以后不用了，第一次要在共用 profile 里重新登录。
+- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 6 步选定 chrome-devtools-mcp 服务器、打开后台、确认账号和商品，再照第 6 步的地址模板打开 `edit/status` 看状态（见那一节最后一段）。MCP 不可用、第 6 步停下的、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
 
 ## 1. 检查仓库、问版本号
 
@@ -54,8 +61,9 @@ allowed-tools:
 
 1. **版本号**：照配置把列出的文件一起改（manifest 里有 `version_name` 的也改，下面的 grep 查不到它），再用 `git grep -n '"version"' -- ':!*package-lock.json'` 核对没有漏的。有 package-lock.json 的，根包的版本也跟着改，顶层的 `version` 和 `packages[""].version` 两处都要改。
 2. **检查**：跑配置里的检查命令，要跑两分钟以上的放后台。有失败就停下告诉用户，不带着失败往下发。
-3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令。
+3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令；商店图片另有生成命令的，接着跑它。
    - `unzip -l <zip>` 确认 `manifest.json` 在 zip 根目录，`unzip -p <zip> manifest.json | grep '"version"'` 确认是新版本号。
+   - 同一份 `unzip -l` 里也不能有配置里「商店材料目录」下的文件。zip 里的路径从被打包的目录算起，例如材料目录 `extension/store/` 在打包 `extension/` 时是 zip 里的 `store/…`。有的话停下告诉用户：它们会随包传到商店，补救办法见 `/webext:store-assets` 第 0 段「材料放哪」（把材料目录挪到被打包的目录外面，或在打包命令里排除它）。照用户定的改好后重新打包，再从这一步查起。
    - 商店拒收带 alpha 通道的图：PNG 用 `file` 确认是 `8-bit/color RGB`，不能是 `RGBA`；JPEG 没有 alpha，不用查这一项。尺寸：截图 1280×800 或 640×400，小型宣传图块 440×280，顶部宣传图块 1400×560。
    - 商店每种语言最多 5 张截图。多了就改生成截图的脚本或配置，不要上传时随手丢掉某一张。
 4. **其他浏览器的包**（配置里有的）：照配置打包，作为 release 附件。
@@ -68,31 +76,41 @@ allowed-tools:
 
 ### 打开专用 profile
 
-后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools MCP 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是它的工具。
+后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具（`mcp__<服务器名>__<工具>`）。
 
-1. 确认当前会话里有 chrome-devtools MCP 的工具，并且它连的是 `http://127.0.0.1:9222`（看项目 `.mcp.json` 或 `claude mcp get <服务器名>` 里的 `--browser-url` 参数）。没有就停下，告诉用户在项目的 `.mcp.json` 里加上下面这项，重启 Claude Code 后再调用本 skill：
+1. 选定 MCP 服务器。名字不限：找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`）。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__<服务器名>__list_pages` 等它连上，再下结论；一直等不到的（项目 `.mcp.json` 里的还没批准、被禁用或连不上）算不能用。逐个看参数：
+   - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
+   - 地址指向别的机器（容器宿主、远程机）的不能用：下面在本机启动的 Chrome 它连不上。
+   - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`、`--password-store=basic`，cookie 换了一把密钥加密，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
+   - 带 `--wsEndpoint` 的不能用：地址里的浏览器 ID 每次启动 Chrome 都会变，配死在配置里连不上新启动的 Chrome。
+   - 一个能用的都没有：问用户可不可以给这个项目加一个本地作用域的服务器（只对这个用户、这个项目目录生效，存在 `~/.claude.json`，不进 git），用户同意了再跑下面这条。`chrome-webstore` 这个名字已被占用的换一个。不改 `.mcp.json`，也不改已有的服务器：项目里别的用法可能靠它们自己启动 Chrome。
 
-   ```json
-   "chrome-devtools": {
-     "command": "npx",
-     "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]
-   }
-   ```
+     ```bash
+     claude mcp add chrome-webstore -- npx chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222
+     ```
 
-2. 定下 profile 目录：用配置里的，配置没写就用 `$HOME/.cache/chrome-web-store-profile`；开头是 `~` 的换成 `$HOME`。下面的命令都把它放在双引号里：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
+     当前会话用不上新加的服务器，要换一个会话接着做。这时还在第 0 段，仓库没动，新会话从头调用本 skill 就行：
+     - 有 `start_session` 工具的（Claude 桌面 app）：在同一个文件夹开新会话（`context: "fresh"`、`use_worktree: false`：本地作用域按文件夹路径区分，换了 worktree 就读不到）。提示词写「调用 `/webext:release <这次的参数>`」，再写明：第 0 段已经改了哪些文件（它们算第 0 段的改动，随发版提交）；新服务器的工具要先用 ToolSearch 搜 `mcp__<新加的服务器名>__list_pages` 等它连上。`background` 写明这是接着用户调用的 `/webext:release` 开的会话、用户已经同意加这个服务器，至少 80 个字（太短会被拒）。开好后告诉用户去那个会话，这个会话停下。
+     - 没有的：请用户新开一个会话（或重启 Claude Code）再调用本 skill。
+
+2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。
-   - `curl -s http://127.0.0.1:9222/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=9222 --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
-   - 端口没被占，但 `pgrep -f -- "[-]-user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开调试端口的 Chrome 打开着。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
+   - `curl -s http://127.0.0.1:<端口>/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
+   - 端口没被占，但 `pgrep -f -l -- "[-]-user-data-dir=<profile 目录>"` 匹配到了 Chrome 的进程（chrome-devtools-mcp 的参数也能写成 `--user-data-dir`，匹配到的 node、npm 进程不算）：这个 profile 被一个没开这个端口的 Chrome 打开着（没开调试端口，或者是别的项目用另一个端口开的）。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
 4. 用这个 profile 目录启动 Chrome。macOS：
 
    ```bash
-   open -na "Google Chrome" --args --remote-debugging-port=9222 --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
+   open -na "Google Chrome" --args --remote-debugging-port=<端口> --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
    ```
 
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
-5. 用 `curl -s http://127.0.0.1:9222/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+6. **确认账号和商品**。后台有没有这个商品只在这一步判断，下文不再另判。profile 是各项目共用的，登录着的可能是别的项目的 Google 账号。
+   - 打开商品列表：配置里有发布者 ID 的打开 `https://chrome.google.com/webstore/devconsole/<发布者 ID>`，还没有的就看第 5 步那一页。在列表里找配置里的商品 ID；商品 ID 空着的，按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找，找到后给用户确认是它。配置里空着的 ID，点进这个商品后从地址栏读出来写回配置（列表页的地址里只有发布者 ID）。
+   - 列表里没有的（提示没有权限、跳到了别的发布者也算），一律先当成账号不对：把当前登录的账号告诉用户，请用户**自己在那个窗口里**切换或添加账号（同一个账号下有多个发布者的，也可能要在后台切换发布者）。切好后就在用户切过去的那一页上再找一次；要重新打开列表的，带上这时地址栏里标识账号的参数（见下一条），不然又按默认账号打开。用户确认账号和发布者都没错、还是没有的（从没上架过），停下请用户先在后台新建商品：本 skill 只发布已有商品的新版本。
+   - 找到后从地址栏读一次标识账号的参数（例如 `authuser=1`），没有就留空。下文自己拼的后台地址（编辑页、下载 crx 的链接）一律照这个模板：`https://chrome.google.com/webstore/<路径>`，账号参数不空的接在末尾（`<路径>` 里已经有 `?` 的用 `&` 接，没有的用 `?`；已经带着它的不重复加）。不带的话，登录了多个账号时会按默认账号打开。第一次照模板打开编辑页又提示没有权限、跳到别的发布者的，说明账号参数没读对：停下把这时的地址和找到商品时的地址栏给用户看，不要换着写法猜。
 
-后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。后台里还没有这个商品的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
+后台的编辑页是 `devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`，完整地址照上面第 6 步的模板拼。同一个账号下可能还有别的扩展，只动配置里的那个商品。
 
 第 0 段先看一次 `edit/status`，上传前再看一次：上一个版本还在「待审核」的，要先取消那次审核才能上传新的软件包。停下把状态告诉用户，由用户决定要不要取消，不要自己点「取消审核」。上一个版本已通过审核、还没发布的（设成手动发布时会出现），也停下告诉用户，问要不要先发布那一版。
 
@@ -114,7 +132,8 @@ allowed-tools:
      - 上传截图：对“全球通用的屏幕截图 * 将图片拖放到此处”或“以当地语言显示的屏幕截图 * 将图片拖放到此处”的 uid 调用 `upload_file`，**每次一张**，按编号顺序传。报 “could not accept the file” 通常是上一张还在处理：等这一组的“移除图片 屏幕截图”按钮数量到位再重传。
      - 传完截屏核对一遍顺序，然后保存草稿。
    - 宣传图块是全球通用的，只有图上的内容变了才需要换。
-3. **隐私权**（`edit/privacy`）：对照配置里的隐私权答案逐项核对：单一用途、每个权限的理由、主机权限的理由、是否使用远程代码、数据使用的勾选和三条声明。可以把页面上所有 textarea 的值用 `evaluate_script` 存成 json，再在本地逐条比对。
+   - 隐私权答案文件里记了类别、官方网址、首页网址、支持网址的，和这页上的对不上就照着改，再保存草稿。
+3. **隐私权**（`edit/privacy`）：对照配置里的隐私权答案逐项核对：单一用途、每个权限的理由、主机权限的理由、是否使用远程代码、数据使用的勾选和三条声明、隐私权政策网址。可以把页面上所有 textarea 的值用 `evaluate_script` 存成 json，再在本地逐条比对。
    - 这次 manifest 新增了权限的，后台会多出对应的理由栏：起草理由给用户确认，填好后写回项目里的答案文件。
    - 数据使用的勾选和声明是对商店的承诺，以项目里记的为准；没记的问用户，不要自己判断。
    - 改完保存草稿。
@@ -123,7 +142,7 @@ allowed-tools:
    - 又弹出“发布将被推迟……深入审核”的（宽泛的主机权限等会触发）：配置里写明了这是预期的，就直接点“提请审核”；没写的把提示原文给用户看，问要不要继续。
    - 最后状态应显示“待审核”。
 5. **下载商店签名的 crx**（提交后马上就能下，不用等审核通过）：
-   - “文件包”页“草稿”一栏的“CRX 文件 → main.crx”链接（`https://chrome.google.com/webstore/download/<商品 ID>/revision/<修订号>/package/main/crx/3`）就是商店为这次提交签好的安装包，比上传的 zip 多出 `_metadata/`。链接要登录，所以在后台页里用 `evaluate_script` 带 `credentials: 'include'` 去 `fetch`，用 `FileReader.readAsDataURL` 把字节转成 base64（`String.fromCharCode(...bytes)` 遇到几百 KB 以上的文件会栈溢出），去掉结果开头到逗号为止的 `data:…;base64,` 前缀再返回，`filePath` 写到构建输出目录下的临时 json，再在本地解码成配置里写的 crx 文件名（没写就把 zip 文件名的 `.zip` 换成 `-chromewebstore.crx`，放在 zip 旁边），删掉临时 json。
+   - “文件包”页“草稿”一栏的“CRX 文件 → main.crx”链接（路径是 `download/<商品 ID>/revision/<修订号>/package/main/crx/3`，修订号从这个链接读）就是商店为这次提交签好的安装包，比上传的 zip 多出 `_metadata/`。链接要登录，所以照「打开专用 profile」第 6 步的模板拼出地址，在后台页里用 `evaluate_script` 带 `credentials: 'include'` 去 `fetch`，用 `FileReader.readAsDataURL` 把字节转成 base64（`String.fromCharCode(...bytes)` 遇到几百 KB 以上的文件会栈溢出），去掉结果开头到逗号为止的 `data:…;base64,` 前缀再返回，`filePath` 写到构建输出目录下的临时 json，再在本地解码成配置里写的 crx 文件名（没写就把 zip 文件名的 `.zip` 换成 `-chromewebstore.crx`，放在 zip 旁边），删掉临时 json。
    - 核对：文件头是 `Cr24`，`unzip -p <crx> manifest.json | grep '"version"'` 是新版本号（unzip 会警告开头有多余字节，不影响）。
    - 不要用公开下载地址 `clients2.google.com/service/update2/crx?...`：它不用登录，但只给已发布的版本，审核通过前拿到的还是旧版。
    - 项目用 GitHub release 的，`gh release upload <tag> <crx>` 附到 release；第 4 段改 release notes 时在安装一节加一句：这是经 Chrome 网上应用店签名的安装包。
