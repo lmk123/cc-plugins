@@ -45,11 +45,11 @@ allowed-tools:
 - 没有这个文件（第一次在这个项目里用），或者文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草或补全。
   - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案。
   - 项目里已有别的发布说明（项目自己的 release skill、CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
-  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等下面打开后台时再定：在后台的商品列表里按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找到这个商品，给用户确认是它，再从地址栏读出两个 ID 写回配置。
+  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等第 3 段第 6 步打开后台时再定、写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
 - 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。写的不是共用的那个目录的，告诉用户原来的目录以后不用了，第一次要在共用 profile 里重新登录。
-- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 5 步选定 chrome-devtools-mcp 服务器并打开后台，定下发布者 ID 和商品 ID（配置里空着的照上面的办法找），再照那一节后面两段确认后台有这个商品、看 `edit/status`。MCP 不可用、后台没有这个商品、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
+- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 6 步选定 chrome-devtools-mcp 服务器、打开后台、确认账号和商品，再照第 6 步的地址模板打开 `edit/status` 看状态（见那一节最后一段）。MCP 不可用、第 6 步停下的、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
 
 ## 1. 检查仓库、问版本号
 
@@ -104,8 +104,12 @@ allowed-tools:
 
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
 5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+6. **确认账号和商品**。后台有没有这个商品只在这一步判断，下文不再另判。profile 是各项目共用的，登录着的可能是别的项目的 Google 账号。
+   - 打开商品列表：配置里有发布者 ID 的打开 `https://chrome.google.com/webstore/devconsole/<发布者 ID>`，还没有的就看第 5 步那一页。在列表里找配置里的商品 ID；商品 ID 空着的，按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找，找到后给用户确认是它，再从地址栏读出发布者 ID 和商品 ID 写回配置。
+   - 列表里没有的（提示没有权限、跳到了别的发布者也算），一律先当成账号不对：把当前登录的账号告诉用户，请用户**自己在那个窗口里**切换或添加账号，切好后回到列表再找一次。用户确认账号没错、还是没有的（从没上架过），停下请用户先在后台新建商品：本 skill 只发布已有商品的新版本。
+   - 找到后从地址栏读一次标识账号的参数（例如 `authuser=1`），没有就留空。下文自己拼的后台地址（编辑页、下载 crx 的链接）一律照这个模板：`https://chrome.google.com/webstore/<路径>`，账号参数不空的接在末尾（`<路径>` 里已经有 `?` 的用 `&` 接，没有的用 `?`；已经带着它的不重复加）。不带的话，登录了多个账号时会按默认账号打开。第一次照模板打开编辑页又提示没有权限、跳到别的发布者的，说明账号参数没读对：停下把这时的地址和找到商品时的地址栏给用户看，不要换着写法猜。
 
-后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。打开配置里的编辑页提示没有权限、跳到了别的发布者，或者商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。切换后地址栏里带着标识账号的参数（例如 `authuser=1`）的，后面自己拼的后台地址和下载 crx 的链接都带上同样的参数，不然可能又按默认账号打开。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
+后台的编辑页是 `devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`，完整地址照上面第 6 步的模板拼。同一个账号下可能还有别的扩展，只动配置里的那个商品。
 
 第 0 段先看一次 `edit/status`，上传前再看一次：上一个版本还在「待审核」的，要先取消那次审核才能上传新的软件包。停下把状态告诉用户，由用户决定要不要取消，不要自己点「取消审核」。上一个版本已通过审核、还没发布的（设成手动发布时会出现），也停下告诉用户，问要不要先发布那一版。
 
@@ -137,7 +141,7 @@ allowed-tools:
    - 又弹出“发布将被推迟……深入审核”的（宽泛的主机权限等会触发）：配置里写明了这是预期的，就直接点“提请审核”；没写的把提示原文给用户看，问要不要继续。
    - 最后状态应显示“待审核”。
 5. **下载商店签名的 crx**（提交后马上就能下，不用等审核通过）：
-   - “文件包”页“草稿”一栏的“CRX 文件 → main.crx”链接（`https://chrome.google.com/webstore/download/<商品 ID>/revision/<修订号>/package/main/crx/3`）就是商店为这次提交签好的安装包，比上传的 zip 多出 `_metadata/`。链接要登录，所以在后台页里用 `evaluate_script` 带 `credentials: 'include'` 去 `fetch`，用 `FileReader.readAsDataURL` 把字节转成 base64（`String.fromCharCode(...bytes)` 遇到几百 KB 以上的文件会栈溢出），去掉结果开头到逗号为止的 `data:…;base64,` 前缀再返回，`filePath` 写到构建输出目录下的临时 json，再在本地解码成配置里写的 crx 文件名（没写就把 zip 文件名的 `.zip` 换成 `-chromewebstore.crx`，放在 zip 旁边），删掉临时 json。
+   - “文件包”页“草稿”一栏的“CRX 文件 → main.crx”链接（路径是 `download/<商品 ID>/revision/<修订号>/package/main/crx/3`，修订号从这个链接读）就是商店为这次提交签好的安装包，比上传的 zip 多出 `_metadata/`。链接要登录，所以照「打开专用 profile」第 6 步的模板拼出地址，在后台页里用 `evaluate_script` 带 `credentials: 'include'` 去 `fetch`，用 `FileReader.readAsDataURL` 把字节转成 base64（`String.fromCharCode(...bytes)` 遇到几百 KB 以上的文件会栈溢出），去掉结果开头到逗号为止的 `data:…;base64,` 前缀再返回，`filePath` 写到构建输出目录下的临时 json，再在本地解码成配置里写的 crx 文件名（没写就把 zip 文件名的 `.zip` 换成 `-chromewebstore.crx`，放在 zip 旁边），删掉临时 json。
    - 核对：文件头是 `Cr24`，`unzip -p <crx> manifest.json | grep '"version"'` 是新版本号（unzip 会警告开头有多余字节，不影响）。
    - 不要用公开下载地址 `clients2.google.com/service/update2/crx?...`：它不用登录，但只给已发布的版本，审核通过前拿到的还是旧版。
    - 项目用 GitHub release 的，`gh release upload <tag> <crx>` 附到 release；第 4 段改 release notes 时在安装一节加一句：这是经 Chrome 网上应用店签名的安装包。
