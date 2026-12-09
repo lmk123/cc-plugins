@@ -53,7 +53,7 @@ allowed-tools:
 
 ## 1. 检查仓库、问版本号
 
-先确认仓库状态，参数里已经给了版本号的也要做：`git status` 工作区干净（第 0 段起草、改过或删掉的发布相关文件除外，它们随发版提交一起提交），当前在配置写的默认分支上；`git fetch <远程> --tags` 后，本地默认分支没有落后于 `<远程>/<默认分支>`。有没提交的改动会被打进包里，和 tag 对不上；本地落后的话，选版本号、检查和打包都是在旧代码上做的，到推送时才被拒。不满足就停下问用户。
+先确认仓库状态，参数里已经给了版本号的也要做：`git status` 工作区干净（第 0 段起草、改过或删掉的发布相关文件除外，它们随发版提交一起提交），当前在配置写的默认分支上。有没提交的改动会被打进包里，和 tag 对不上。不满足就停下问用户。
 
 - **版本号**：看 `git log <上一个 tag>..HEAD`。有新功能升次版本号，只有修复升修订号，把建议列出来让用户选。Chrome 的 `version` 只能是 1 到 4 段用点分隔的整数（不能带 `-beta` 这类后缀），而且必须比商店里现在的版本大，否则上传会被拒。
 
@@ -64,10 +64,8 @@ allowed-tools:
 3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令；商店图片另有生成命令的，接着跑它。
    - `unzip -l <zip>` 确认 `manifest.json` 在 zip 根目录，`unzip -p <zip> manifest.json | grep '"version"'` 确认是新版本号。
    - 同一份 `unzip -l` 里也不能有配置里「商店材料目录」下的文件。zip 里的路径从被打包的目录算起，例如材料目录 `extension/store/` 在打包 `extension/` 时是 zip 里的 `store/…`。有的话停下告诉用户：它们会随包传到商店，补救办法见 `/webext:store-assets` 第 0 段「材料放哪」（把材料目录挪到被打包的目录外面，或在打包命令里排除它）。照用户定的改好后重新打包，再从这一步查起。
-   - 商店拒收带 alpha 通道的图：PNG 用 `file` 确认是 `8-bit/color RGB`，不能是 `RGBA`；JPEG 没有 alpha，不用查这一项。尺寸：截图 1280×800 或 640×400，小型宣传图块 440×280，顶部宣传图块 1400×560。
-   - 商店每种语言最多 5 张截图。多了就改生成截图的脚本或配置，不要上传时随手丢掉某一张。
 4. **其他浏览器的包**（配置里有的）：照配置打包，作为 release 附件。
-5. **提交、打 tag、推送**：照配置的提交信息和 tag 格式提交，`git tag -a <tag> -m "<tag 说明>"`，再 `git push --atomic <远程> <分支> <tag>`（分支被拒时 tag 也不推上去）；被拒就停下告诉用户，不要强推。配置写的是开 PR 的，从默认分支切一个新分支提交、推送并开 PR。等用户合并后切回默认分支、`git pull --ff-only`（只 fetch 的话本地默认分支还停在发版前），在合并进来的那个提交上打 tag，再 `git push <远程> <tag>`。`git diff --stat <发版分支> <tag>` 有输出的（合并时默认分支多了别的提交），`git switch --detach <tag>` 重新打包再往下走。
+5. **提交、打 tag、推送**：照配置的提交信息和 tag 格式提交，`git tag -a <tag> -m "<tag 说明>"`，再 `git push --atomic <远程> <分支> <tag>`（分支被拒时 tag 也不推上去）；被拒（多半是本地默认分支落后于远程）就停下告诉用户，不要强推：tag 还只在本地，可以 `git tag -d <tag>` 删掉，更新分支后从第 1 段重来。配置写的是开 PR 的，从默认分支切一个新分支提交、推送并开 PR。等用户合并后切回默认分支、`git pull --ff-only`（只 fetch 的话本地默认分支还停在发版前），在合并进来的那个提交上打 tag，再 `git push <远程> <tag>`。合并前默认分支又多了别的提交时，tag 会比已打好的包多出那些改动，自用仓库罕见，有意不再重新打包。
 6. **GitHub release**（项目用 GitHub release 的）：先在 scratchpad 里写好 release notes，再 `gh release create <tag> --title "<标题>" --notes-file <notes> <附件>`。格式照配置，配置没写就照上一个 release（`gh release view <上一个 tag>`）。
    - 新增权限要专门说明：更新时浏览器会要求用户确认新权限。
    - 写上商店链接 `https://chromewebstore.google.com/detail/<商品 ID>`。这时还没提交审核，先不写「正在审核」，第 3 段提交成功后在第 4 段补上。
@@ -80,9 +78,7 @@ allowed-tools:
 
 1. 选定 MCP 服务器。名字不限：找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`）。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__<服务器名>__list_pages` 等它连上，再下结论；一直等不到的（项目 `.mcp.json` 里的还没批准、被禁用或连不上）算不能用。逐个看参数：
    - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
-   - 地址指向别的机器（容器宿主、远程机）的不能用：下面在本机启动的 Chrome 它连不上。
-   - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`、`--password-store=basic`，cookie 换了一把密钥加密，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
-   - 带 `--wsEndpoint` 的不能用：地址里的浏览器 ID 每次启动 Chrome 都会变，配死在配置里连不上新启动的 Chrome。
+   - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
    - 一个能用的都没有：问用户可不可以给这个项目加一个本地作用域的服务器（只对这个用户、这个项目目录生效，存在 `~/.claude.json`，不进 git），用户同意了再跑下面这条。`chrome-webstore` 这个名字已被占用的换一个。不改 `.mcp.json`，也不改已有的服务器：项目里别的用法可能靠它们自己启动 Chrome。
 
      ```bash
@@ -94,17 +90,14 @@ allowed-tools:
      - 没有的：请用户新开一个会话（或重启 Claude Code）再调用本 skill。
 
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
-3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。
-   - `curl -s http://127.0.0.1:<端口>/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
-   - 端口没被占，但 `pgrep -f -l -- "[-]-user-data-dir=<profile 目录>"` 匹配到了 Chrome 的进程（chrome-devtools-mcp 的参数也能写成 `--user-data-dir`，匹配到的 node、npm 进程不算）：这个 profile 被一个没开这个端口的 Chrome 打开着（没开调试端口，或者是别的项目用另一个端口开的）。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
-4. 用这个 profile 目录启动 Chrome。macOS：
+3. 看端口有没有被占：`curl -s http://127.0.0.1:<端口>/json/version` 有输出，再用 `pgrep -f -- "--remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致；不要用 `ps | grep`，grep 会匹配到它自己）看是不是之前照本 skill 启动的专用 profile：是就跳过第 4 步直接用；不是就请用户关掉占着端口的那个 Chrome，再往下走。
+4. 用这个 profile 目录启动 Chrome：
 
    ```bash
    open -na "Google Chrome" --args --remote-debugging-port=<端口> --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
    ```
 
-   其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
-5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来（一直起不来，多半是这个 profile 已经被一个没开这个端口的 Chrome 窗口打开着，新进程把参数交给它就退出了：请用户关掉那个窗口再启动一次），再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 6. **确认账号和商品**。后台有没有这个商品只在这一步判断，下文不再另判。profile 是各项目共用的，登录着的可能是别的项目的 Google 账号。
    - 打开商品列表：配置里有发布者 ID 的打开 `https://chrome.google.com/webstore/devconsole/<发布者 ID>`，还没有的就看第 5 步那一页。在列表里找配置里的商品 ID；商品 ID 空着的，按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找，找到后给用户确认是它。配置里空着的 ID，点进这个商品后从地址栏读出来写回配置（列表页的地址里只有发布者 ID）。
    - 列表里没有的（提示没有权限、跳到了别的发布者也算），一律先当成账号不对：把当前登录的账号告诉用户，请用户**自己在那个窗口里**切换或添加账号（同一个账号下有多个发布者的，也可能要在后台切换发布者）。切好后就在用户切过去的那一页上再找一次；要重新打开列表的，带上这时地址栏里标识账号的参数（见下一条），不然又按默认账号打开。用户确认账号和发布者都没错、还是没有的（从没上架过），停下请用户先在后台新建商品：本 skill 只发布已有商品的新版本。
