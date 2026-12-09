@@ -32,7 +32,7 @@
 
 ### 准备
 
-- **chrome-devtools MCP**：要用一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器，不用提前配。skill 会先找项目里已有的、带 `--browser-url` 且连本机的那个，用它的端口；没带 `--browser-url` 的会自己启动 Chrome，读不出下面那个 profile 里的登录，不用。一个能用的都没有时，它会问你可不可以给这个项目加一个本地作用域的 `chrome-webstore`：
+- **chrome-devtools MCP**：要用一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器，不用提前配。skill 会先找项目里已有的、带 `--browser-url`（或 `--browserUrl`）且连本机的那个，用它的端口；没带的会自己启动 Chrome，读不出下面那个 profile 里的登录，不用。一个能用的都没有时，它会问你可不可以给这个项目加一个本地作用域的 `chrome-webstore`：
 
   ```bash
   claude mcp add chrome-webstore -- npx chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222

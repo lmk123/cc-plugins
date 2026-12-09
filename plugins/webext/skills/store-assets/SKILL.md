@@ -55,7 +55,7 @@ allowed-tools:
 - **权限理由**：manifest 里的每个权限、每组主机权限（包括 optional 的）各写一条：哪个功能用它、拿它做什么、不拿它做什么。
 - **是否使用远程代码**：MV3 不允许执行远程托管的代码，一般答 No。代码里有加载远程脚本、`eval` 远程内容的，停下告诉用户。
 - **数据使用**：要勾的数据类别和三条声明。这是对商店的承诺：照代码起草每个类别勾不勾、为什么，逐条给用户确认，不要自己定。
-- 类别、官方网址、支持网址、隐私政策网址。
+- 商品详情页上的类别、官方网址、首页网址、支持网址，以及隐私权页上的隐私政策网址。
 
 处理用户数据的扩展要有隐私政策。项目还没有的，照代码起草一份（例如仓库根目录的 `PRIVACY.md`），和说明、数据使用的勾选保持一致。链接指向仓库文件的，仓库必须公开、文件已经合并到默认分支，审核人员才打得开。
 
@@ -71,7 +71,7 @@ allowed-tools:
 
 脚本放在材料目录里，配图文字按语言放进单独的文件（例如 `store/copy.ts`），和排版代码分开。在 `package.json` 里加一个命令（例如 `store`），先构建、打 zip，再生成图片。
 
-- **启动 Chrome、加载扩展**：项目有 e2e 辅助代码的直接复用，脚本也照跑 e2e 的方式运行（例如借测试框架跑，就能直接 import 那些辅助代码）。没有的，用 `puppeteer-core` 加本机 Chrome（路径允许用 `CHROME_PATH` 覆盖）：正式版 Chrome 不再认 `--load-extension`，改用 puppeteer 的 `enableExtensions: [<构建目录>]` 加 `pipe: true`。再 `waitForTarget` 等扩展的 service worker 出现，从它的 URL 读出扩展 ID；要预置的数据可以 `sw.evaluate(() => chrome.storage.local.set(...))` 直接写入。没有 background service worker 的扩展等不到它：改用 `enableExtensions: true` 启动、`browser.installExtension(<构建目录>)` 安装，从返回值取扩展 ID，预置数据在扩展页面里 `page.evaluate`。
+- **启动 Chrome、加载扩展**：项目有 e2e 辅助代码的直接复用，脚本也照跑 e2e 的方式运行（例如借测试框架跑，就能直接 import 那些辅助代码）。没有的，用 `puppeteer-core` 加本机 Chrome（路径允许用 `CHROME_PATH` 覆盖）：正式版 Chrome 不再认 `--load-extension`，改用 puppeteer 的 `enableExtensions: [<构建目录>]` 加 `pipe: true`。再 `waitForTarget` 等扩展的 service worker 出现，从它的 URL 读出扩展 ID；要预置的数据可以 `sw.evaluate(() => chrome.storage.local.set(...))` 直接写入。没有 background service worker 的扩展等不到它：改用 `enableExtensions: true`（`pipe: true` 照旧）启动、`browser.installExtension(<构建目录>)` 安装，从返回值取扩展 ID，预置数据在扩展页面里 `page.evaluate`。
 - **固定语言**：每种语言把构建复制一份到临时目录，只留 `_locales/<语言>`，manifest 的 `default_locale` 改成它，界面语言就不会跟着本机走（macOS 上的 Chrome 不认 `--lang`）。
 - **可选权限**：headless Chrome 没法回答权限弹窗。画面需要可选权限的，在这份复制里把 `optional_permissions`、`optional_host_permissions` 挪进 `permissions`、`host_permissions`，安装时就授予。
 - **虚构的网站**：截图里的网站和网页一律虚构，不出现真实的品牌、人名和账号。起一个本地 http 服务器回应所有域名，启动参数加 `--host-resolver-rules=MAP * 127.0.0.1:<端口>`；域名用保留的 `.example` 结尾，图标用 emoji 画的 SVG。再加 `--disable-features=HttpsFirstBalancedModeAutoEnable`：新版 Chrome 访问 http 地址时会先试 https，本地服务器只有 http，页面会被拦下。要显示网站图标的，先把这些网站访问一遍、等几秒，让 Chrome 缓存下图标。
@@ -81,7 +81,7 @@ allowed-tools:
 - **排版**：用 `page.setContent` 渲染一个正好是目标尺寸的 HTML（`deviceScaleFactor: 1`）再截图。一边是配图文字和扩展图标，另一边是用 HTML 画的简化浏览器窗口（标签栏、地址栏、工具栏上的扩展图标），截下来的界面以 data URL 嵌进去。
   - `<html lang>` 设成该语言。中文、日文按语言写字体栈（简体 `PingFang SC`、繁体 `PingFang TC`、日文 `Hiragino Sans`，后面接 Windows 上对应的字体）：排在最前面、含汉字的字体决定字形，共用一个字体栈会让繁体和日文显示成大陆字形。
   - 中文、日文没有空格可以断行，标题在哪换行用配图文字里的 `\n` 写明，配 `white-space: pre-line`。
-- **输出**：每次先清空输出目录（截图按编号命名，换了顺序旧文件会残留）。文件名带编号和用途，例如 `screenshot-1-<名称>.png`、`promo-small-440x280.png`、`promo-marquee-1400x560.png`。
+- **输出**：每次先清空输出目录（截图按编号命名，换了顺序旧文件会残留）。文件名带编号和用途，例如 `screenshot-1-<名称>.png`、`promo-small-440x280.png`、`promo-marquee-1400x560.png`。宣传图块放在输出目录顶层，不放进各语言的截图目录：`/webext:release` 按目录数截图、上传截图。
 
 ### 生成后核对
 

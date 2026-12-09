@@ -78,7 +78,7 @@ allowed-tools:
 后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具（`mcp__<服务器名>__<工具>`）。
 
 1. 选定 MCP 服务器。名字不限：找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`）。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__<服务器名>__list_pages` 等它连上，再下结论；一直等不到的（项目 `.mcp.json` 里的还没批准、被禁用或连不上）算不能用。逐个看参数：
-   - 只有带 `--browser-url`（或 `-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
+   - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
    - 地址指向别的机器（容器宿主、远程机）的不能用：下面在本机启动的 Chrome 它连不上。
    - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`、`--password-store=basic`，cookie 换了一把密钥加密，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
    - 带 `--wsEndpoint` 的不能用：地址里的浏览器 ID 每次启动 Chrome 都会变，配死在配置里连不上新启动的 Chrome。
@@ -95,7 +95,7 @@ allowed-tools:
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。
    - `curl -s http://127.0.0.1:<端口>/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
-   - 端口没被占，但 `pgrep -f -- "[-]-user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开调试端口的 Chrome 打开着。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
+   - 端口没被占，但 `pgrep -f -- "[-]-user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开这个端口的 Chrome 打开着（没开调试端口，或者是别的项目用另一个端口开的）。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
 4. 用这个 profile 目录启动 Chrome。macOS：
 
    ```bash
@@ -105,7 +105,7 @@ allowed-tools:
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
 5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 
-后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
+后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。切换后地址栏里带着标识账号的参数（例如 `authuser=1`）的，后面自己拼的后台地址和下载 crx 的链接都带上同样的参数，不然可能又按默认账号打开。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
 
 第 0 段先看一次 `edit/status`，上传前再看一次：上一个版本还在「待审核」的，要先取消那次审核才能上传新的软件包。停下把状态告诉用户，由用户决定要不要取消，不要自己点「取消审核」。上一个版本已通过审核、还没发布的（设成手动发布时会出现），也停下告诉用户，问要不要先发布那一版。
 
@@ -127,7 +127,8 @@ allowed-tools:
      - 上传截图：对“全球通用的屏幕截图 * 将图片拖放到此处”或“以当地语言显示的屏幕截图 * 将图片拖放到此处”的 uid 调用 `upload_file`，**每次一张**，按编号顺序传。报 “could not accept the file” 通常是上一张还在处理：等这一组的“移除图片 屏幕截图”按钮数量到位再重传。
      - 传完截屏核对一遍顺序，然后保存草稿。
    - 宣传图块是全球通用的，只有图上的内容变了才需要换。
-3. **隐私权**（`edit/privacy`）：对照配置里的隐私权答案逐项核对：单一用途、每个权限的理由、主机权限的理由、是否使用远程代码、数据使用的勾选和三条声明。可以把页面上所有 textarea 的值用 `evaluate_script` 存成 json，再在本地逐条比对。
+   - 隐私权答案文件里记了类别、官方网址、首页网址、支持网址的，和这页上的对不上就照着改，再保存草稿。
+3. **隐私权**（`edit/privacy`）：对照配置里的隐私权答案逐项核对：单一用途、每个权限的理由、主机权限的理由、是否使用远程代码、数据使用的勾选和三条声明、隐私权政策网址。可以把页面上所有 textarea 的值用 `evaluate_script` 存成 json，再在本地逐条比对。
    - 这次 manifest 新增了权限的，后台会多出对应的理由栏：起草理由给用户确认，填好后写回项目里的答案文件。
    - 数据使用的勾选和声明是对商店的承诺，以项目里记的为准；没记的问用户，不要自己判断。
    - 改完保存草稿。
