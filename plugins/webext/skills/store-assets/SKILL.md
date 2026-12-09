@@ -35,7 +35,7 @@ allowed-tools:
 然后把方案列给用户，确认后再写：
 
 - **商店语言**：默认就是 `_locales` 里的语言，`default_locale` 是默认语言。
-- **材料放哪**：默认放在扩展目录下的 `store/`；生成的图片输出到构建输出目录（已被 gitignore）下的 `store/<语言>/`，不提交。
+- **材料放哪**：默认放在扩展目录下的 `store/`；生成的图片输出到构建输出目录（已被 gitignore）下的 `store/<语言>/`，不提交。两处都不能落在会被打进 zip 的目录里：没有构建步骤、直接打包源码目录的，材料放到那个目录外面；构建输出目录本身就是被打包的扩展目录的，图片输出到它旁边。
 - **截图清单**：3 到 5 张，按上传顺序排，第一张最重要。每张写明截哪个界面、界面处在什么状态、配图文字（一句标题加一句说明）。挑最能说明用途的画面，一个核心功能一张。
 - **配色**：沿用扩展图标和界面的颜色。
 
@@ -71,7 +71,7 @@ allowed-tools:
 
 脚本放在材料目录里，配图文字按语言放进单独的文件（例如 `store/copy.ts`），和排版代码分开。在 `package.json` 里加一个命令（例如 `store`），先构建、打 zip，再生成图片。
 
-- **启动 Chrome、加载扩展**：项目有 e2e 辅助代码的直接复用，脚本也照跑 e2e 的方式运行（例如借测试框架跑，就能直接 import 那些辅助代码）。没有的，用 `puppeteer-core` 加本机 Chrome（路径允许用 `CHROME_PATH` 覆盖）：正式版 Chrome 不再认 `--load-extension`，改用 puppeteer 的 `enableExtensions: [<构建目录>]` 加 `pipe: true`。再 `waitForTarget` 等扩展的 service worker 出现，从它的 URL 读出扩展 ID；要预置的数据可以 `sw.evaluate(() => chrome.storage.local.set(...))` 直接写入。
+- **启动 Chrome、加载扩展**：项目有 e2e 辅助代码的直接复用，脚本也照跑 e2e 的方式运行（例如借测试框架跑，就能直接 import 那些辅助代码）。没有的，用 `puppeteer-core` 加本机 Chrome（路径允许用 `CHROME_PATH` 覆盖）：正式版 Chrome 不再认 `--load-extension`，改用 puppeteer 的 `enableExtensions: [<构建目录>]` 加 `pipe: true`。再 `waitForTarget` 等扩展的 service worker 出现，从它的 URL 读出扩展 ID；要预置的数据可以 `sw.evaluate(() => chrome.storage.local.set(...))` 直接写入。没有 background service worker 的扩展等不到它：改用 `enableExtensions: true` 启动、`browser.installExtension(<构建目录>)` 安装，从返回值取扩展 ID，预置数据在扩展页面里 `page.evaluate`。
 - **固定语言**：每种语言把构建复制一份到临时目录，只留 `_locales/<语言>`，manifest 的 `default_locale` 改成它，界面语言就不会跟着本机走（macOS 上的 Chrome 不认 `--lang`）。
 - **可选权限**：headless Chrome 没法回答权限弹窗。画面需要可选权限的，在这份复制里把 `optional_permissions`、`optional_host_permissions` 挪进 `permissions`、`host_permissions`，安装时就授予。
 - **虚构的网站**：截图里的网站和网页一律虚构，不出现真实的品牌、人名和账号。起一个本地 http 服务器回应所有域名，启动参数加 `--host-resolver-rules=MAP * 127.0.0.1:<端口>`；域名用保留的 `.example` 结尾，图标用 emoji 画的 SVG。再加 `--disable-features=HttpsFirstBalancedModeAutoEnable`：新版 Chrome 访问 http 地址时会先试 https，本地服务器只有 http，页面会被拦下。要显示网站图标的，先把这些网站访问一遍、等几秒，让 Chrome 缓存下图标。
