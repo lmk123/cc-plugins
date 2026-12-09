@@ -41,8 +41,8 @@
     {
       "name": "webext",
       "source": "./plugins/webext",
-      "description": "浏览器扩展开发相关的 skill 合集：发布新版本并提交 Chrome 网上应用店审核",
-      "version": "0.1.0",
+      "description": "浏览器扩展开发相关的 skill 合集：生成 Chrome 网上应用店的上架材料，发布新版本并提交审核",
+      "version": "0.2.0",
       "category": "development"
     }
   ]

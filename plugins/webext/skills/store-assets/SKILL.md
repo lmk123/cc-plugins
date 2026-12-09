@@ -1,0 +1,103 @@
+---
+name: store-assets
+description: 给浏览器扩展起草 Chrome 网上应用店的上架材料：各语言的商店说明、隐私权表单答案和隐私政策，并在项目里写一个用真实构建截图、生成商店截图和宣传图块的脚本；写好后把位置记进项目的 .claude/webext-release.md，供 /webext:release 上传。用户说做商店截图、写商店说明、准备上架材料时使用
+argument-hint: "[可选：只做哪部分，例如只重做截图、加一种语言]"
+allowed-tools:
+  - Bash(git status:*)
+  - Bash(git log:*)
+  - Bash(git ls-files:*)
+  - Bash(git grep:*)
+  - Bash(file:*)
+  - Bash(unzip -l:*)
+---
+
+# 生成商店上架材料
+
+为 Chrome 网上应用店准备一个扩展的上架材料，都放在项目里，以后界面或功能变了重新生成就行：
+
+- 各语言的商店说明
+- 隐私权表单的答案，需要的话还有隐私政策
+- 生成截图和宣传图块的脚本：用真实构建驱动 Chrome 截下扩展的界面，再排版成商店要的尺寸
+
+本 skill 不碰商店后台，上传交给 `/webext:release`。
+
+调用参数：`$ARGUMENTS`（可能为空）。只要求做其中一部分的（例如只重做截图、加一种语言），只做那部分，第 0 段和第 4 段照样做。
+
+## 0. 看现状、定方案
+
+先读这些再动手：
+
+- 项目的 `.claude/webext-release.md`（有的话），以及仓库里已有的商店材料：说明、截图或截图脚本、隐私权答案、隐私政策。已有的在原处更新、沿用原来的格式，不另起一套，免得两份不一致。
+- manifest：`name`、`description`、`default_locale`、`permissions`、`optional_permissions`、`host_permissions`、`optional_host_permissions`、`content_scripts`，以及各个界面的入口（`action.default_popup`、`options_ui` 或 `options_page`、`side_panel`）；`_locales/` 下有哪些语言。
+- 扩展实际做什么：README、文档和源码。说明和隐私权答案里的每一句都要能在代码里找到依据。
+- 项目已有的 e2e 测试里启动 Chrome、加载扩展、操作界面的辅助代码，以及构建、打 zip 的命令和输出目录。
+
+然后把方案列给用户，确认后再写：
+
+- **商店语言**：默认就是 `_locales` 里的语言，`default_locale` 是默认语言。
+- **材料放哪**：默认放在扩展目录下的 `store/`；生成的图片输出到构建输出目录（已被 gitignore）下的 `store/<语言>/`，不提交。
+- **截图清单**：3 到 5 张，按上传顺序排，第一张最重要。每张写明截哪个界面、界面处在什么状态、配图文字（一句标题加一句说明）。挑最能说明用途的画面，一个核心功能一张。
+- **配色**：沿用扩展图标和界面的颜色。
+
+## 1. 商店说明
+
+- 每种语言一个纯文本文件，例如 `store/description.<语言>.txt`。商店的说明不渲染 Markdown，要原样粘贴：小标题单独占一行（英文可以全大写），列表用 `•` 开头的普通行。
+- 如实、具体地写扩展做什么、怎么用：商店政策要求说明和实际功能一致。不堆关键词，不写代码里没有的功能；有它防不住、做不到的地方，照实写一节。
+- 用到敏感权限（浏览记录、所有网站、剪贴板等）的，说明为什么需要、数据去了哪里。
+- 先写默认语言，其他语言照它翻译，结构保持一致，用当地的说法（例如繁体中文用台湾的用词，不是简体逐字转换）。
+- 商店页的名称和简介直接取自包里 manifest 的 `name`、`description`（写成 `__MSG_xxx__` 的从 `_locales` 取），后台没有地方填。顺便核对 `description` 不超过 132 个字符。它们也是扩展里给用户看的文字，要改的话问用户。
+
+## 2. 隐私权答案和隐私政策
+
+隐私权表单的答案写在一个文件里（例如 `store/privacy.md`），用英文写：是给审核人员看的。包括：
+
+- **单一用途**（Single purpose）：一段话说清扩展做的那一件事。
+- **权限理由**：manifest 里的每个权限、每组主机权限（包括 optional 的）各写一条：哪个功能用它、拿它做什么、不拿它做什么。
+- **是否使用远程代码**：MV3 不允许执行远程托管的代码，一般答 No。代码里有加载远程脚本、`eval` 远程内容的，停下告诉用户。
+- **数据使用**：要勾的数据类别和三条声明。这是对商店的承诺：照代码起草每个类别勾不勾、为什么，逐条给用户确认，不要自己定。
+- 类别、官方网址、支持网址、隐私政策网址。
+
+处理用户数据的扩展要有隐私政策。项目还没有的，照代码起草一份（例如仓库根目录的 `PRIVACY.md`），和说明、数据使用的勾选保持一致。链接指向仓库文件的，仓库必须公开、文件已经合并到默认分支，审核人员才打得开。
+
+## 3. 截图和宣传图块
+
+### 商店的要求
+
+- 截图 1280×800（或 640×400），每种语言最多 5 张。默认语言的放「全球通用」，其他语言的放各自语言下。
+- 小型宣传图块 440×280，顶部宣传图块 1400×560（可选）。宣传图块是全球通用的，只生成默认语言的一套。
+- PNG 不能带 alpha 通道，商店会拒收。
+
+### 脚本怎么写
+
+脚本放在材料目录里，配图文字按语言放进单独的文件（例如 `store/copy.ts`），和排版代码分开。在 `package.json` 里加一个命令（例如 `store`），先构建、打 zip，再生成图片。
+
+- **启动 Chrome、加载扩展**：项目有 e2e 辅助代码的直接复用，脚本也照跑 e2e 的方式运行（例如借测试框架跑，就能直接 import 那些辅助代码）。没有的，用 `puppeteer-core` 加本机 Chrome（路径允许用 `CHROME_PATH` 覆盖）：正式版 Chrome 不再认 `--load-extension`，改用 puppeteer 的 `enableExtensions: [<构建目录>]` 加 `pipe: true`。再 `waitForTarget` 等扩展的 service worker 出现，从它的 URL 读出扩展 ID；要预置的数据可以 `sw.evaluate(() => chrome.storage.local.set(...))` 直接写入。
+- **固定语言**：每种语言把构建复制一份到临时目录，只留 `_locales/<语言>`，manifest 的 `default_locale` 改成它，界面语言就不会跟着本机走（macOS 上的 Chrome 不认 `--lang`）。
+- **可选权限**：headless Chrome 没法回答权限弹窗。画面需要可选权限的，在这份复制里把 `optional_permissions`、`optional_host_permissions` 挪进 `permissions`、`host_permissions`，安装时就授予。
+- **虚构的网站**：截图里的网站和网页一律虚构，不出现真实的品牌、人名和账号。起一个本地 http 服务器回应所有域名，启动参数加 `--host-resolver-rules=MAP * 127.0.0.1:<端口>`；域名用保留的 `.example` 结尾，图标用 emoji 画的 SVG。再加 `--disable-features=HttpsFirstBalancedModeAutoEnable`：新版 Chrome 访问 http 地址时会先试 https，本地服务器只有 http，页面会被拦下。要显示网站图标的，先把这些网站访问一遍、等几秒，让 Chrome 缓存下图标。
+- **要联网的功能**（翻译、AI 接口、要登录的数据）：截图时不请求真实服务、不用真实账号。先和用户商量怎么给出固定的结果（本地假服务、扩展里的测试开关等），再往下写。
+- **截扩展的界面**：headless 截不到浏览器自己的界面（工具栏、弹出窗口），所以 popup、选项页、侧边栏都以标签页打开（`chrome-extension://<ID>/<页面路径>`）。viewport 宽度设成它在浏览器里的实际宽度，`deviceScaleFactor: 2` 截得清楚，再按根元素的实际高度裁（popup 最高 600）。像用户那样点击、输入，走到要截的状态；按钮文字从 `_locales/<语言>/messages.json` 读，同一段操作代码各语言通用。网页里的界面（content script 的浮层等）在虚构网页的标签页里触发，截下整个网页区域。
+- **截图前**：`emulateMediaFeatures` 固定 `prefers-color-scheme`，不跟着本机的深浅色走；加 `* { caret-color: transparent !important }` 藏起光标；等字体和图片加载完（`document.fonts.ready`、`img.decode()`）。
+- **排版**：用 `page.setContent` 渲染一个正好是目标尺寸的 HTML（`deviceScaleFactor: 1`）再截图。一边是配图文字和扩展图标，另一边是用 HTML 画的简化浏览器窗口（标签栏、地址栏、工具栏上的扩展图标），截下来的界面以 data URL 嵌进去。
+  - `<html lang>` 设成该语言。中文、日文按语言写字体栈（简体 `PingFang SC`、繁体 `PingFang TC`、日文 `Hiragino Sans`，后面接 Windows 上对应的字体）：排在最前面、含汉字的字体决定字形，共用一个字体栈会让繁体和日文显示成大陆字形。
+  - 中文、日文没有空格可以断行，标题在哪换行用配图文字里的 `\n` 写明，配 `white-space: pre-line`。
+- **输出**：每次先清空输出目录（截图按编号命名，换了顺序旧文件会残留）。文件名带编号和用途，例如 `screenshot-1-<名称>.png`、`promo-small-440x280.png`、`promo-marquee-1400x560.png`。
+
+### 生成后核对
+
+- 跑一遍脚本，用 `file` 看每张 PNG：尺寸对，是 `8-bit/color RGB` 而不是 `RGBA`。带 alpha 的，给排版页面的 `body` 一个不透明的背景再生成。
+- 每种语言的截图不超过 5 张。
+- 用 Read 逐张看图：文字没有溢出、截断或重叠，语言和字形对，界面是清单里说的状态，没有真实的网站、人名或账号，没有占位文字和报错。有问题就改脚本重新生成，不手改图片。
+
+## 4. 记进发布配置
+
+`/webext:release` 照项目的 `.claude/webext-release.md` 上传这些材料，模板在 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md`。
+
+- 已有配置的，更新其中的：「商店图片」（生成命令、输出目录）、「商品详情」表（每种语言的说明文件和截图目录，默认语言注明截图放全球通用）、宣传图块的路径、隐私权答案在哪。
+- 还没有配置的，照模板新建，只填上面这几项，其余的 `<…>` 占位留着，第一次 `/webext:release` 时补上。
+- 「商品详情」表第一列写后台语言下拉框里的名称，例如「英语 – en」「中文（中国） – zh-CN」；拿不准的照这个格式写，发布时在后台核对。
+
+## 5. 收尾
+
+- 照项目规范跑 lint、类型检查。
+- 把生成的图片和起草的文字给用户过目，告诉用户：新增、改了哪些文件，怎么重新生成图片（`package.json` 里的命令），还有哪些要用户拍板（数据使用的勾选、要不要改 manifest 的名称和简介、隐私政策放在哪）。提交由用户决定。

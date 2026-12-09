@@ -36,12 +36,13 @@ allowed-tools:
 
 项目特有的信息（版本号所在文件、检查和打包命令、商品 ID、各语言的说明和截图、隐私权答案……）记在项目根目录的 `.claude/webext-release.md`，以它为准；下文说「照配置」的地方都指它。
 
-- 没有这个文件（第一次在这个项目里用）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草。
+- 没有这个文件（第一次在这个项目里用），或者文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草或补全。
   - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案。
   - 项目里已有别的发布说明（项目自己的 release skill、CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
-  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。发布者 ID 和商品 ID 可以先空着，等下面打开后台时再定：在后台的商品列表里按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找到这个商品，给用户确认是它，再从地址栏读出两个 ID 写回配置。
+  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等下面打开后台时再定：在后台的商品列表里按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找到这个商品，给用户确认是它，再从地址栏读出两个 ID 写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
+- 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。
 - 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 5 步确认 chrome-devtools MCP 可用并打开后台，定下发布者 ID 和商品 ID（配置里空着的照上面的办法找），再照那一节后面两段确认后台有这个商品、看 `edit/status`。MCP 不可用、后台没有这个商品、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
 
 ## 1. 检查仓库、问版本号
@@ -54,7 +55,7 @@ allowed-tools:
 
 1. **版本号**：照配置把列出的文件一起改（manifest 里有 `version_name` 的也改，下面的 grep 查不到它），再用 `git grep -n '"version"' -- ':!*package-lock.json'` 核对没有漏的。有 package-lock.json 的，根包的版本也跟着改，顶层的 `version` 和 `packages[""].version` 两处都要改。
 2. **检查**：跑配置里的检查命令，要跑两分钟以上的放后台。有失败就停下告诉用户，不带着失败往下发。
-3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令。
+3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令；商店图片另有生成命令的，接着跑它。
    - `unzip -l <zip>` 确认 `manifest.json` 在 zip 根目录，`unzip -p <zip> manifest.json | grep '"version"'` 确认是新版本号。
    - 商店拒收带 alpha 通道的图：PNG 用 `file` 确认是 `8-bit/color RGB`，不能是 `RGBA`；JPEG 没有 alpha，不用查这一项。尺寸：截图 1280×800 或 640×400，小型宣传图块 440×280，顶部宣传图块 1400×560。
    - 商店每种语言最多 5 张截图。多了就改生成截图的脚本或配置，不要上传时随手丢掉某一张。
@@ -79,7 +80,7 @@ allowed-tools:
    }
    ```
 
-2. 定下 profile 目录：用配置里的，配置没写就用 `$HOME/.cache/chrome-web-store-profile`；开头是 `~` 的换成 `$HOME`。下面的命令都把它放在双引号里：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
+2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。
    - `curl -s http://127.0.0.1:9222/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=9222 --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
    - 端口没被占，但 `pgrep -f -- "[-]-user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开调试端口的 Chrome 打开着。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
@@ -92,7 +93,7 @@ allowed-tools:
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
 5. 用 `curl -s http://127.0.0.1:9222/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 
-后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。后台里还没有这个商品的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
+后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
 
 第 0 段先看一次 `edit/status`，上传前再看一次：上一个版本还在「待审核」的，要先取消那次审核才能上传新的软件包。停下把状态告诉用户，由用户决定要不要取消，不要自己点「取消审核」。上一个版本已通过审核、还没发布的（设成手动发布时会出现），也停下告诉用户，问要不要先发布那一版。
 
