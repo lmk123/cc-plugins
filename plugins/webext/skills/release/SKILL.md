@@ -16,7 +16,7 @@ allowed-tools:
   - Bash(unzip -l:*)
   - Bash(unzip -p:*)
   - Bash(file:*)
-  - Bash(curl -s http://127.0.0.1:9222/json/version)
+  - Bash(curl -s http://127.0.0.1:*/json/version)
   - Bash(pgrep -f:*)
   - mcp__chrome-devtools__list_pages
   - mcp__chrome-devtools__take_snapshot
@@ -43,7 +43,7 @@ allowed-tools:
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
 - 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。
-- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 5 步确认 chrome-devtools MCP 可用并打开后台，定下发布者 ID 和商品 ID（配置里空着的照上面的办法找），再照那一节后面两段确认后台有这个商品、看 `edit/status`。MCP 不可用、后台没有这个商品、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
+- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 5 步选定 chrome-devtools-mcp 服务器并打开后台，定下发布者 ID 和商品 ID（配置里空着的照上面的办法找），再照那一节后面两段确认后台有这个商品、看 `edit/status`。MCP 不可用、后台没有这个商品、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
 
 ## 1. 检查仓库、问版本号
 
@@ -69,12 +69,16 @@ allowed-tools:
 
 ### 打开专用 profile
 
-后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools MCP 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是它的工具。
+后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具（`mcp__<服务器名>__<工具>`）。
 
-1. 确认当前会话里有 chrome-devtools MCP 的工具，并且它连的是 `http://127.0.0.1:9222`（看项目 `.mcp.json` 或 `claude mcp get <服务器名>` 里的 `--browser-url` 参数）。没有就停下，告诉用户在项目的 `.mcp.json` 里加上下面这项，重启 Claude Code 后再调用本 skill：
+1. 选定 MCP 服务器。名字不限：在当前会话里有工具的 MCP 服务器中，找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`），逐个看参数：
+   - 带 `--browser-url`（或 `-u`）的：它连本机已经开着调试端口的 Chrome，最合适。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
+   - 没带的：它会自己启动 Chrome，只有 `--userDataDir` 正好是第 2 步的 profile 目录时能用，登录状态在那个目录里。这时跳过第 3 步的端口检查、第 4 步和第 5 步的 curl，第一次调用它的工具时它自己启动 Chrome；第 3 步第二条 pgrep 有输出的（profile 被别的 Chrome 开着），先请用户关掉。带 `--isolated`（临时 profile，登录留不住）的不能用；带 `--headless` 的没有窗口给用户登录，还没登录过就不能用。
+   - 带 `--wsEndpoint` 的不能用：地址里的浏览器 ID 每次启动 Chrome 都会变，配死在配置里连不上新启动的 Chrome。
+   - 一个能用的都没有：停下，告诉用户在项目的 `.mcp.json` 里另加一项（名字不和已有的重名），重启 Claude Code 后再调用本 skill。已有的那项不要改，项目里别的用法可能靠它自己启动 Chrome；也不要替用户改 MCP 配置。
 
    ```json
-   "chrome-devtools": {
+   "chrome-webstore": {
      "command": "npx",
      "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]
    }
@@ -82,16 +86,16 @@ allowed-tools:
 
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口和 profile 有没有被占。用 `pgrep -f`，不要用 `ps | grep`：grep 会匹配到它自己那一行，总有输出。模式开头的 `-` 写成 `[-]`，每条 pgrep 单独跑一条命令：Linux 的 pgrep 不排除跑这条命令的 shell，shell 的命令行里带着模式原文，写成 `[-]-…` 的原文匹配不上这个正则。
-   - `curl -s http://127.0.0.1:9222/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=9222 --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
+   - `curl -s http://127.0.0.1:<端口>/json/version` 有输出，说明端口被占了。`pgrep -f -- "[-]-remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致）有输出的，就是之前照本 skill 启动的专用 profile，跳过第 4 步直接用；没有输出就请用户关掉占着端口的那个 Chrome，再往下走。
    - 端口没被占，但 `pgrep -f -- "[-]-user-data-dir=<profile 目录>"` 有输出：这个 profile 被一个没开调试端口的 Chrome 打开着。这时再启动，新进程会把参数交给它后直接退出，端口起不来。请用户关掉那个窗口再往下走。
 4. 用这个 profile 目录启动 Chrome。macOS：
 
    ```bash
-   open -na "Google Chrome" --args --remote-debugging-port=9222 --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
+   open -na "Google Chrome" --args --remote-debugging-port=<端口> --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
    ```
 
    其他系统把 `open -na "Google Chrome" --args` 换成 Chrome 可执行文件的路径，参数不变，放后台跑。
-5. 用 `curl -s http://127.0.0.1:9222/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来，再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 
 后台的编辑页是 `https://chrome.google.com/webstore/devconsole/<发布者 ID>/<商品 ID>/edit/{package,listing,privacy,distribution,status}`。同一个账号下可能还有别的扩展，只动配置里的那个商品。商品列表里找不到这个商品的，先把当前登录的账号告诉用户：profile 是各项目共用的，登录的可能是别的项目的账号，请用户在那个窗口里切换或添加账号。账号没错还是没有的（从没上架过），停下请用户先在后台新建商品，本 skill 只发布已有商品的新版本。
 
