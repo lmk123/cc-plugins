@@ -12,11 +12,15 @@ allowed-tools:
   - Bash(claude plugin install devflow@lmk123:*)
   - Bash(claude plugin install lmk-market@lmk123:*)
   - Bash(claude plugin install lean-context@lmk123:*)
+  - Bash(claude plugin install cvox@lmk123:*)
+  - Bash(claude plugin install webext@lmk123:*)
   - Bash(claude plugin enable devflow@lmk123:*)
   - Bash(claude plugin enable lmk-market@lmk123:*)
   - Bash(claude plugin update devflow@lmk123:*)
   - Bash(claude plugin update lmk-market@lmk123:*)
   - Bash(claude plugin update lean-context@lmk123:*)
+  - Bash(claude plugin update cvox@lmk123:*)
+  - Bash(claude plugin update webext@lmk123:*)
   - Bash(claude plugin uninstall lmk-feedback@lmk123:*)
   - Bash(claude plugin uninstall devflow@lmk123:*)
   - Bash(claude plugin uninstall lmk-market@lmk123:*)
@@ -109,6 +113,7 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
 - **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。
 - **两处都没有 lean-context**：先问用户这个项目要不要装，不是每个项目都要装。用户同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。必须写进 `.claude/settings.json`，不要用 `--scope local`，也不要写进 `.claude/settings.local.json`。
+- **`.claude/settings.json` 的 enabledPlugins 里有值为 true 的其他 `@lmk123` 插件**（devflow、lmk-market、lmk-feedback、lean-context 以外的，比如 webext）：项目已经决定要用。第 3 步的 list 里没有它 scope 为 user、或 scope 为 project / local 且 `projectPath` 是当前目录的记录（比较方法见第 3 步），就运行 `claude plugin install <插件>@lmk123 --scope project`，不用问用户；装失败的连同报错最后告诉用户。值为 false 的是项目有意关掉的，不要动。只写在 `.claude/settings.local.json` 里的、两处都没写的都不管，也不要问要不要装。
 - **extraKnownMarketplaces.lmk123** 的值应为：
 
   ```json
@@ -130,10 +135,17 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
 claude plugin list --json
 ```
 
-从中挑出 devflow、lmk-market、lean-context（都是 `@lmk123`）里这次没有新装的记录：
+从中挑出下面这些 `@lmk123` 插件这次没有新装的记录：
+
+- devflow、lmk-market、lean-context
+- 其他 `@lmk123` 插件（上面三个和 lmk-feedback 以外的，比如 webext）：不是每台电脑、每个项目都装，有符合下面条件的记录才更新；没有就不管，汇报里也不要提
+
+两类都只挑：
 
 - scope 为 user 的
 - scope 为 project 或 local、且 `projectPath` 是当前目录的（拿 `pwd -P` 的输出比，见第 3 步）；其他项目的记录不管
+
+`lmk-feedback@lmk123` 不更新：市场里已经没有它，第 3 步没卸掉的留给第 6 步汇报。
 
 每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户；已经是最新版的会直接提示不用更新：
 
@@ -145,4 +157,4 @@ claude plugin update <插件>@lmk123 --scope <scope>
 
 ## 6. 汇报
 
-列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本）、卸掉了哪些 scope 的 lmk-feedback、卸掉了当前项目哪些 scope 的 devflow / lmk-market、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本），第 4 步补装的和第 5 步挑出来的其他插件也同样列出（没装的其他插件不要提），再写卸掉了哪些 scope 的 lmk-feedback、卸掉了当前项目哪些 scope 的 devflow / lmk-market、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
