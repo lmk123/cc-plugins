@@ -157,4 +157,4 @@ claude plugin update <插件>@lmk123 --scope <scope>
 
 ## 6. 汇报
 
-列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本），第 4 步补装的和第 5 步挑出来的其他插件也同样列出（没装的其他插件不要提，第 4 步补装失败的照样连同报错汇报），再写卸掉了哪些 scope 的 lmk-feedback、卸掉了当前项目哪些 scope 的 devflow / lmk-market、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+列出三个插件（devflow、lmk-market、lean-context）各自的状态和版本号（更新了的写出从哪个版本升到哪个版本），第 4 步补装的和第 5 步挑出来的其他插件也同样列出（第 5 步跳过了的，照它的条件从第 3 步的 list 里挑；没装的其他插件不要提，第 4 步补装失败的照样连同报错汇报），再写卸掉了哪些 scope 的 lmk-feedback、卸掉了当前项目哪些 scope 的 devflow / lmk-market、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
