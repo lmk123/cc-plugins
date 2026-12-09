@@ -42,8 +42,8 @@ allowed-tools:
 
 项目特有的信息（版本号所在文件、检查和打包命令、商品 ID、各语言的说明和截图、隐私权答案……）记在项目根目录的 `.claude/webext-release.md`，以它为准；下文说「照配置」的地方都指它。
 
-- 没有这个文件（第一次在这个项目里用），或者文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草或补全。
-  - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案。
+- 没有这个文件（第一次在这个项目里用），文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项），或者记了说明文件、隐私权答案却没有「商店材料目录」（旧版模板没有这一项）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草或补全。
+  - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案，以及它们所在的目录（商店材料目录）。
   - 项目里已有别的发布说明（项目自己的 release skill、CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
   - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等第 3 段「打开专用 profile」第 6 步打开后台时再定、写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
@@ -63,6 +63,7 @@ allowed-tools:
 2. **检查**：跑配置里的检查命令，要跑两分钟以上的放后台。有失败就停下告诉用户，不带着失败往下发。
 3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令；商店图片另有生成命令的，接着跑它。
    - `unzip -l <zip>` 确认 `manifest.json` 在 zip 根目录，`unzip -p <zip> manifest.json | grep '"version"'` 确认是新版本号。
+   - 同一份 `unzip -l` 里也不能有配置里「商店材料目录」下的文件。zip 里的路径从被打包的目录算起，例如材料目录 `extension/store/` 在打包 `extension/` 时是 zip 里的 `store/…`。有的话停下告诉用户：它们会随包传到商店，补救办法见 `/webext:store-assets` 第 0 段「材料放哪」（把材料目录挪到被打包的目录外面，或在打包命令里排除它）。照用户定的改好后重新打包，再从这一步查起。
    - 商店拒收带 alpha 通道的图：PNG 用 `file` 确认是 `8-bit/color RGB`，不能是 `RGBA`；JPEG 没有 alpha，不用查这一项。尺寸：截图 1280×800 或 640×400，小型宣传图块 440×280，顶部宣传图块 1400×560。
    - 商店每种语言最多 5 张截图。多了就改生成截图的脚本或配置，不要上传时随手丢掉某一张。
 4. **其他浏览器的包**（配置里有的）：照配置打包，作为 release 附件。
