@@ -154,7 +154,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 - 确认后将要做的事，逐项列出：
   - 用哪种方式合并：`gh repo view <owner>/<repo> --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` 看 PR 目标仓库允许什么（`<owner>/<repo>` 取 PR `url` 里的，不要省略：省略时 gh 查的是它认定的默认仓库，fork 场景下可能是 fork；主机不是 `github.com` 时写成 `<主机>/<owner>/<repo>`，否则 gh 会去默认主机上查），优先用 merge commit，不允许再依次用 squash、rebase
   - 要归档的子会话（子会话名单里的全部会话）。归档后还留在磁盘上的 worktree：detached HEAD 不在 PR 里的（应用保留了也一样），不删，列给用户；其余应用因为有未提交改动保留下来的，经应用弹卡片让用户再确认一次后删掉（里面被 git 忽略的文件，如 `.env`、依赖目录、构建产物，也会一起永久删掉）；其余有未提交改动的（应用没保留，或查不到应用保留了哪些），不删，连同改动列给用户；其余干净的不手动删，交给应用复用或回收，应用没收走的会留在磁盘上，要用户自己删
-  - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查；还被 worktree 检出的、有不在 PR 里的提交的先不删，列给用户）、要删除的远程分支 `<head-remote>/<headRefName>`。PR 模式下这个分支不是本流程建的，也一样算在「确认合并并清理」里，不单独问：先按第 5 步第 5 小步的第 2 到 4 条查一遍，会跳过的写「不删」和原因，会删的写出完整的分支名，用户确认时说了不删就不删
+  - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查；还被 worktree 检出的、有不在 PR 里的提交的先不删，列给用户）、要删除的远程分支 `<head-remote>/<headRefName>`：两种模式都先按第 5 步第 5 小步的第 2 到 4 条查一遍，会跳过的写「不删」和原因，会删的写出完整的分支名，用户确认时说了不删就不删。PR 模式下这个分支不是本流程建的，也一样算在「确认合并并清理」里，不单独问
   - 把本地 `<baseRefName>` 快进到 `<base-remote>` 上的最新提交：只在本地有这个分支、能快进、它最多被一个 worktree 检出、且那个 worktree 没有已跟踪文件的改动时做，否则跳过并说明原因。它被检出时（写出检出它的目录，通常是主 checkout），那个目录里的文件会跟着更新
 
 然后问用户是确认合并并清理、再来一轮 review，还是要求修改；建议是「换个办法」且给的是改设计的改法时，把「按建议的改法修改」作为第一个选项。**用户明确同意合并之前什么都不做**。用户要再来一轮 review 的，照第 3 步开第 k+1 轮（k 接着前面的轮次往下数，`background` 照样带上前面所有轮次的修复，以及按用户要求修改的会话推送的提交），它回报并核对通过后，重新给这份总结，收敛情况和建议都把新一轮算进去，重新取 `<confirmed-oid>`。用户要求再改的，按要求处理：需要改代码就再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录；用户选的是按建议的改法修改的，照录总结里那段改法全文，`background` 里再写上改法涉及的各轮发现：文件、内容、修了没有、没修的理由），不跑 `code-review`，但第 3 步里「项目有测试或校验命令的，改完跑一遍」要留着，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「review 会话回报后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。核对通过后重新给总结（重新取 `<confirmed-oid>`）。
@@ -181,7 +181,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
    3. 同一条命令的 `viewerPermission` 不是 `ADMIN`、`MAINTAIN`、`WRITE`：对 head 仓库没有写权限，是别人 fork 里的分支，归作者管，PR 允许维护者推送也不删。
    4. `gh pr list --repo <head-repo> --base <headRefName> --state all --json number,state,url` 有结果：它当过别的 PR 的 base。其中有 open 的（叠起来的 PR，或者有 PR 指向它的长期分支），删掉 GitHub 会把那些 PR 关掉；只有已合并、已关闭的，也说明它是 `develop` 这类集成分支。
 
-   从没当过 PR 的 base、也没设保护的长期分支（比如直接往 `develop` 推、只从它往 `main` 发 PR 的仓库）这四条认不出，有意不再加检查去认（按 head 查 PR 历史会碰上截断、漏查 fork）：受保护的分支 GitHub 会拒绝删，第 4 步总结写出了完整分支名、用户可以说不删，删错了还有汇报里的恢复命令。
+   从没当过 PR 的 base、也没设保护的长期分支（比如直接往 `develop` 推、只从它往 `main` 发 PR 的仓库）这四条认不出，有意不再加检查去认（按 head 查 PR 历史会碰上截断、漏查 fork）：受保护的分支 GitHub 一般会拒绝删（分支保护开了允许删除、或规则集让你绕过时不会），第 4 步总结写出了完整分支名、用户可以说不删，删错了还有汇报里的恢复命令。
 
    都不成立才 `git push --force-with-lease=refs/heads/<headRefName>:<confirmed-oid> <head-remote> --delete refs/heads/<headRefName>`，然后 `git fetch --prune <head-remote>`。lease 保证查完到删之间又有提交推上来时 git 会拒绝（报 `stale info`）。被拒（lease 不符、受保护分支或规则集不许删、没有权限等）就跳过，照实汇报，不去掉 lease、不加 `--force`、不换别的办法重试。
 6. 更新本地 base 分支：
