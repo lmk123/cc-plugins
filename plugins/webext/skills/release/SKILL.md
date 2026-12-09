@@ -48,7 +48,7 @@ allowed-tools:
   - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等下面打开后台时再定：在后台的商品列表里按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找到这个商品，给用户确认是它，再从地址栏读出两个 ID 写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
-- 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。
+- 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。写的不是共用的那个目录的，告诉用户原来的目录以后不用了，第一次要在共用 profile 里重新登录。
 - 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 5 步选定 chrome-devtools-mcp 服务器并打开后台，定下发布者 ID 和商品 ID（配置里空着的照上面的办法找），再照那一节后面两段确认后台有这个商品、看 `edit/status`。MCP 不可用、后台没有这个商品、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
 
 ## 1. 检查仓库、问版本号
@@ -77,9 +77,10 @@ allowed-tools:
 
 后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具（`mcp__<服务器名>__<工具>`）。
 
-1. 选定 MCP 服务器。名字不限：找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`）。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__<服务器名>__list_pages` 等它连上，再下结论。逐个看参数：
-   - 带 `--browser-url`（或 `-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的：它连本机已经开着调试端口的 Chrome，最合适。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。地址指向别的机器（容器宿主、远程机）的不能用：下面在本机启动的 Chrome 它连不上。
-   - 没带的：它会自己启动 Chrome，只有 `--userDataDir` 正好是第 2 步的 profile 目录时能用，登录状态在那个目录里。这时跳过第 3 步的端口检查、第 4 步和第 5 步的 curl，第一次调用它的工具时它自己启动 Chrome；第 3 步第二条 pgrep 有输出的（profile 被别的 Chrome 开着），先请用户关掉。它启动的 Chrome 带自动化标记，Google 可能不让在里面登录：要登录却提示浏览器不安全的，请用户关掉这个窗口，用第 4 步的命令（端口用 9222）开一个窗口登录好再关掉，之后它启动的 Chrome 就带着登录状态。带 `--isolated`（临时 profile，登录留不住）的不能用；带 `--headless` 的没有窗口给用户登录，还没登录过就不能用。
+1. 选定 MCP 服务器。名字不限：找背后是 chrome-devtools-mcp 的（项目 `.mcp.json` 的 `command`、`args`，或 `claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`）。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__<服务器名>__list_pages` 等它连上，再下结论；一直等不到的（项目 `.mcp.json` 里的还没批准、被禁用或连不上）算不能用。逐个看参数：
+   - 只有带 `--browser-url`（或 `-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
+   - 地址指向别的机器（容器宿主、远程机）的不能用：下面在本机启动的 Chrome 它连不上。
+   - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`、`--password-store=basic`，cookie 换了一把密钥加密，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
    - 带 `--wsEndpoint` 的不能用：地址里的浏览器 ID 每次启动 Chrome 都会变，配死在配置里连不上新启动的 Chrome。
    - 一个能用的都没有：问用户可不可以给这个项目加一个本地作用域的服务器（只对这个用户、这个项目目录生效，存在 `~/.claude.json`，不进 git），用户同意了再跑下面这条。`chrome-webstore` 这个名字已被占用的换一个。不改 `.mcp.json`，也不改已有的服务器：项目里别的用法可能靠它们自己启动 Chrome。
 
