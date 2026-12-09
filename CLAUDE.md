@@ -7,6 +7,7 @@ lmk123 自用的 Claude Code 插件市场：市场清单是 `.claude-plugin/mark
 - 改了插件里用户会用到的文件（skill、hook、脚本、references）时，同一个 PR 里把 `plugins/<name>/.claude-plugin/plugin.json` 和 `.claude-plugin/marketplace.json` 里该插件的 `version` 一起升，一个 PR 只升一次
 - 插件的 `description` 在 `plugin.json`、`marketplace.json`、根 README 插件表格三处保持一致
 - 新增、改名、删除插件或 skill 时，同步根 README 的插件表格和插件 README 里的表格、命令
+- skill、命令不要和 Claude Code 内置命令同名（如 `feedback`）：Claude Desktop 的 `/` 菜单会连带插件前缀一起列不出来，只能手打全名
 - 文档、skill、commit message、PR 都用简体中文；只涉及一个插件的 commit 标题写成 `<插件>：<改动>`
 - 改完插件清单或结构后跑 `claude plugin validate .` 和 `claude plugin validate plugins/<name>`；后者报「CLAUDE.md at the plugin root is not loaded」是预期的，插件根的 CLAUDE.md 只给开发本仓库用，不要删
 - 本地调试插件：`claude plugin marketplace add ./` 后安装测试

@@ -28,7 +28,7 @@
       "name": "lmk-market",
       "source": "./plugins/lmk-market",
       "description": "针对 lmk123 市场本身的 skill 合集：换环境后检查本市场的插件装好没有；在用插件卡壳、绕路的对话里复盘问题，把通用的改进写回 cc-plugins 仓库并开 PR",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "category": "productivity"
     },
     {
