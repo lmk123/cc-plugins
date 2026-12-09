@@ -26,10 +26,10 @@ claude plugin marketplace update lmk123
 
 ### 换环境后检查插件
 
-换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market（卸掉改名前的 lmk-feedback，以及当前项目里和用户级重复的 devflow / lmk-market 项目级、local 级安装），整理当前项目的插件设置，并把已装的插件更新到最新版本。
+换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market（卸掉当前项目里和用户级重复的 devflow / lmk-market 项目级、local 级安装），整理当前项目的插件设置，并把已装的插件更新到最新版本。
 
 - 已经装了 lmk-market：输入 `/lmk-market:check-plugins`。
-- 还没装 lmk-market（新电脑，或者装的还是改名前的 lmk-feedback、只有旧版 devflow 里的 `/devflow:check-plugins`）：把下面这句发给 Claude：
+- 还没装 lmk-market（新电脑）：把下面这句发给 Claude：
 
   ```text
   用 curl -fsSL 下载 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md 读原文（不要用 WebFetch，它可能只给摘要），按里面的步骤检查这台电脑上 lmk123 市场的插件
