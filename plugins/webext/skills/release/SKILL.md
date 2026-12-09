@@ -88,7 +88,7 @@ allowed-tools:
      ```
 
      当前会话用不上新加的服务器，要换一个会话接着做。这时还在第 0 段，仓库没动，新会话从头调用本 skill 就行：
-     - 有 `start_session` 工具的（Claude 桌面 app）：在同一个文件夹开新会话（`context: "fresh"`、`use_worktree: false`：本地作用域按文件夹路径区分，换了 worktree 就读不到）。本 skill 只能由用户输入命令调用，新会话里的 Claude 用 Skill 工具调不动它，所以提示词让它直接读本 skill 的 SKILL.md 照做，写明：这个文件的绝对路径；文件里的插件根目录变量和调用参数变量直接读时不会被替换，分别换成本插件的实际目录和这次的参数原文（没有参数就是空）；第 0 段已经改了哪些文件（它们算第 0 段的改动，随发版提交）；新服务器的工具要先用 ToolSearch 搜 `mcp__<新加的服务器名>__list_pages` 等它连上。`background` 写明这是接着用户调用的 `/webext:release` 开的会话、用户已经同意加这个服务器，至少 80 个字（太短会被拒）。开好后告诉用户去那个会话，这个会话停下。
+     - 有 `start_session` 工具的（Claude 桌面 app）：在同一个文件夹开新会话（`context: "fresh"`、`use_worktree: false`：本地作用域按文件夹路径区分，换了 worktree 就读不到）。提示词写「调用 `/webext:release <这次的参数>`」，再写明：第 0 段已经改了哪些文件（它们算第 0 段的改动，随发版提交）；新服务器的工具要先用 ToolSearch 搜 `mcp__<新加的服务器名>__list_pages` 等它连上。`background` 写明这是接着用户调用的 `/webext:release` 开的会话、用户已经同意加这个服务器，至少 80 个字（太短会被拒）。开好后告诉用户去那个会话，这个会话停下。
      - 没有的：请用户新开一个会话（或重启 Claude Code）再调用本 skill。
 
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
