@@ -5,6 +5,7 @@ disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
   - Bash(pwd -P)
+  - Bash(git rev-parse --path-format=absolute --git-common-dir)
   - Bash(claude plugin marketplace list:*)
   - Bash(claude plugin marketplace add https://github.com/lmk123/cc-plugins.git)
   - Bash(claude plugin marketplace update lmk123)
@@ -73,12 +74,25 @@ claude plugin marketplace list --json
 claude plugin list --json
 ```
 
+再确定当前项目的根目录，记作 `<项目根>`：
+
+```bash
+git rev-parse --path-format=absolute --git-common-dir
+pwd -P
+```
+
+第一条的输出以 `/.git` 结尾的，去掉 `/.git` 就是 `<项目根>`，在 Claude Desktop 的 worktree 会话里它是主检出的根目录；第一条报错（不在 git 仓库里）或不以 `/.git` 结尾的，用 `pwd -P` 的输出。主目录本身是 git 仓库、bare 仓库挂 worktree、把仓库的子目录当项目打开这类少见情况下可能定错，有意不处理。下文：
+
+- **当前项目的记录**：list 里 scope 为 project 或 local、且 `projectPath` 是 `<项目根>` 的记录（`projectPath` 和上面两条命令的输出都是解析过符号链接的真实路径）。其他 `projectPath` 的都是其他项目的记录，包括在 worktree 里装出来、`projectPath` 是 worktree 路径的。
+- **`.claude/settings.local.json`** 都指 `<项目根>` 下的那份：worktree 里的 Claude Code 读写的也是它。`.claude/settings.json` 仍指当前目录下的，对它的改动随当前分支提交。
+- **当前目录（`pwd -P`）不是 `<项目根>` 的**（worktree 会话，或在子目录里运行）：下面要运行 project、local 级 `claude plugin install`、`uninstall` 的地方都不在这里运行，记下插件和 scope，最后告诉用户到 `<项目根>` 里再运行一次本 skill；`claude plugin update` 照常在这里运行。实测（`claude` 2.1.336）install 把 `projectPath` 记成当前目录、uninstall 只找 `projectPath` 是当前目录的记录，update 才会找到 `<项目根>` 的记录。
+
 确认 `devflow@lmk123` 和 `lmk-market@lmk123` 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。这两个不用问用户：
 
 - 没装的：`claude plugin install <插件>@lmk123 --scope user`
 - 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
 
-用户级装好并启用后，当前项目就不需要它们的项目级、local 级安装了：list 里这两个插件 scope 为 project 或 local、且 `projectPath` 是当前目录的记录（`projectPath` 是解析过符号链接的真实路径，拿 `pwd -P` 的输出比），运行下面的命令卸掉，不用问用户。对应设置文件（project 级看 `.claude/settings.json`，local 级看 `.claude/settings.local.json`）的 enabledPlugins 里这个插件值为 false 的不卸：那是有意关掉的，卸载会把这个 false 一起删掉。卸载会把值为 true 的条目一起删掉，留下空的 enabledPlugins，卸之前记下哪些 scope 有这条，第 4 步要用。
+用户级装好并启用后，当前项目就不需要它们的项目级、local 级安装了：list 里这两个插件当前项目的记录（当前目录不是 `<项目根>` 的不在这里卸，见上面），运行下面的命令卸掉，不用问用户。对应设置文件（project 级看 `.claude/settings.json`，local 级看 `.claude/settings.local.json`）的 enabledPlugins 里这个插件值为 false 的不卸：那是有意关掉的，卸载会把这个 false 一起删掉。卸载会把值为 true 的条目一起删掉，留下空的 enabledPlugins，卸之前记下哪些 scope 有这条，第 4 步要用。
 
 ```bash
 claude plugin uninstall <插件>@lmk123 --scope <scope>
@@ -91,11 +105,11 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
 - **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-market@lmk123": true`，或第 3 步卸过 project 级、local 级的 devflow / lmk-market**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉（第 3 步卸过项目级记录的已经没了），删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。第 3 步卸过 local 级 devflow / lmk-market 的，`.claude/settings.local.json` 的 enabledPlugins 空了也把这个键删掉。
-- **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了：第 3 步的 list 里没有它 scope 为 user、或 scope 为 project / local 且 `projectPath` 是当前目录的记录（其他项目的记录不算），就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户。
+- **enabledPlugins 里已有 `"lean-context@lmk123": true`**：项目已经决定要用，直接确认本机装好了：第 3 步的 list 里它既没有 scope 为 user 的记录，也没有当前项目的记录（见第 3 步；其他项目的记录不算），就运行 `claude plugin install lean-context@lmk123 --scope project`，不用问用户；当前目录不是 `<项目根>` 的不在这里装，见第 3 步。
 - **enabledPlugins 里有 `"lean-context@lmk123": false`**：项目有意关掉的，不要动，也不要问。
-- **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。
-- **两处都没有 lean-context**：先问用户这个项目要不要装，不是每个项目都要装。用户同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。必须写进 `.claude/settings.json`，不要用 `--scope local`，也不要写进 `.claude/settings.local.json`。
-- **`.claude/settings.json` 的 enabledPlugins 里有值为 true 的其他 `@lmk123` 插件**（devflow、lmk-market、lean-context 以外的，比如 webext）：项目已经决定要用。第 3 步的 list 里没有它 scope 为 user、或 scope 为 project / local 且 `projectPath` 是当前目录的记录，就运行 `claude plugin install <插件>@lmk123 --scope project`，不用问用户；装失败的连同报错最后告诉用户。值为 false 的是项目有意关掉的，不要动。只写在 `.claude/settings.local.json` 里的、两处都没写的都不管，也不要问要不要装。
+- **`.claude/settings.json` 里没有 lean-context，但 `.claude/settings.local.json` 里有 `"lean-context@lmk123": true`**：不要再问要不要装，只问用户要不要挪到 `.claude/settings.json`。当前目录不是 `<项目根>` 的先不问，最后告诉用户到 `<项目根>` 里再运行一次本 skill 时再决定：在这里挪，`<项目根>` 那份 local 设置里的条目马上就没了，加进当前分支 `.claude/settings.json` 的却要等分支合并才生效。
+- **两处都没有 lean-context**：先问用户这个项目要不要装，不是每个项目都要装。用户同意了再运行 `claude plugin install lean-context@lmk123 --scope project`。当前目录不是 `<项目根>` 的先不问，最后告诉用户到 `<项目根>` 里再运行一次本 skill 时再决定（见第 3 步）。必须写进 `.claude/settings.json`，不要用 `--scope local`，也不要写进 `.claude/settings.local.json`。
+- **`.claude/settings.json` 的 enabledPlugins 里有值为 true 的其他 `@lmk123` 插件**（devflow、lmk-market、lean-context 以外的，比如 webext）：项目已经决定要用。第 3 步的 list 里它既没有 scope 为 user 的记录，也没有当前项目的记录（见第 3 步），就运行 `claude plugin install <插件>@lmk123 --scope project`，不用问用户；装失败的连同报错最后告诉用户；当前目录不是 `<项目根>` 的不在这里装，见第 3 步。值为 false 的是项目有意关掉的，不要动。只写在 `.claude/settings.local.json` 里的、两处都没写的都不管，也不要问要不要装。
 - **extraKnownMarketplaces.lmk123** 的值应为：
 
   ```json
@@ -105,7 +119,7 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
   - 已有但写成 github 源（`{"source": "github", "repo": "lmk123/cc-plugins"}`）就改成这个，不管项目装没装 lean-context。
   - 写成其他形式（比如本地目录）的先问用户。
   - 处理完上面几条后 enabledPlugins 里还有值为 true 的 `@lmk123` 插件（比如装了 lean-context）但没有这一项，就补上，不然别的电脑打开项目不会提示安装。
-  - 处理完上面几条后 enabledPlugins 里已经没有值为 true 的 `@lmk123` 插件的话，问用户要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。
+  - 处理完上面几条后 enabledPlugins 里已经没有值为 true 的 `@lmk123` 插件的话，问用户要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。上面 lean-context 的问题留到 `<项目根>` 再决定的，这一问也留到那时。
 
 ## 5. 把已装的插件更新到最新版本
 
@@ -125,15 +139,15 @@ claude plugin list --json
 两类都只挑：
 
 - scope 为 user 的
-- scope 为 project 或 local、且 `projectPath` 是当前目录的（拿 `pwd -P` 的输出比）；其他项目的记录不管
+- 当前项目的记录（见第 3 步）；其他项目的记录不管
 
-每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户；已经是最新版的会直接提示不用更新：
+每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户，当前目录不是 `<项目根>` 也照常运行；已经是最新版的会直接提示不用更新。project、local 级更新成功的输出里写着更新的是哪个目录的记录，不是 `<项目根>` 的（当前目录自己也有这个插件的记录时会这样），最后告诉用户到 `<项目根>` 里再运行一次本 skill：
 
 ```bash
 claude plugin update <插件>@lmk123 --scope <scope>
 ```
 
-更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认（scope 为 project 或 local 的，要先 `cd` 到当前项目目录再运行，汇报里写出这个目录）；其他原因更新失败的，最后连同报错告诉用户。
+更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 6 步汇报。更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认（scope 为 project 或 local 的，要先 `cd` 到 `<项目根>` 再运行，汇报里写出这个目录）；其他原因更新失败的，最后连同报错告诉用户。
 
 ## 6. 汇报
 
