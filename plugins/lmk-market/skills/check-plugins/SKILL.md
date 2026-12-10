@@ -81,7 +81,7 @@ git rev-parse --path-format=absolute --git-common-dir
 pwd -P
 ```
 
-第一条的输出以 `/.git` 结尾的，去掉 `/.git` 就是 `<项目根>`，在 Claude Desktop 的 worktree 会话里它是主检出的根目录；第一条报错（不在 git 仓库里）或不以 `/.git` 结尾的，用 `pwd -P` 的输出。主目录本身是 git 仓库、bare 仓库挂 worktree 这类少见布局下可能定错，有意不处理。下文：
+第一条的输出以 `/.git` 结尾的，去掉 `/.git` 就是 `<项目根>`，在 Claude Desktop 的 worktree 会话里它是主检出的根目录；第一条报错（不在 git 仓库里）或不以 `/.git` 结尾的，用 `pwd -P` 的输出。主目录本身是 git 仓库、bare 仓库挂 worktree、把仓库的子目录当项目打开这类少见情况下可能定错，有意不处理。下文：
 
 - **当前项目的记录**：list 里 scope 为 project 或 local、且 `projectPath` 是 `<项目根>` 的记录（`projectPath` 和上面两条命令的输出都是解析过符号链接的真实路径）。其他 `projectPath` 的都是其他项目的记录，包括在 worktree 里装出来、`projectPath` 是 worktree 路径的。
 - **`.claude/settings.local.json`** 都指 `<项目根>` 下的那份：worktree 里的 Claude Code 读写的也是它。`.claude/settings.json` 仍指当前目录下的，对它的改动随当前分支提交。
