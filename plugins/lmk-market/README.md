@@ -24,7 +24,7 @@
 
 新电脑还没装 lmk-market 时，可以让 Claude 直接读 skill 原文照做，见根目录 README 的「换环境后检查插件」。
 
-在 worktree 里（比如 Claude Desktop 的 worktree 会话）运行时，按主检出判断当前项目装了哪些插件，照常更新；要在项目级、local 级装或卸的不在 worktree 里做，汇报里会让你到主检出目录再运行一次。
+在 worktree 里（比如 Claude Desktop 的 worktree 会话）运行时，按主检出判断当前项目装了哪些插件，照常更新；要在项目级、local 级装或卸的、要问你 lean-context 怎么设的，都不在 worktree 里做，汇报里会让你到主检出目录再运行一次。
 
 ## improve-plugin
 
