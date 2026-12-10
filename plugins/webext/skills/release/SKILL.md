@@ -77,7 +77,7 @@ allowed-tools:
    - 一直等不到的（用户在 `/mcp` 里为这个项目关掉了它、连不上，或者项目里有命令和参数都一模一样的服务器，插件这份按重复被跳过），再找项目里别的、背后是 chrome-devtools-mcp 的服务器（`claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`），工具名是 `mcp__<服务器名>__<工具>`，同样先用 ToolSearch 等它连上：
      - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
      - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
-   - 一个能用的都没有：停下告诉用户（这时还在第 0 段，仓库没动），请用户在 `/mcp` 里打开 `plugin:webext:chrome-webstore`（连不上的看它的报错），再重新调用本 skill。
+   - 一个能用的都没有：停下告诉用户（这时还在第 0 段，没提交也没打 tag；第 0 段起草、改过的配置留在工作区，重新调用时接着用，照样随发版提交），请用户在 `/mcp` 里打开 `plugin:webext:chrome-webstore`（连不上的看它的报错），再重新调用本 skill。
 
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口有没有被占：`curl -s http://127.0.0.1:<端口>/json/version` 有输出，再用 `pgrep -f -- "--remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致；不要用 `ps | grep`，grep 会匹配到它自己）看是不是之前照本 skill 启动的专用 profile：是就跳过第 4 步直接用；不是就请用户关掉占着端口的那个 Chrome，再往下走。
