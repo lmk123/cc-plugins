@@ -17,6 +17,7 @@
 | --- | --- |
 | `/devflow:push-pr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
 | `/devflow:push-base [分支]` | 不开 PR，把当前改动（含未提交的）提交并直接推到远程的 base 分支，默认取远程默认分支（通常是 `main`）；当前不在 base 分支上就直接停下；远程有新提交时，要推的提交里没有 merge 提交就自动 rebase，否则先问；绝不强推 |
+| `/devflow:move-to-worktree [名字]` | 从当前提交新建 worktree（`.claude/worktrees/<名字>`，分支 `claude/<名字>`，名字不给就按改动起），把未提交的改动（暂存区、未暂存、未跟踪文件，暂存状态照旧）搬过去，原 checkout 恢复干净，再把当前会话切进新 worktree；按 `.worktreeinclude` 复制 `.env` 这类被忽略的文件；已提交、没推送的提交不搬，新分支本来就带着，原分支不动 |
 | `/devflow:pr-review-loop <任务 \| issue / PR>` | 开一个带 worktree、计划模式的子会话完成任务并开 PR，绑定到当前会话；参数是 issue 编号或链接时，子会话按 issue 做任务、PR 里关联它；是开着的 PR 时，跳过这一步直接绑定那个 PR（只处理同一个仓库里的 PR，不处理 fork 发来的）；再一轮一轮开子会话对 PR 做 `/code-review`，按项目的取舍标准给发现分级（工具本来会拒绝、实际用法里罕见的标为「接受的风险」，不修），修复其余发现、推送并同步 PR 标题和描述，最多三轮，只有某一轮修了会导致错误行为的 bug、又不像是该换个办法时才开下一轮，否则提前结束；最后给出总结，逐条列出接受的风险，分析各轮发现是否在收敛、建议合并还是再加一轮 review（或换个办法，并拿出具体改法），你可以选再来一轮 review，或确认后合并 PR，归档子会话并清理本地分支和远程分支（接手已有 PR 时也一并删远程分支，当过别的 PR 的 base 的不删，GitHub 拒绝删或合并后又被推了新提交的跳过，删了的附恢复命令），残留的 worktree 不删，有改动或还在原分支上的列给你，再把本地 base 分支安全地快进到远程最新。仅限 Claude 桌面应用 |
 | `/devflow:release` | 对比 monorepo 的 `main` 和 `production` 分支，列出要发布的 app、顺序和方式；你确认后合并进 `production`、按顺序部署，并确保本地 `production` 与远程一致 |
 | `/devflow:upgrade-deps` | 把 pnpm 项目里 `package.json` 的依赖全部升到最新版本；全局 pnpm（官方安装脚本装的）用 `pnpm self-update` 升级，项目里钉的 pnpm 版本（`packageManager` 等）一起改；依赖要用浏览器的（Playwright、Puppeteer、Extension.js 等），把浏览器也升到最新；最后跑类型检查、lint、测试、构建验证，改动留在工作区不提交 |
