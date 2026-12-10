@@ -34,15 +34,17 @@
 
 ### 准备
 
-- **chrome-devtools MCP**：要用一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器，不用提前配。skill 会先找项目里已有的、带 `--browser-url`（或 `--browserUrl`）且连本机的那个，用它的端口；没带的会自己启动 Chrome，读不出下面那个 profile 里的登录，不用。一个能用的都没有时，它会问你可不可以给这个项目加一个本地作用域的 `chrome-webstore`：
+- **chrome-devtools MCP**：插件自带一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器 `chrome-webstore`（`/mcp` 里叫 `plugin:webext:chrome-webstore`），不用在项目里配：
 
   ```bash
-  claude mcp add chrome-webstore -- npx chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222
+  npx -y chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222 --categoryPerformance=false --categoryNetwork=false --categoryEmulation=false --categoryMemory=false --devtoolsComments=false
   ```
 
-  本地作用域只对你、只对这个项目目录生效，存在 `~/.claude.json`，不进 git；`.mcp.json` 和已有的服务器都不动。加好后，在桌面 app 里它会在同一个文件夹开一个新会话接着发布；在 CLI 里会请你新开会话再调用。
+  它连下面那个专用 profile 的调试端口 9222，关掉了发版用不上的性能、网络、模拟、内存和 DevTools 评论几类工具，剩 25 个。装了插件的项目每个会话都会启动它；只在调用工具时才去连 Chrome，9222 没开也显示已连接。默认开着工具搜索时，会话开始只占工具名，几百 token。不想在某个项目里带它的，在 `/mcp` 里为这个项目关掉。
 
-  skill 预先放行了 `chrome-webstore` 和 `chrome-devtools` 这两个名字的只读工具（权限规则的服务器名不能用通配）；用别的名字的，查看页面时也会弹权限确认；端口不是 9222 的，检查端口的 curl 也会弹确认。
+  和项目里已有的 chrome-devtools-mcp 服务器不冲突：只有命令和参数都一模一样时，Claude Code 才把插件这份当重复跳过，只连项目那份。插件这份用不了时（关掉了、连不上、被当成重复），skill 会退而找项目里带 `--browser-url`（或 `--browserUrl`）且连本机的服务器，用它的端口；没带的会自己启动 Chrome，读不出那个 profile 里的登录，不用。一个能用的都没有就停下，请你在 `/mcp` 里打开插件这份。
+
+  skill 只预先放行了插件这份的只读工具；退而用项目里的服务器时，查看页面也会弹权限确认，端口不是 9222 的，检查端口的 curl 也会弹确认。
 
 - **专用 Chrome profile**：skill 会用单独的 profile 目录 `~/.cache/chrome-web-store-profile` 开一个带远程调试端口的 Chrome，所有项目共用这一个。第一次要你自己在那个窗口里登录开发者账号，之后各项目都不用再登录；后台商品列表里找不到这个项目的商品时，skill 会告诉你当前登录的是哪个账号，请你在同一个窗口里切换或添加账号。
 

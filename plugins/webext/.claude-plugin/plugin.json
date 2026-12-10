@@ -1,7 +1,7 @@
 {
   "name": "webext",
-  "version": "0.4.0",
-  "description": "浏览器扩展开发相关的 skill 合集：生成 Chrome 网上应用店的上架材料，发布新版本并提交审核",
+  "version": "0.5.0",
+  "description": "浏览器扩展开发相关的 skill 合集：生成 Chrome 网上应用店的上架材料，发布新版本并提交审核；自带发版用的 chrome-devtools MCP 服务器",
   "author": {
     "name": "lmk123",
     "url": "https://github.com/lmk123"
