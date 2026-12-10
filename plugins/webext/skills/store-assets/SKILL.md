@@ -23,24 +23,31 @@ allowed-tools:
 
 调用参数：`$ARGUMENTS`（可能为空）。只要求做其中一部分的（例如只重做截图、加一种语言），只做那部分，第 0、4、5 段照样做。
 
-## 0. 看现状、定方案
+## 0. 看现状、定计划
 
-先读这些再动手：
+先在计划模式里定计划，用户批准后再写材料：
+
+1. **进计划模式前，先跑一次打包命令**（见下面「材料放哪」前两条，跑不了的情况也在那里）：计划模式里不能跑会写文件的命令。
+2. **进入计划模式**：不在的话，调用 EnterPlanMode 进入（工具只以名字列在延迟工具里时，先用 ToolSearch 加载它）。EnterPlanMode 不可用或用户拒绝进入时，停下来告诉用户切到计划模式（Shift+Tab）后重新输入 `/webext:store-assets`（原来带的参数照样带上），不要退回到把计划写进回复里。
+3. **在计划模式里看现状、写计划**，用 ExitPlanMode 提交，用户批准即视为同意执行。批准之前不创建、修改或删除任何文件。
+
+先读这些再写计划：
 
 - 项目的 `.claude/webext-release.md`（有的话），以及仓库里已有的商店材料：说明、截图或截图脚本、隐私权答案、隐私政策。已有的在原处更新、沿用原来的格式，不另起一套，免得两份不一致。
 - manifest：`name`、`description`、`default_locale`、`permissions`、`optional_permissions`、`host_permissions`、`optional_host_permissions`、`content_scripts`，以及各个界面的入口（`action.default_popup`、`options_ui` 或 `options_page`、`side_panel`）；`_locales/` 下有哪些语言。
 - 扩展实际做什么：README、文档和源码。说明和隐私权答案里的每一句都要能在代码里找到依据。
 - 项目已有的 e2e 测试里启动 Chrome、加载扩展、操作界面的辅助代码，以及构建、打 zip 的命令和输出目录。
 
-然后把方案列给用户，确认后再写：
+计划里写明：
 
 - **商店语言**：默认就是 `_locales` 里的语言，`default_locale` 是默认语言。
 - **材料放哪**：说明、隐私权答案、脚本和配图文字放在一个材料目录里（默认是扩展项目目录下的 `store/`），它不能被打进上传商店的 zip。位置照实际打出来的 zip 定，不按项目结构推断：
-  - 先跑一次项目的打包命令，用 `unzip -l` 看打进 zip 的是哪个目录。跑之前读清这个命令会生成、删掉或覆盖哪些文件：只动构建目录、zip 这类被 `.gitignore` 忽略的输出的直接跑；会动到被 git 跟踪或没被忽略的文件的，先问用户。方案里写明跑出了哪些文件。项目还没有打 zip 的命令的，先和用户定一个，`/webext:release` 也要用它。
-  - 材料目录放在被打包的目录外面；放不到外面的（例如打包的就是项目根目录），在打包命令里排除材料目录，写进方案给用户确认。
+  - 进计划模式前先跑一次项目的打包命令，用 `unzip -l` 看打进 zip 的是哪个目录。跑之前读清这个命令会生成、删掉或覆盖哪些文件：只动构建目录、zip 这类被 `.gitignore` 忽略的输出的直接跑；会动到被 git 跟踪或没被忽略的文件的，先问用户。计划里写明跑出了哪些文件。
+  - 项目还没有打 zip 的命令、调用时已经在计划模式里、或用户不让先跑的：计划里定好打包命令（`/webext:release` 也要用它），写明照它推断打进 zip 的是哪个目录、依据是什么；批准后第一步跑它，用 `unzip -l` 核对，和计划不一样的停下告诉用户。
+  - 材料目录放在被打包的目录外面；放不到外面的（例如打包的就是项目根目录），在打包命令里排除材料目录，写进计划。
   - 生成的图片一律输出到材料目录下固定的子目录（例如 `store/images/`，截图按语言放 `store/images/<语言>/`），把这个子目录加进 `.gitignore`，不提交：`/webext:release` 发版前要求工作区干净，没忽略的图片会让它停下，或者被一起提交。
   - 第一次生成后照第 3 段「生成后核对」里「位置」那一条再查一遍。之后 `/webext:release` 每次打包也会查 zip 里有没有材料目录下的文件。
-- **截图清单**：3 到 5 张，按上传顺序排，第一张最重要。每张写明截哪个界面、界面处在什么状态、配图文字（一句标题加一句说明）。挑最能说明用途的画面，一个核心功能一张。
+- **截图清单**：3 到 5 张，按上传顺序排，第一张最重要。每张写明截哪个界面、界面处在什么状态、配图文字（一句标题加一句说明）。挑最能说明用途的画面，一个核心功能一张。要联网的功能、离不开某个真实网站样子的画面，写明怎么给出固定结果、怎么画（见第 3 段）。
 - **配色**：沿用扩展图标和界面的颜色。
 
 ## 1. 商店说明
@@ -78,8 +85,8 @@ allowed-tools:
 - **启动 Chrome、加载扩展**：项目有 e2e 辅助代码的直接复用，脚本也照跑 e2e 的方式运行（例如借测试框架跑，就能直接 import 那些辅助代码）。没有的，用 `puppeteer-core` 加本机 Chrome（路径允许用 `CHROME_PATH` 覆盖）：正式版 Chrome 不再认 `--load-extension`，改用 puppeteer 的 `enableExtensions: [<构建目录>]` 加 `pipe: true`。再 `waitForTarget` 等扩展的 service worker 出现，从它的 URL 读出扩展 ID；要预置的数据可以 `sw.evaluate(() => chrome.storage.local.set(...))` 直接写入。没有 background service worker 的扩展等不到它：改用 `enableExtensions: true`（`pipe: true` 照旧）启动、`browser.installExtension(<构建目录>)` 安装，从返回值取扩展 ID，预置数据在扩展页面里 `page.evaluate`。
 - **固定语言**：每种语言把构建复制一份到临时目录，只留 `_locales/<语言>`，manifest 的 `default_locale` 改成它，界面语言就不会跟着本机走（macOS 上的 Chrome 不认 `--lang`）。这只管 `chrome.i18n.getMessage`：界面里用 `Intl`、`toLocaleString`、`navigator.language` 显示的日期、数字还跟着本机，每个页面再用 CDP 的 `Emulation.setLocaleOverride` 和 `Emulation.setUserAgentOverride` 的 `acceptLanguage` 固定成该语言；`chrome.i18n.getUILanguage()` 改不了，用到它的界面核对截图时留意。
 - **可选权限**：headless Chrome 没法回答权限弹窗。画面需要可选权限的，在这份复制里把 `optional_permissions`、`optional_host_permissions` 挪进 `permissions`、`host_permissions`，安装时就授予。
-- **虚构的网站**：截图里的网站和网页一律虚构，不出现真实的品牌、人名和账号。起一个本地 http 服务器回应所有域名，启动参数加 `--host-resolver-rules=MAP * 127.0.0.1:<端口>`；域名用保留的 `.example` 结尾，图标用 emoji 画的 SVG。content script 的 `matches` 只认 `https://` 或只认某些网站的，虚构网页上不会注入：在按语言复制的那份 manifest 里给 `content_scripts` 的 `matches` 和 `host_permissions` 加上虚构网站的地址（例如 `http://*.example/*`）；扩展只为某个真实网站服务、画面离不开那个网站的样子的，先和用户商量怎么画。再加 `--disable-features=HttpsFirstBalancedModeAutoEnable`：新版 Chrome 访问 http 地址时会先试 https，本地服务器只有 http，页面会被拦下。要显示网站图标的，先把这些网站访问一遍、等几秒，让 Chrome 缓存下图标。
-- **要联网的功能**（翻译、AI 接口、要登录的数据）：截图时不请求真实服务、不用真实账号。先和用户商量怎么给出固定的结果（本地假服务、扩展里的测试开关等），再往下写。
+- **虚构的网站**：截图里的网站和网页一律虚构，不出现真实的品牌、人名和账号。起一个本地 http 服务器回应所有域名，启动参数加 `--host-resolver-rules=MAP * 127.0.0.1:<端口>`；域名用保留的 `.example` 结尾，图标用 emoji 画的 SVG。content script 的 `matches` 只认 `https://` 或只认某些网站的，虚构网页上不会注入：在按语言复制的那份 manifest 里给 `content_scripts` 的 `matches` 和 `host_permissions` 加上虚构网站的地址（例如 `http://*.example/*`）；扩展只为某个真实网站服务、画面离不开那个网站的样子的，照计划里定的画法；计划里没写到的，先和用户商量。再加 `--disable-features=HttpsFirstBalancedModeAutoEnable`：新版 Chrome 访问 http 地址时会先试 https，本地服务器只有 http，页面会被拦下。要显示网站图标的，先把这些网站访问一遍、等几秒，让 Chrome 缓存下图标。
+- **要联网的功能**（翻译、AI 接口、要登录的数据）：截图时不请求真实服务、不用真实账号，照计划里定的办法给出固定的结果（本地假服务、扩展里的测试开关等）；计划里没写到的，先和用户商量再往下写。
 - **截扩展的界面**：headless 截不到浏览器自己的界面（工具栏、弹出窗口），所以 popup、选项页、侧边栏都以标签页打开（`chrome-extension://<ID>/<页面路径>`）。viewport 宽度设成它在浏览器里的实际宽度，`deviceScaleFactor: 2` 截得清楚，再按根元素的实际高度裁（popup 最高 600）。像用户那样点击、输入，走到要截的状态；按钮文字从 `_locales/<语言>/messages.json` 读，同一段操作代码各语言通用。网页里的界面（content script 的浮层等）在虚构网页的标签页里触发，截下整个网页区域。
 - **截图前**：`emulateMediaFeatures` 固定 `prefers-color-scheme`，不跟着本机的深浅色走；加 `* { caret-color: transparent !important }` 藏起光标；等字体和图片加载完（`document.fonts.ready`、`img.decode()`）。
 - **排版**：用 `page.setContent` 渲染一个正好是目标尺寸的 HTML（`deviceScaleFactor: 1`）再截图。一边是配图文字和扩展图标，另一边是用 HTML 画的简化浏览器窗口（标签栏、地址栏、工具栏上的扩展图标），截下来的界面以 data URL 嵌进去。
