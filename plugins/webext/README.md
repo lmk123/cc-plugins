@@ -37,10 +37,10 @@
 - **chrome-devtools MCP**：插件自带一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器 `chrome-webstore`（`/mcp` 里叫 `plugin:webext:chrome-webstore`），不用在项目里配：
 
   ```bash
-  npx -y chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222 --categoryPerformance=false --categoryNetwork=false --categoryEmulation=false --categoryMemory=false --devtoolsComments=false
+  npx -y chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222 --categoryPerformance=false --categoryNetwork=false --categoryEmulation=false --categoryMemory=false --devtoolsComments=false --usageStatistics=false
   ```
 
-  它连下面那个专用 profile 的调试端口 9222，关掉了发版用不上的性能、网络、模拟、内存和 DevTools 评论几类工具，剩 25 个。装了插件的项目每个会话都会启动它；只在调用工具时才去连 Chrome，9222 没开也显示已连接。默认开着工具搜索时，会话开始只占工具名，几百 token。不想在某个项目里带它的，在 `/mcp` 里为这个项目关掉。
+  它连下面那个专用 profile 的调试端口 9222，关掉了发版用不上的性能、网络、模拟、内存和 DevTools 评论几类工具，剩 25 个。装了插件的项目每个会话都会启动它，所以也关掉了它默认开着、一启动就发给 Google 的使用统计；只在调用工具时才去连 Chrome，9222 没开也显示已连接。默认开着工具搜索时，会话开始只占工具名，几百 token。不想在某个项目里带它的，在 `/mcp` 里为这个项目关掉。
 
   和项目里已有的 chrome-devtools-mcp 服务器不冲突：只有命令和参数都一模一样时，Claude Code 才把插件这份当重复跳过，只连项目那份。插件这份用不了时（关掉了、连不上、被当成重复），skill 会退而找项目里带 `--browser-url`（或 `--browserUrl`）且连本机的服务器，用它的端口；没带的会自己启动 Chrome，读不出那个 profile 里的登录，不用。一个能用的都没有就停下，请你在 `/mcp` 里打开插件这份。
 

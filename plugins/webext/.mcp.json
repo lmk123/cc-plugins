@@ -10,7 +10,8 @@
         "--categoryNetwork=false",
         "--categoryEmulation=false",
         "--categoryMemory=false",
-        "--devtoolsComments=false"
+        "--devtoolsComments=false",
+        "--usageStatistics=false"
       ]
     }
   }
