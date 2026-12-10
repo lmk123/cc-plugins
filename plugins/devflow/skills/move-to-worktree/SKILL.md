@@ -5,7 +5,6 @@ argument-hint: "[可选：worktree 名或分支名、只搬哪些文件等补充
 disable-model-invocation: true
 allowed-tools:
   - Bash(git status:*)
-  - Bash(git branch --show-current)
   - Bash(git rev-parse:*)
   - Bash(git rev-list:*)
   - Bash(git diff:*)
@@ -108,7 +107,7 @@ git status --short --untracked-files=all
 
 和第 1 步的「搬前清单」逐行对照，文件和状态列（哪些在暂存区、哪些没暂存）都要一样；`.worktreeinclude` 复制过来的被忽略文件不会出现在这里。
 
-- 对得上：用 `git stash list --format='%gd %H'` 找到 `<stash-sha>` 现在的 `stash@{n}`，再 `git stash drop stash@{n}`。找不到这个 SHA（别的会话动过 stash 栈）就跳过，不要按位置猜。`git stash drop` 没放进免确认列表，执行时会弹权限确认，这是有意的。
+- 对得上：用 `git stash list --format='%gd %H'` 找到 `<stash-sha>` 现在的 `stash@{n}`，再 `git stash drop stash@{n}`。找不到这个 SHA（别的会话动过 stash 栈）就跳过，不要按位置猜。查到位置和 drop 之间别的会话恰好动了栈会删错，罕见，有意接受：`git stash drop` 会打印删掉的 SHA，和 `<stash-sha>` 不一样就用 `git stash store <那个 SHA>` 放回去。`git stash drop` 没放进免确认列表，执行时会弹权限确认，这是有意的。
 - 对不上：不 drop，在汇报里列出差异，告诉用户完整的改动还在 `<stash-sha>` 里，可以在新 worktree 里对照 `git stash show --include-untracked -p <stash-sha>` 补齐。
 
 ## 8. 汇报
