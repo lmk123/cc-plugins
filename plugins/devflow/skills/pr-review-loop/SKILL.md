@@ -155,11 +155,6 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
   2. **再来一轮 review**：最后一轮还修了会导致错误行为的 bug（PR 之外的旧问题也算：修它的提交同样是没 review 过的新代码）
   3. **可以合并**：以上都不成立，即最后一轮没有会导致错误行为的 bug，剩下的是小问题、风格、接受的风险、误报或没修的 PR 之外的旧问题
 - CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <pr-url>`）、能否合并；CI 失败或有冲突要标出来。PR 还是草稿（`gh pr view <pr-url> --json isDraft`，PR 模式接手的 PR 可能是）也要标出来：草稿合并不了，请用户先在 PR 页面标为 Ready for review 再确认
-- 确认后将要做的事，逐项列出：
-  - 合并 PR（优先 merge commit，仓库不允许时换 squash、rebase）
-  - 要归档的子会话（子会话名单里的全部会话）；残留的 worktree 不删，有改动或还在原分支上的列给用户
-  - 要删除的本地分支（各子会话的分支，名字用 `mcp__ccd_session_mgmt__get_session` 查；有不在 PR 里的提交的先不删，列给用户）、要删除的远程分支 `<remote>/<headRefName>`：两种模式都先按第 5 步第 5 小步的第 2 条查一遍，会跳过的写「不删」和原因，会删的写出完整的分支名，用户确认时说了不删就不删。PR 模式下这个分支不是本流程建的，也一样算在「确认合并并清理」里，不单独问
-  - 把本地 `<baseRefName>` 快进到 `<remote>` 上的最新提交：只在本地有这个分支、能快进、检出它的 worktree 没有已跟踪文件的改动时做，否则跳过并说明原因。它被检出时（写出检出它的目录，通常是主 checkout），那个目录里的文件会跟着更新
 
 然后问用户是确认合并并清理、再来一轮 review，还是要求修改；建议是「换个办法」且给的是改设计的改法时，把「按建议的改法修改」作为第一个选项。**用户明确同意合并之前什么都不做**。用户要再来一轮 review 的，照第 3 步开第 k+1 轮（k 接着前面的轮次往下数，`background` 照样带上前面所有轮次的修复，以及按用户要求修改的会话推送的提交），它回报并核对通过后，重新给这份总结，收敛情况和建议都把新一轮算进去，重新取 `<confirmed-oid>`。用户要求再改的，按要求处理：需要改代码就再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录；用户选的是按建议的改法修改的，照录总结里那段改法全文，`background` 里再写上改法涉及的各轮发现：文件、内容、修了没有、没修的理由），不跑 `code-review`，但第 3 步里「项目有测试或校验命令的，改完跑一遍」要留着，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「review 会话回报后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。核对通过后重新给总结（重新取 `<confirmed-oid>`）。
 
@@ -172,11 +167,11 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 2. 归档子会话：对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。合并后已经被应用自动归档的会话（`get_session` 显示已归档，或归档调用说它已归档）也算归档成功。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户，它的 worktree 和分支都不动。分支和 worktree 路径用第 0 小步记下的。
 3. 残留的 worktree 不手动删：删了找不回来，也可能删掉应用已经分给别的会话的目录，**不要**用 `git worktree remove`。用 `git worktree list --porcelain` 看归档成功的会话的 worktree 还在不在：还在原分支上的，或者 `git -C <path> status --short` 有输出的，把路径和输出列进汇报，请用户先在应用里确认没有会话在用它，再自己处理；已经切成 `detached`、又没有改动的，多半进了应用的复用池，不用管。
 4. 删本地分支：只处理归档成功的会话的分支，`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <confirmed-oid>` 成立（提交都已在 PR 里）才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
-5. 删远程分支：两种模式一样，用户确认合并并清理就包括这一步，不再单独问（用户确认时说了不删的、第 4 步总结里写了「不删」的除外）。下面任一条成立，或者查它的命令报错、查不清，就跳过这一小步，在汇报里写明原因：
+5. 删远程分支：两种模式一样，用户确认合并并清理就包括这一步，不再单独问（用户确认时说了不删的除外）。下面任一条成立，或者查它的命令报错、查不清，就跳过这一小步，在汇报里写明原因：
    1. `git ls-remote --heads <remote> refs/heads/<headRefName>` 没有输出：仓库开了合并后自动删分支，已经删了。
    2. `gh pr list --repo <owner>/<repo> --base <headRefName> --state all --json number` 有结果（`<owner>/<repo>` 取 PR `url` 里的）：它当过别的 PR 的 base（叠起来的 PR，或 `develop` 这类集成分支），删掉后 GitHub 会改掉或者关掉那些 PR。
 
-   默认分支、保护规则不许删的分支、没有写权限的分支，GitHub 自己会拒绝删，按下面被拒跳过就行；从没当过 base 的长期分支、还有别的 open PR 用它当 head 的分支，是有意接受的风险，不再加检查去认：兜底靠第 4 步总结写出的完整分支名（用户可以说不删）和汇报里的恢复命令。
+   默认分支、保护规则不许删的分支、没有写权限的分支，GitHub 自己会拒绝删，按下面被拒跳过就行；从没当过 base 的长期分支、还有别的 open PR 用它当 head 的分支，是有意接受的风险，不再加检查去认：兜底靠用户确认时可以说不删，和汇报里的恢复命令。
 
    都不成立才 `git push --force-with-lease=refs/heads/<headRefName>:<confirmed-oid> <remote> --delete refs/heads/<headRefName>`，然后 `git fetch --prune <remote>`。lease 保证合并后又有人推了提交时 git 会拒绝（报 `stale info`），那些提交不会丢。被拒（lease 不符、受保护分支或规则集不许删、没有权限等）就跳过，照实汇报，不去掉 lease、不加 `--force`、不换别的办法重试。
 6. 更新本地 base 分支：本地没有 `refs/heads/<baseRefName>`（`git rev-parse --verify --quiet` 没有输出）就跳过，不新建。否则 `git fetch <remote> refs/heads/<baseRefName>`，`git rev-parse FETCH_HEAD` 记作 `<base-new-oid>`，再在 `git worktree list --porcelain` 里找 `branch refs/heads/<baseRefName>` 的那一项：
