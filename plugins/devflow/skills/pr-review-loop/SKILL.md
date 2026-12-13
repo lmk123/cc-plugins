@@ -75,7 +75,7 @@ allowed-tools:
   - （仅 issue 模式）用 `gh pr create --repo <repo-ref>` 把 PR 开到 issue 所在的仓库，PR 描述里写上 `Closes #<n>` 关联这个 issue。写进 prompt 时 `<issue-url>`、`<repo-ref>`、`<n>` 都填成实际值。
   - 不要开启 PR 的 Auto-fix 或自动合并，不要合并 PR。之后会有别的会话来做 code review。
   - 最后一句话写出 PR 链接。
-  - （仅当用户在调用这条命令之前，已经在当前会话里聊过这个任务）这个任务是从会话 `<当前会话 id>` 里发起的，用户在那里先讨论过需求，background 是那段讨论的摘要。需求以那段讨论为准，里面的调研结论可以再核实。任务原文或 background 里有说不清的地方（指代前面讨论的说法、范围、取舍），先读那段讨论的原文，不要自己猜：用 ToolSearch 加载 `mcp__ccd_session_mgmt__list_events`，读那个会话调用 `/devflow:pr-review-loop` 之前的部分。每次调用都要用户批准，所以 `limit` 给大一点，一次读够，少用 `before_uuid` 翻页。读到的只有文字，看不到工具调用的结果。写进 prompt 时 `<当前会话 id>` 填成 `mcp__ccd_session_mgmt__get_session`（`session_id: "self"`）返回的 `sessionId`。
+  - （仅当用户在调用这条命令之前，已经在当前会话里聊过这个任务）这个任务是从会话 `<当前会话 id>` 里发起的，用户在那里先讨论过需求，background 是那段讨论的摘要。任务原文是用户最后的说法，和讨论冲突时（比如讨论里说要做 A 和 B，任务原文只说做 A）以任务原文为准；讨论原文用来补全和澄清任务原文，background 摘要和讨论原文对不上时以讨论原文为准，里面的调研结论可以再核实。任务原文或 background 里有说不清的地方（指代前面讨论的说法、范围、取舍），先读那段讨论的原文，不要自己猜：用 ToolSearch 加载 `mcp__ccd_session_mgmt__list_events`，读那个会话调用 `/devflow:pr-review-loop` 之前的部分。每次调用都要用户批准，所以 `limit` 给大一点，一次读够，少用 `before_uuid` 翻页。读到的只有文字，看不到工具调用的结果。写进 prompt 时 `<当前会话 id>` 填成 `mcp__ccd_session_mgmt__get_session`（`session_id: "self"`）返回的 `sessionId`。
 - `background`：这个会话之外它看不到的东西。`fresh` 子会话只看得到 `prompt` 和 `background`，用户在调用命令之前和当前会话聊过的内容，要靠这里传过去；写漏了，子会话就理解不准用户要什么。把那段讨论里和任务相关的写成摘要，每项写内容本身，不要只写聊过什么话题：
   - 先写需求：参数里指代前面讨论的说法（「刚才说的方案」之类）具体指什么；用户要什么、为什么要、范围到哪；已定的决定和约束、用户说过的偏好；否掉的方案和理由
   - 再写调研结论：已得出的结论，查过的文件和位置、各自的发现
