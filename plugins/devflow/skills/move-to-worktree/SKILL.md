@@ -40,7 +40,7 @@ git worktree list --porcelain
 
 - 有 merge、rebase、cherry-pick、revert、am 或 bisect 正在进行（`git status --long` 会提示，短格式不显示）：告诉用户，停下。stash 只带走改动，进行中的状态会留在原 checkout 里。
 - 定模式：`git rev-parse --abbrev-ref HEAD` 输出的是当前分支名，输出 `HEAD` 是分离 HEAD。`git rev-parse --abbrev-ref origin/HEAD` 输出 `origin/<默认分支>`，去掉 `origin/` 记作 `<default>`；报错（没有 `origin/HEAD`）时，当前分支叫 `main` 或 `master` 就把它当 `<default>`，否则问用户默认分支是哪个。当前在 `<default>` 以外的分支上、参数没要求新建分支的，走分支模式，当前分支名记作 `<branch>`；其余情况照常新建分支。
-- 分支模式下，`git worktree list --porcelain` 里有别的 worktree 带着 `branch refs/heads/<default>`（默认分支被别处检出，原 checkout 切不过去）：告诉用户，停下，什么都不动。
+- 分支模式下，`git worktree list --porcelain` 里有别的 worktree 带着 `branch refs/heads/<default>`（默认分支被别处检出，原 checkout 切不过去；当前会话本身在桌面应用建的 worktree 里时通常就是这样）：告诉用户，停下，什么都不动；想照旧从当前提交新建分支搬走改动的，可以在参数里写上要新建分支再调用一次。
 - `git status --short` 没有输出：分支模式照常往下走，第 4、6、7 步里跟改动有关的都跳过；不是分支模式的，没有要搬的改动，告诉用户，停下，不建 worktree。有输出就原样记下，记作「搬前清单」，第 7 步对照用。
 - `git rev-parse HEAD` 的结果记作 `<base-sha>`。
 - `git worktree list --porcelain` 第一项 `worktree <路径>` 是主 checkout，记作 `<main>`。当前会话已经在某个 worktree 里也一样：新 worktree 都放在主 checkout 下。
@@ -104,7 +104,7 @@ stash 失败：把报错告诉用户，停下，改动还在原处；告诉用�
 git switch <default>
 ```
 
-只能用这个形式，不加 `-f`、`--discard-changes`，不用 `-C`。失败了：把报错告诉用户，停下；原 checkout 还在 `<branch>` 上，有 stash 的在原 checkout 里 `git stash apply --index <stash-sha>` 放回改动，第 2 步建的 worktree 不要了可以 `git worktree remove "<path>"`。
+只能用这个形式，不加 `-f`、`--discard-changes`，不用 `-C`。当前分支忽略、默认分支却跟踪着的同名文件会被 git 直接覆盖，罕见，有意接受。失败了：把报错告诉用户，停下；原 checkout 还在 `<branch>` 上，有 stash 的在原 checkout 里 `git stash apply --index <stash-sha>` 放回改动，第 2 步建的 worktree 不要了可以 `git worktree remove "<path>"`。
 
 ## 5. 切换会话
 
@@ -120,13 +120,13 @@ git switch <default>
 git switch <branch>
 ```
 
-失败了（多半是原 checkout 没切走）：把报错告诉用户，改动还在 `<stash-sha>` 里，停下。然后恢复改动：
+失败了：把报错告诉用户，停下。说明原 checkout 已经切到 `<default>`，`<branch>` 现在没有被任何地方检出；想回到原状，在原 checkout 里 `git switch <branch>`，有 stash 的再 `git stash apply --index <stash-sha>` 放回改动，新 worktree 不要了可以 `git worktree remove "<path>"`。然后恢复改动：
 
 ```bash
 git stash apply --index <stash-sha>
 ```
 
-新 worktree 和原 checkout 在同一个提交上，正常不会冲突。失败了：不要 drop，把报错告诉用户，说明改动都还在 `<stash-sha>` 里，原 checkout 里 `git stash apply --index <stash-sha>` 就能放回原处，然后停下。
+新 worktree 和原 checkout 在同一个提交上，正常不会冲突。失败了：不要 drop，把报错告诉用户，说明改动都还在 `<stash-sha>` 里，原 checkout 里 `git stash apply --index <stash-sha>` 就能放回原处，然后停下。分支模式下原 checkout 已经在 `<default>` 上，不要让用户在那里 apply（改动会落到默认分支上），改成在新 worktree 里解决冲突或清理后重新 apply。
 
 ## 7. 核对，清掉 stash
 
