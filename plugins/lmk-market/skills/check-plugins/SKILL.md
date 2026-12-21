@@ -1,6 +1,6 @@
 ---
 name: check-plugins
-description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market，整理当前项目的插件设置，给本机各项目补装设置里启用的本市场插件，并把已装的插件更新到最新版本
+description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow、lmk-market 和 cvox，整理当前项目的插件设置，给本机各项目补装设置里启用的本市场插件，并把已装的插件更新到最新版本
 disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
@@ -20,6 +20,7 @@ allowed-tools:
   - Bash(claude plugin install webext@lmk123:*)
   - Bash(claude plugin enable devflow@lmk123:*)
   - Bash(claude plugin enable lmk-market@lmk123:*)
+  - Bash(claude plugin enable cvox@lmk123:*)
   - Bash(claude plugin update devflow@lmk123:*)
   - Bash(claude plugin update lmk-market@lmk123:*)
   - Bash(claude plugin update lean-context@lmk123:*)
@@ -27,6 +28,7 @@ allowed-tools:
   - Bash(claude plugin update webext@lmk123:*)
   - Bash(claude plugin uninstall devflow@lmk123:*)
   - Bash(claude plugin uninstall lmk-market@lmk123:*)
+  - Bash(claude plugin uninstall cvox@lmk123:*)
 ---
 
 # 换环境后检查插件
@@ -71,7 +73,7 @@ claude plugin marketplace list --json
 
 - 已有的 lmk123 来源不是这个 git URL（比如 github 源）：照样运行上面的 `update`，最后告诉用户，不要自己删了重加（删市场会连带卸载它的插件）。
 
-## 3. 用户级装好 devflow 和 lmk-market
+## 3. 用户级装好 devflow、lmk-market 和 cvox
 
 ```bash
 claude plugin list --json
@@ -90,12 +92,12 @@ pwd -P
 - **`.claude/settings.local.json`** 都指 `<项目根>` 下的那份：worktree 里的 Claude Code 读写的也是它。`.claude/settings.json` 仍指当前目录下的，对它的改动随当前分支提交。
 - **当前目录（`pwd -P`）不是 `<项目根>` 的**（worktree 会话，或在子目录里运行）：下面要运行 project、local 级 `claude plugin uninstall` 的地方都不在这里运行，记下插件和 scope，最后告诉用户到 `<项目根>` 里再运行一次本 skill；project、local 级 `install` 按第 5 步 `cd` 到项目目录运行；`claude plugin update` 照常在这里运行。实测（`claude` 2.1.336）install 把 `projectPath` 记成当前目录、uninstall 只找 `projectPath` 是当前目录的记录，update 才会找到 `<项目根>` 的记录。
 
-确认 `devflow@lmk123` 和 `lmk-market@lmk123` 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。这两个不用问用户：
+确认 `devflow@lmk123`、`lmk-market@lmk123` 和 `cvox@lmk123` 都有一条 scope 为 user 且已启用的记录（对所有项目生效）。这三个不用问用户：
 
 - 没装的：`claude plugin install <插件>@lmk123 --scope user`
-- 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`
+- 装了没启用的：`claude plugin enable <插件>@lmk123 --scope user`。报 already enabled at user scope 的就是用户级已启用，不算失败：项目设置里值为 false 时（比如让 cvox 在这个项目里静音），list 会把用户级的记录也显示成没启用，那个 false 不要动
 
-用户级装好并启用后，当前项目就不需要它们的项目级、local 级安装了：list 里这两个插件当前项目的记录（当前目录不是 `<项目根>` 的不在这里卸，见上面），运行下面的命令卸掉，不用问用户。对应设置文件（project 级看 `.claude/settings.json`，local 级看 `.claude/settings.local.json`）的 enabledPlugins 里这个插件值为 false 的不卸：那是有意关掉的，卸载会把这个 false 一起删掉。卸载会把值为 true 的条目一起删掉，留下空的 enabledPlugins，卸之前记下哪些 scope 有这条，第 4 步要用。
+用户级装好并启用后，当前项目就不需要它们的项目级、local 级安装了：list 里这三个插件当前项目的记录（当前目录不是 `<项目根>` 的不在这里卸，见上面），运行下面的命令卸掉，不用问用户。对应设置文件（project 级看 `.claude/settings.json`，local 级看 `.claude/settings.local.json`）的 enabledPlugins 里这个插件值为 false 的不卸：那是有意关掉的，卸载会把这个 false 一起删掉。卸载会把值为 true 的条目一起删掉，留下空的 enabledPlugins，卸之前记下哪些 scope 有这条，第 4 步要用。
 
 ```bash
 claude plugin uninstall <插件>@lmk123 --scope <scope>
@@ -107,7 +109,7 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
 
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
-- **enabledPlugins 里有 `"devflow@lmk123": true` 或 `"lmk-market@lmk123": true`，或第 3 步卸过 project 级、local 级的 devflow / lmk-market**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉（第 3 步卸过项目级记录的已经没了），删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。第 3 步卸过 local 级 devflow / lmk-market 的，`.claude/settings.local.json` 的 enabledPlugins 空了也把这个键删掉。
+- **enabledPlugins 里有 `"devflow@lmk123": true`、`"lmk-market@lmk123": true` 或 `"cvox@lmk123": true`，或第 3 步卸过 project 级、local 级的 devflow / lmk-market / cvox**：第 3 步确认这个插件在用户级已装好并启用后，把这条从项目的 enabledPlugins 里删掉（第 3 步卸过项目级记录的已经没了），删完 enabledPlugins 空了就把这个键也删掉，不用问用户。第 3 步没装好的先留着，最后告诉用户。值为 false 的是项目有意关掉的，不要动。第 3 步卸过 local 级 devflow / lmk-market / cvox 的，`.claude/settings.local.json` 的 enabledPlugins 空了也把这个键删掉。
 - **extraKnownMarketplaces.lmk123** 的值应为：
 
   ```json
@@ -133,7 +135,7 @@ jq -r '.projects | keys[]' ~/.claude.json
 
 每个项目读 `<项目>/.claude/settings.json` 和 `<项目>/.claude/settings.local.json`（目录或文件不存在的跳过），挑出 enabledPlugins 里值为 true 的 `@lmk123` 插件：
 
-- devflow、lmk-market 不管：第 3 步已在用户级装好。
+- devflow、lmk-market、cvox 不管：第 3 步已在用户级装好。
 - `.claude/settings.local.json` 里同一插件值为 false 的不装：本机有意关掉的。
 - 第 3 步的 list 里这个插件有 scope 为 user 的记录，或有 `projectPath` 是这个项目的记录（本机关掉的也算），就不用装。
 
@@ -157,7 +159,7 @@ claude plugin list --json
 
 从中挑出下面这些 `@lmk123` 插件这次没有新装的记录：
 
-- devflow、lmk-market
+- devflow、lmk-market、cvox
 - 其他 `@lmk123` 插件（比如 lean-context、webext）：不是每台电脑、每个项目都装，有符合下面条件的记录才更新；没有就不管，汇报里也不要提（第 5 步补装失败的除外）
 
 两类都只挑：
@@ -175,4 +177,4 @@ claude plugin update <插件>@lmk123 --scope <scope>
 
 ## 7. 汇报
 
-列出 devflow、lmk-market 各自的状态和版本号（更新了的写出从哪个版本升到哪个版本），第 6 步挑出来的其他插件也同样列出（第 6 步跳过了的，照它的条件从第 3 步的 list 里挑；没装的其他插件不要提），第 5 步给哪些项目补装了哪些插件、什么 scope（补装失败的连同项目路径和报错汇报），再写卸掉了当前项目哪些 scope 的 devflow / lmk-market、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+列出 devflow、lmk-market、cvox 各自的状态和版本号（更新了的写出从哪个版本升到哪个版本），第 6 步挑出来的其他插件也同样列出（第 6 步跳过了的，照它的条件从第 3 步的 list 里挑；没装的其他插件不要提），第 5 步给哪些项目补装了哪些插件、什么 scope（补装失败的连同项目路径和报错汇报），再写卸掉了当前项目哪些 scope 的 devflow / lmk-market / cvox、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。

@@ -17,7 +17,7 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `/lmk-market:check-plugins` | 换了电脑或重装后检查 lmk123 市场的插件：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow 和 lmk-market（卸掉当前项目里和用户级重复的 devflow / lmk-market 项目级、local 级安装）；整理当前项目的插件设置（删掉和用户级重复的 devflow / lmk-market，把市场来源改成 git 源）；给本机 Claude Code 打开过的各项目补装 `.claude/settings.json` / `.claude/settings.local.json` 里启用了、本机还没装的本市场插件；把已装的插件更新到最新版本（lean-context、webext 这类其他插件只更新用户级或当前项目装了的，没装的不管）；最后汇报各插件状态、版本变化和改动 |
+| `/lmk-market:check-plugins` | 换了电脑或重装后检查 lmk123 市场的插件：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow、lmk-market 和 cvox（卸掉当前项目里和用户级重复的 devflow / lmk-market / cvox 项目级、local 级安装）；整理当前项目的插件设置（删掉和用户级重复的 devflow / lmk-market / cvox，把市场来源改成 git 源）；给本机 Claude Code 打开过的各项目补装 `.claude/settings.json` / `.claude/settings.local.json` 里启用了、本机还没装的本市场插件；把已装的插件更新到最新版本（lean-context、webext 这类其他插件只更新用户级或当前项目装了的，没装的不管）；最后汇报各插件状态、版本变化和改动 |
 | `/lmk-market:improve-plugin [插件名或 <插件>:<skill>] [哪里卡住了]` | 在用某个插件卡壳、绕了路的那个对话里调用：复盘问题出在插件的哪里（skill、命令、hook、脚本或参考文档），把在别的项目也成立的改进写回 cc-plugins 仓库并开 PR |
 
 ## check-plugins
