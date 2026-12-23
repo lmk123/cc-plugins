@@ -165,8 +165,6 @@ cd "<项目>" && claude plugin install <插件>@lmk123 --scope <scope>
 
 ## 6. 把已装的插件更新到最新版本
 
-更新从本机的市场副本取最新版：第 2 步市场没能添加或更新成功的话，跳过这一步，最后告诉用户。
-
 重新查一次插件，挑出这次没有新装的 `@lmk123` 插件来更新，不用问用户：
 
 - devflow、lmk-market、cvox
@@ -177,6 +175,8 @@ cd "<项目>" && claude plugin install <插件>@lmk123 --scope <scope>
 拿列表里 `installed` 的实际版本，和市场 `root` 下 `.claude-plugin/marketplace.json` 里的版本比。只更新已启用、版本落后的，照第 3 步的办法运行安装命令并恢复用户配置。不先卸载，不把更高的版本降回去。
 
 ### Claude Code
+
+更新从本机的市场副本取最新版：第 2 步市场没能添加或更新成功的话，跳过这一步，最后告诉用户。
 
 只挑下面两种记录：
 
