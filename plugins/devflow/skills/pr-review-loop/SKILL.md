@@ -1,6 +1,6 @@
 ---
 name: pr-review-loop
-description: 开子会话按计划完成任务（参数可以是 issue）并开 PR，或者直接拿已有的 PR，再一轮一轮开子会话 code review 并修复（最多三轮，某一轮修了 bug、又不用换个办法时才开下一轮），然后总结各轮发现、建议是否再加一轮，最后经你确认后合并 PR、清理分支和 worktree
+description: 按计划完成任务（参数可以是 issue）并开 PR，或者直接拿已有的 PR，再一轮一轮 code review 并修复（最多三轮，某一轮修了 bug、又不用换个办法时才开下一轮），然后总结各轮发现、建议是否再加一轮，最后经你确认后合并 PR、清理分支和 worktree
 argument-hint: "<任务描述 | issue / PR 编号或链接>"
 disable-model-invocation: true
 allowed-tools:
@@ -22,17 +22,28 @@ allowed-tools:
   - Bash(gh repo view:*)
 ---
 
-# 子会话完成任务 + 最多三轮 code review + 合并清理
+# 完成任务 + 最多三轮 code review + 合并清理
 
-**Codex**：取用户本次调用 `$devflow:pr-review-loop` 时附带的文字作为参数。先读本技能目录下的 [codex.md](./codex.md)，按它调度，只复用下文指定的步骤。不执行 Claude 的工具调用和会话管理。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。参数为空时问用户要做什么任务，拿到的回答就当作参数。参数（包括这样问来的）先按第 0 步判断是任务描述、issue 还是已有的 PR。
 
-**Claude Code**：按下文执行。只能在 Claude 桌面应用的 Code 标签页里用：要靠 `mcp__ccd_session__start_session` 开子会话、`mcp__ccd_pr__*` 绑定 PR。这些工具不存在（没加载的先用 ToolSearch 按名字加载，加载后仍然没有）就告诉用户，停下。
+用户主动调用本技能就是要求：按计划做任务、开 PR（参数是已有的 PR 时没有这两项）、把 PR 绑定到当前会话、再一轮一轮做 code review 并推送修复（最多三轮，按第 3 步的判断提前结束）。这些都不用再问，任务的计划仍要用户同意。**合并 PR 和清理必须等用户在当前会话里看过最新的总结、明确同意后才做**。
 
-参数：`$ARGUMENTS`
+## 两端怎么分工
 
-参数为空时问用户要做什么任务，拿到的回答就当作参数。参数（包括这样问来的）先按第 0 步判断是任务描述、issue 还是已有的 PR。
+步骤、判断标准和总结两端一样，不同的是谁来做：
 
-用户输入这条命令就是要求：开子会话做任务、开 PR（参数是已有的 PR 时没有这两项）、把 PR 绑定到当前会话、再依次开子会话做 code review 并推送修复（最多三轮，按第 3 步的判断提前结束）。这些都不用再问。**合并 PR 和清理必须等用户在当前会话里看过总结、明确同意后才做**。
+| | Claude Code | Codex |
+| --- | --- | --- |
+| 做任务、开 PR | 任务子会话 | 当前会话，在新建的 worktree 里 |
+| 每轮 review | 新的 review 子会话 | 新的只读审查子代理 |
+| 分级、修复、推送 | 同一个 review 子会话 | 当前会话，在审查目录里 |
+| 等结果 | 结束这一轮，等子会话回报后被唤醒 | 在当前会话里等结果出来再往下走 |
+
+Claude Code 只能在桌面应用的 Code 标签页里用：要靠 `mcp__ccd_session__start_session` 开子会话、`mcp__ccd_pr__*` 绑定 PR。这些工具不存在（没加载的先用 ToolSearch 按名字加载，加载后仍然没有）就告诉用户，停下。
+
+Codex 只用当前环境提供的工具，权限按当前设置执行。所有操作都显式指定工作目录，不重置、不占用用户的工作区。本流程新建的目录和分支都记下来，第 5 步清理以这份记录为准。流程中途用户要求调整 PR 的，等正在跑的审查结束，再按第 4 步「要求修改」做。
+
+### 子会话的管理（仅 Claude Code）
 
 整个流程里，当前会话负责调度和核对，不替用户回答子会话里的问题。PR 的代码只在第 4 步按用户要求修改、而且改动够小时由当前会话就地改（见第 4 步「就地修改」），其余都交给子会话。
 
@@ -71,21 +82,38 @@ allowed-tools:
    - 报错 `Could not resolve to a PullRequest with the number of <n>`：不是 PR，接着查第 2 条。
    - 其他报错（网络、认证、没有权限等）：把报错原样告诉用户，停下，不要往下猜。
 2. `gh issue view <n> --repo <repo-ref> --json number,url,state,title,body`：
-   - 成功：是 issue，进入 **issue 模式**，把返回的 `url` 记作 `<issue-url>`，按第 1 步开任务会话。`state` 是 `CLOSED` 时先告诉用户这个 issue 已关闭，问是否仍要做，用户说要做再开。
+   - 成功：是 issue，进入 **issue 模式**，把返回的 `url` 记作 `<issue-url>`，到第 1 步做任务。`state` 是 `CLOSED` 时先告诉用户这个 issue 已关闭，问是否仍要做，用户说要做再继续。
    - 报错 `Could not resolve to an issue or pull request with the number of <n>`：告诉用户 `<repo-ref>` 里没有 #n，停下。
    - 其他报错：同上，原样告诉用户，停下。
 
-## 1. 开任务子会话
+## 1. 做任务、开 PR
+
+任务要求，两端一样：
+
+- 先调研、写计划，用户同意后再动手。
+- 做完后提交、推送，用 `gh pr create` 开 PR，标题和描述按仓库已有 PR 的风格写，描述要对应最终的改动。
+- （仅 issue 模式）用 `gh pr create --repo <repo-ref>` 把 PR 开到 issue 所在的仓库，PR 描述里写上 `Closes #<n>` 关联这个 issue。
+- 不要开启 PR 的 Auto-fix 或自动合并，不要合并 PR。之后会做 code review。
+
+### Codex：在当前会话里做
+
+先结合当前对话调研，把计划列给用户，等用户同意再改。普通任务用 `gh repo view --json nameWithOwner` 确定 `<repo-ref>`，issue 沿用第 0 步的。base 按项目约定选，没约定用目标仓库的默认分支。用 `git remote -v` 确定对应的远程，取最新 base，在独立目录里做任务（新目录可用 `mktemp -d` 返回的目录下的 `worktree`）：
+
+```bash
+git fetch <remote> refs/heads/<base>
+git worktree add -b codex/<任务名> "<新目录>" FETCH_HEAD
+```
+
+实现、验证、提交后，`git push -u <remote> HEAD:refs/heads/codex/<任务名>`，再用 `gh pr create --repo <repo-ref> --base <base> --head codex/<任务名>` 开 PR，标题和正文用参数指定。推送失败就保留现场并汇报。
+
+### Claude Code：开任务子会话
 
 调用 `mcp__ccd_session__start_session`：
 
 - `initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`、`permission_mode: "plan"`、`wake_when_done: true`
 - `title`：概括任务，60 字以内（issue 模式用 issue 标题概括）
-- `prompt`：任务原文（参数原文；参数是问来的就用用户的回答；issue 模式换成「完成 GitHub issue <issue-url>」，后面附上 issue 的标题和正文原文，并说明讨论需要时用 `gh issue view <issue-url> --comments` 看），加上下面这些要求：
-  - 你在计划模式下启动。先调研、写计划，用 ExitPlanMode 交给用户审批；用户同意后再动手。
-  - 做完后自己提交、推送当前分支，用 `gh pr create` 开 PR，标题和描述按仓库已有 PR 的风格写，描述要对应最终的改动。
-  - （仅 issue 模式）用 `gh pr create --repo <repo-ref>` 把 PR 开到 issue 所在的仓库，PR 描述里写上 `Closes #<n>` 关联这个 issue。写进 prompt 时 `<issue-url>`、`<repo-ref>`、`<n>` 都填成实际值。
-  - 不要开启 PR 的 Auto-fix 或自动合并，不要合并 PR。之后会有别的会话来做 code review。
+- `prompt`：任务原文（参数原文；参数是问来的就用用户的回答；issue 模式换成「完成 GitHub issue <issue-url>」，后面附上 issue 的标题和正文原文，并说明讨论需要时用 `gh issue view <issue-url> --comments` 看），加上上面的任务要求（`<issue-url>`、`<repo-ref>`、`<n>` 都填成实际值，code review 写明由别的会话来做），再加上下面这些：
+  - 你在计划模式下启动，计划用 ExitPlanMode 交给用户审批。自己提交、推送当前分支。
   - 最后一句话写出 PR 链接。
   - （仅当用户在调用这条命令之前，已经在当前会话里聊过这个任务）这个任务是从会话 `<当前会话 id>` 里发起的，用户在那里先讨论过需求，background 是那段讨论的摘要。任务原文是用户最后的说法，和讨论冲突时（比如讨论里说要做 A 和 B，任务原文只说做 A）以任务原文为准；讨论原文用来补全和澄清任务原文，background 摘要和讨论原文对不上时以讨论原文为准，里面的调研结论可以再核实。任务原文或 background 里有说不清的地方（指代前面讨论的说法、范围、取舍），先读那段讨论的原文，不要自己猜：用 ToolSearch 加载 `mcp__ccd_session_mgmt__list_events`，读那个会话调用 `/devflow:pr-review-loop` 之前的部分。每次调用都要用户批准，所以 `limit` 给大一点，一次读够，少用 `before_uuid` 翻页。读到的只有文字，看不到工具调用的结果。写进 prompt 时 `<当前会话 id>` 填成 `mcp__ccd_session_mgmt__get_session`（`session_id: "self"`）返回的 `sessionId`。
 - `background`：这个会话之外它看不到的东西。`fresh` 子会话只看得到 `prompt` 和 `background`，用户在调用命令之前和当前会话聊过的内容，要靠这里传过去；写漏了，子会话就理解不准用户要什么。把那段讨论里和任务相关的写成摘要，每项写内容本身，不要只写聊过什么话题：
@@ -96,72 +124,89 @@ allowed-tools:
 
 记下返回的会话 id 和 name（记进子会话名单）。告诉用户：任务会话已开（用 `[标题](#<会话 id>)` 链接），去那里审批计划；然后结束这一轮，等它回报。
 
-## 2. 等 PR 出来，绑定到当前会话
+## 2. 确认 PR，绑定到当前会话
 
-**PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等，不走下面的唤醒流程，按这个顺序做：
-
-1. 先做本节末尾的记录 PR 信息、找远程，要停下的这时还没碰过 PR 的任何设置。
-2. 对 `<pr-url>` 做下面唤醒流程第 3 小步的绑定。绑定被拒或失败就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。
-3. 做唤醒流程的第 4、5 小步，但第 4 小步只查当前会话的 `auto_fix`、`auto_merge`。开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix 或自动合并（包括在 GitHub 网页上开的自动合并），请关掉，免得和 review 抢着改，或者没确认就被合并（当前会话查不到）。
-
-任务会话每结束一轮，应用会用 `<side-sessions-event>` 唤醒当前会话。每次被唤醒：
-
-1. 用 `mcp__ccd_pr__get_status`（`session_id` 填任务会话的 id）查它绑定的 PR。查不到时再看它的分支（`mcp__ccd_session_mgmt__get_session` 里有）：`gh pr list --head <分支> --state open --json number,url`。
-2. 还没有 PR：说明它停在等用户（审批计划、回答问题）或者还没做完。告诉用户一句它在等什么、去哪里处理，结束这一轮。不要替用户回答它。
-3. 有 PR：调用 `mcp__ccd_pr__bind_pr` 绑定到当前会话。绑定后**不要**开启 Auto-fix 或自动合并：后面各轮 review 会往 PR 分支推送，Auto-fix 会和它们抢着改。
-4. 确认它们确实关着：用 `mcp__ccd_pr__get_status` 分别查当前会话（`session_id` 不填）和任务会话，看 `auto_fix`、`auto_merge`。当前会话的 `auto_fix` 开着就用 `mcp__ccd_pr__set_monitor`（`auto_fix: false`，带上 PR 的 `url`）关掉；任一处 `auto_merge` 开着就用 `mcp__ccd_pr__set_auto_merge`（`enabled: false`，带上 PR 的 `url`）关掉。任务会话的 `auto_fix` 开着，当前会话关不了它：告诉用户去任务会话里把 Auto-fix 关掉，结束这一轮，等用户说关好了再开第 1 轮 review。
-5. 同时看当前会话的 `auto_archive_on_close`：开着就用 `mcp__ccd_pr__set_monitor`（`auto_archive_on_close: false`）关掉。它开着的话，第 5 步一合并 PR，应用就会把当前会话归档，后面的清理都做不了。任务会话的 `auto_archive_on_close` 当前会话改不了，不用管，第 5 步会处理它被自动归档的情况。
+### 记录 PR 信息
 
 PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里有），之后所有 `gh pr` 命令都用它指定 PR。
 
 用 `gh pr view <pr-url> --json number,url,headRefName,headRefOid,baseRefName,isCrossRepository` 记下 PR 的信息。`isCrossRepository` 是 `true`（head 在 fork 里）：告诉用户这个流程只处理同一个仓库里的 PR，停下。远程用 `git remote -v` 里 URL 指向 PR 所在仓库（`url` 里的 `<owner>/<repo>`，不区分 SSH / HTTPS 写法）的那个，记作 `<remote>`，通常是 `origin`。后面 fetch、push、`ls-remote` 的分支一律写全 `refs/heads/`。
 
+### 绑定，确认没开自动处理
+
+绑定后**不要**开启 Auto-fix 或自动合并：后面各轮 review 会往 PR 分支推送，Auto-fix 会和它们抢着改；自动合并会在用户确认前就合并。
+
+**Codex**：桌面端有 `attach_pull_request` 就用完整的 PR 链接关联当前会话。用 `gh pr view <pr-url> --json autoMergeRequest` 查到已开启自动合并的，先让用户关闭。
+
+**Claude Code，PR 模式**（第 0 步认出是开着的 PR）没有任务会话可等，不走下面的唤醒流程，按这个顺序做：
+
+1. 先记录 PR 信息、找远程，要停下的这时还没碰过 PR 的任何设置。
+2. 对 `<pr-url>` 做下面唤醒流程第 3 小步的绑定。绑定被拒或失败就把原因告诉用户，停下，不开 review：后面的 `get_status`、`set_monitor` 都要靠绑定。
+3. 做唤醒流程的第 4、5 小步，但第 4 小步只查当前会话的 `auto_fix`、`auto_merge`。开第 1 轮 review 时顺带告诉用户一句：这个 PR 要是还在别的会话里开着 Auto-fix 或自动合并（包括在 GitHub 网页上开的自动合并），请关掉，免得和 review 抢着改，或者没确认就被合并（当前会话查不到）。
+
+**Claude Code，任务会话做完**：任务会话每结束一轮，应用会用 `<side-sessions-event>` 唤醒当前会话。每次被唤醒：
+
+1. 用 `mcp__ccd_pr__get_status`（`session_id` 填任务会话的 id）查它绑定的 PR。查不到时再看它的分支（`mcp__ccd_session_mgmt__get_session` 里有）：`gh pr list --head <分支> --state open --json number,url`。
+2. 还没有 PR：说明它停在等用户（审批计划、回答问题）或者还没做完。告诉用户一句它在等什么、去哪里处理，结束这一轮。不要替用户回答它。
+3. 有 PR：记录 PR 信息，再调用 `mcp__ccd_pr__bind_pr` 绑定到当前会话。
+4. 确认它们确实关着：用 `mcp__ccd_pr__get_status` 分别查当前会话（`session_id` 不填）和任务会话，看 `auto_fix`、`auto_merge`。当前会话的 `auto_fix` 开着就用 `mcp__ccd_pr__set_monitor`（`auto_fix: false`，带上 PR 的 `url`）关掉；任一处 `auto_merge` 开着就用 `mcp__ccd_pr__set_auto_merge`（`enabled: false`，带上 PR 的 `url`）关掉。任务会话的 `auto_fix` 开着，当前会话关不了它：告诉用户去任务会话里把 Auto-fix 关掉，结束这一轮，等用户说关好了再开第 1 轮 review。
+5. 同时看当前会话的 `auto_archive_on_close`：开着就用 `mcp__ccd_pr__set_monitor`（`auto_archive_on_close: false`）关掉。它开着的话，第 5 步一合并 PR，应用就会把当前会话归档，后面的清理都做不了。任务会话的 `auto_archive_on_close` 当前会话改不了，不用管，第 5 步会处理它被自动归档的情况。
+
 ## 3. code review（最多三轮）
 
-一轮一轮来，**上一轮的子会话推送完、回报之后才开下一轮**：每轮都要在上一轮推上去的代码上 review。每轮开一个新会话，保证 review 不受前几轮上下文影响。
+一轮一轮来，**上一轮推送完、结果核对过之后才开下一轮**：每轮都要在上一轮推上去的代码上 review。每轮换一个新的审查者，保证 review 不受前几轮上下文影响。轮次记作 k，从 1 数起，最多做到 3，要不要提前结束见下面「一轮结束后」；第 4 步加轮时接着往下数。
 
-第 k 轮（k 从 1 数起，最多做到 3，要不要提前结束见下面「review 会话回报后」；第 4 步加轮时接着往下数）调用 `mcp__ccd_session__start_session`：
+### 每轮做什么
+
+1. 先同步到 PR 远程分支的最新提交，在独立的 worktree 里 review：
+   - Claude Code（子会话自己的 worktree）：确认 `git status --porcelain` 为空（新 worktree 应该是空的，不空就停下汇报），然后 `git fetch <remote> refs/heads/<headRefName>`、`git reset --hard FETCH_HEAD`。
+   - Codex（审查目录）：用 `gh pr view <pr-url> --json state,headRefOid,headRefName,baseRefName` 取当前信息，只处理 `OPEN` 的。分别 `git fetch <remote> refs/heads/<baseRefName>`、`git fetch <remote> refs/heads/<headRefName>`，每次立即用 `git rev-parse FETCH_HEAD` 记下 SHA（`<base-sha>`、`<head-sha>`），`<head-sha>` 和 PR 的 `headRefOid` 对不上就重新核对。第 1 轮用 `git worktree add --detach "<新目录>" <head-sha>` 建审查目录，后面的轮次在这个目录里 `git switch --detach <head-sha>`，有未提交的改动就先停下说明。
+2. review 这个 PR，不要往 PR 上发评论：
+   - Claude Code：用 Skill 工具调用 `code-review`，参数填 PR 号，不要带 `--comment`。
+   - Codex：开一个新的只读审查子代理，给它审查目录、任务、前几轮的修复和接受的风险，让它检查 `git diff <base-sha>...HEAD` 及相关的上下文、测试。没有子代理时在审查目录跑 `codex review --base <base-sha>`。两者都不可用，就由当前会话审查，并明确告诉用户。审查失败不算通过。
+3. 先给每条发现分级，再修。只在某种特定情况下才出错的发现（修法通常是补一条预检、跳过条件或例外说明），按下面取第一个成立的；项目自己定了这类取舍标准的（AGENTS.md、CLAUDE.md、`.claude/rules/` 等），以项目的为准：
+   - git、GitHub 或所用的工具、应用本来就会拒绝并报错：「接受的风险」，不修，失败时照实汇报就行
+   - 这种情况在项目的实际用法里罕见：「接受的风险」，不修
+   - 后果能察觉、能恢复：小问题，修法是写明恢复办法，不加预检
+   - 其余（不罕见，后果不可逆或悄悄发生、用户察觉不到）：会导致错误行为的 bug
+
+   除了接受的风险，其余发现都修。某条发现核实后确定是误报，或者照改会弄坏别的东西，就不改，但要在汇报里写明理由。项目有测试或校验命令的，改完跑一遍。
+4. 有改动就提交（提交信息说明修了什么），然后 `git push <remote> HEAD:refs/heads/<headRefName>`。推送被拒就停下汇报，不要 pull、不要强推。没有任何改动就不用提交和推送。
+5. 看整个 PR 现在的改动（`git fetch <remote> refs/heads/<baseRefName>` 后 `git diff --stat FETCH_HEAD...HEAD`，挑有分量的文件细看），和 PR 当前的标题、描述（`gh pr view <pr-url> --json title,body`）逐条对照。有过时的地方就直接用 `gh pr edit <pr-url> [--title …] --body-file - <<'PR_BODY_EOF'` 改写：在原处改写过时的句子，让描述读起来就像对着最终改动写的；不要在末尾追加「更新」「后续改动」之类的段落，不要用删除线；仍然准确的部分（包括结构、关联 issue、署名行）原样保留。标题只在概括范围确实变了时才改。
+6. 不要合并 PR，不要开 Auto-fix 或自动合并，不要开新 PR。用 `gh pr` 命令时一律用 PR 链接指定 PR，不要只写 PR 号。
+7. 最后汇报（Codex 是当前会话自己记下来）：review 出几条发现，每条一句话，写明分级（会导致错误行为的 bug、接受的风险，还是小问题、风格；bug 出在 PR 没改过的代码里、原本就有的，标明「PR 之外的旧问题」）和分级理由（接受的风险写明是工具会拒绝还是实际用法里罕见；只在特定情况下出错、却标成 bug 的，写明为什么后果不可逆或察觉不到、为什么实际会发生）、在哪个文件的哪个函数或哪段逻辑、修了没有（没修的写理由，核实是误报的标明「误报」）；用 `git show` 对照前几轮修复和按用户要求修改的提交，确认问题是那些提交造成的（提交之前没有这个问题），是前几轮 review 修复的提交造成的标明「前几轮修复引入」，是按用户要求修改的提交造成的标明「按用户要求修改引入」，只是落在那些提交改过的行上、原本就有的都不算。再写推送的提交 SHA（没推就写「无改动」）、标题和描述改了没有。
+
+### 开 review 子会话（仅 Claude Code）
+
+第 k 轮调用 `mcp__ccd_session__start_session`：
 
 - `initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`、`wake_when_done: true`；`permission_mode` 不填（继承当前会话）
 - `source_branch`：PR 的 `headRefName`（本地有这个分支时才填，没有就不填）
 - `title`：`PR #<number> 第 k 轮 code review`
-- `prompt`：写清下面的步骤，PR 号、`<pr-url>`、`<remote>`、`headRefName`、`baseRefName` 都填成实际值，prompt 里不留任何尖括号占位符：
-
-  1. 先同步到 PR 远程分支的最新提交：确认 `git status --porcelain` 为空（新 worktree 应该是空的，不空就停下汇报），然后 `git fetch <remote> refs/heads/<headRefName>`、`git reset --hard FETCH_HEAD`。
-  2. 用 Skill 工具调用 `code-review`，参数填 PR 号，review 这个 PR。不要带 `--comment`，不要往 PR 上发评论。
-  3. 先给每条发现分级，再修。只在某种特定情况下才出错的发现（修法通常是补一条预检、跳过条件或例外说明），按下面取第一个成立的；项目自己定了这类取舍标准的（AGENTS.md、CLAUDE.md、`.claude/rules/` 等），以项目的为准：
-     - git、GitHub 或所用的工具、应用本来就会拒绝并报错：「接受的风险」，不修，失败时照实汇报就行
-     - 这种情况在项目的实际用法里罕见：「接受的风险」，不修
-     - 后果能察觉、能恢复：小问题，修法是写明恢复办法，不加预检
-     - 其余（不罕见，后果不可逆或悄悄发生、用户察觉不到）：会导致错误行为的 bug
-
-     除了接受的风险，其余发现都修。某条发现核实后确定是误报，或者照改会弄坏别的东西，就不改，但要在汇报里写明理由。项目有测试或校验命令的，改完跑一遍。
-  4. 有改动就提交（提交信息说明修了什么），然后 `git push <remote> HEAD:refs/heads/<headRefName>`。推送被拒就停下汇报，不要 pull、不要强推。没有任何改动就不用提交和推送。
-  5. 看整个 PR 现在的改动（`git fetch <remote> refs/heads/<baseRefName>` 后 `git diff --stat FETCH_HEAD...HEAD`，挑有分量的文件细看），和 PR 当前的标题、描述（`gh pr view <pr-url> --json title,body`）逐条对照。有过时的地方就直接用 `gh pr edit <pr-url> [--title …] --body-file - <<'PR_BODY_EOF'` 改写：在原处改写过时的句子，让描述读起来就像对着最终改动写的；不要在末尾追加「更新」「后续改动」之类的段落，不要用删除线；仍然准确的部分（包括结构、关联 issue、署名行）原样保留。标题只在概括范围确实变了时才改。
-  6. 不要合并 PR，不要开 Auto-fix，不要开新 PR。用 `gh pr` 命令时一律用 PR 链接指定 PR，不要只写 PR 号。
-  7. 最后汇报：review 出几条发现，每条一句话，写明分级（会导致错误行为的 bug、接受的风险，还是小问题、风格；bug 出在 PR 没改过的代码里、原本就有的，标明「PR 之外的旧问题」）和分级理由（接受的风险写明是工具会拒绝还是实际用法里罕见；只在特定情况下出错、却标成 bug 的，写明为什么后果不可逆或察觉不到、为什么实际会发生）、在哪个文件的哪个函数或哪段逻辑、修了没有（没修的写理由，核实是误报的标明「误报」）；用 `git show` 对照 background 里列出的提交，确认问题是那些提交造成的（提交之前没有这个问题），是前几轮 review 修复的提交造成的标明「前几轮修复引入」，是按用户要求修改的提交造成的标明「按用户要求修改引入」，只是落在那些提交改过的行上、原本就有的都不算。再写推送的提交 SHA（没推就写「无改动」）、标题和描述改了没有。
-
+- `prompt`：照录上面「每轮做什么」的 7 个小步，只留 Claude Code 的做法；第 7 小步里要对照的提交写明在 background 里。PR 号、`<pr-url>`、`<remote>`、`headRefName`、`baseRefName` 都填成实际值，prompt 里不留任何尖括号占位符
 - `background`：说明这是 `/devflow:pr-review-loop` 流程的第 k 轮 review（默认最多三轮，按每轮结果可能提前结束，之后由用户决定要不要加轮），PR 是做什么的（一两句话；PR 模式按 PR 的标题和描述概括），前几轮各修了什么、推送的提交 SHA，第 4 步按用户要求的修改（子会话或当前会话就地改的）改了什么、推送的提交 SHA 也写上，并注明是按用户要求修改的（第 1 轮写「无」）。前几轮标成接受的风险的发现和理由也写上，注明同样的情况不用再报，除非能说明那次分级不对。至少 80 个字符。
 
 开完把它记进子会话名单，告诉用户第 k 轮已开，结束这一轮等它回报。
 
-**review 会话回报后**：
-
-- 回报只会带来它最终汇报的前 400 字左右。用 `mcp__ccd_session_mgmt__list_events` 读它完整的最终汇报，再 `git fetch <remote> refs/heads/<headRefName>`，对它说推了的每个提交 SHA 跑 `git merge-base --is-ancestor <SHA> FETCH_HEAD`，核对它们确实在远程分支上（比对的是 `FETCH_HEAD`，不是当前会话自己的 HEAD）。
-- 它停下来问用户问题，或者推送被拒：把情况告诉用户，结束这一轮，等用户处理完再继续，不要跳过这一轮。
-- 正常完成：记下这一轮的结果（每条发现的分级和理由、文件、出在哪个函数或哪段逻辑、修了没有、是否 PR 之外的旧问题、是否前几轮修复引入或按用户要求修改引入、是否误报，下面的判断、下一轮的 `background` 和第 4 步要用），再决定开不开下一轮：拿到这一轮为止的各轮，按第 4 步「review 收敛情况和建议」里给建议的顺序判断，是「再来一轮 review」（这一轮修了会导致错误行为的 bug）且这不是第 3 轮，就开下一轮；其余情况都到第 4 步，即「可以合并」（这一轮没有这类 bug，只有小问题、风格、接受的风险、误报或没修的 PR 之外的旧问题，修了小问题也一样）、「换个办法」，或者第 3 轮已经做完。前两种提前结束，不做满三轮：没有 bug 时再开一轮多半只挑细节，「换个办法」时再开一轮多半还是一轮修一点。第 4 步开的轮次（用户要求加的，或按用户要求修改后直接开的）做完后，不做这个判断，直接到第 4 步。
-
 如果应用拒绝在被唤醒的这一轮里开新会话（结果里会说），就改用 `initiation: "own_initiative"` 提出同样的会话卡片，请用户点一下启动。其他参数照旧，但要去掉 `wake_when_done`：它不能和 `own_initiative` 一起用，带上会被拒绝。用户点卡片启动的会话，结束一轮时应用不一定会唤醒当前会话。所以提出卡片后就结束这一轮，并告诉用户：点卡片启动它，等它做完后回到这里说一声「继续」。
+
+### 一轮结束后
+
+- 核对推送：`git fetch <remote> refs/heads/<headRefName>`，对这一轮推了的每个提交 SHA 跑 `git merge-base --is-ancestor <SHA> FETCH_HEAD`，核对它们确实在远程分支上（比对的是 `FETCH_HEAD`，不是当前会话自己的 HEAD）。
+  - Claude Code：子会话的回报只会带来最终汇报的前 400 字左右，先用 `mcp__ccd_session_mgmt__list_events` 读它完整的最终汇报，再核对。
+  - Codex：还要确认远程 head 就是本轮最终的 HEAD。多出别人的新提交的，先告诉用户，重新审查后再建议合并。
+- 停下来等用户回答问题，或者推送被拒：把情况告诉用户，等用户处理完再继续，不要跳过这一轮。
+- 正常完成：记下这一轮的结果（每条发现的分级和理由、文件、出在哪个函数或哪段逻辑、修了没有、是否 PR 之外的旧问题、是否前几轮修复引入或按用户要求修改引入、是否误报，下面的判断、下一轮的 `background` 和第 4 步要用），再决定开不开下一轮：拿到这一轮为止的各轮，按第 4 步「review 收敛情况和建议」里给建议的顺序判断，是「再来一轮 review」（这一轮修了会导致错误行为的 bug）且这不是第 3 轮，就开下一轮；其余情况都到第 4 步，即「可以合并」（这一轮没有这类 bug，只有小问题、风格、接受的风险、误报或没修的 PR 之外的旧问题，修了小问题也一样）、「换个办法」，或者第 3 轮已经做完。前两种提前结束，不做满三轮：没有 bug 时再开一轮多半只挑细节，「换个办法」时再开一轮多半还是一轮修一点。第 4 步开的轮次（用户要求加的，或按用户要求修改后直接开的）做完后，不做这个判断，直接到第 4 步。
 
 ## 4. 总结，等用户确认
 
 第 3 步的 review 结束后（提前结束或做满三轮，以及第 4 步开的轮次做完后），在当前会话里给用户一份总结：
 
 - PR 链接、最终标题；PR 做了什么（几句话）
-- PR 现在的 head：`gh pr view <pr-url> --json headRefOid`，记作 `<confirmed-oid>`，在总结里写出它的短 SHA。用户确认的就是合并这个提交
+- PR 现在的 head：`gh pr view <pr-url> --json headRefOid`，记作 `<confirmed-oid>`，在总结里写出它的短 SHA。用户确认的就是合并这个提交。Codex 里它必须等于最后一轮结束时核对过的远程 head（含那一轮推送的修复），不等说明之后又有别人的新提交，先告诉用户，再审一轮
 - 每一轮：发现几条（会导致错误行为的 bug 几条、其中 PR 之外的旧问题几条、前几轮修复引入几条、按用户要求修改引入几条，接受的风险几条，小问题和风格几条、误报几条）、修了什么、没修的和理由、有没有改标题或描述。接受的风险逐条写一句：什么情况、依据（工具会拒绝，还是实际用法里罕见）。用户不同意哪条，可以按下面的「要求修改」让它修
 - 第 3 步没做满三轮的：写明在第几轮后、因为什么提前结束。是因为没有会导致错误行为的 bug 提前结束、之后用户也还没要求加过轮次的，再提醒一句：PR 改动大时可以选再来一轮 review，让新会话再独立看一遍。因为「换个办法」提前结束的不加这句，它和「先别加轮」的建议矛盾
-- 按用户要求的修改（子会话或当前会话就地改的，有的话）：改了什么、推送的提交 SHA，以及这些提交之后有没有再 review 过
+- 按用户要求的修改（有的话）：改了什么、推送的提交 SHA，以及这些提交之后有没有再 review 过
 - **review 收敛情况和建议**。每轮都有新发现很常见，光看「还有发现」判断不了要不要继续，要把各轮放在一起看，下面三点各用一两句话回答（只做了一轮时，趋势和热点无从比较，写「只做了 1 轮」即可）。下面说的「bug」都只算 PR 改动带来的、会导致错误行为的，接受的风险不算；PR 之外的旧问题单独提，不影响收敛判断（修它们的提交例外，见建议第 2 条）：
   - 趋势：每轮的发现数、尤其是会导致错误行为的 bug 数，是不是在往下走；最后一轮还有没有这类 bug
   - 来源：后面几轮的发现主要是前几轮修复引入的（修一处带出一处）、按用户要求修改引入的、一直就在但前几轮没看到的，还是越挑越细的小问题；误报占多少
@@ -171,11 +216,19 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
   1. **先别加轮，换个办法**：有上面说的热点；或者最后一轮有确认是真 bug、却没修的（比如照改会弄坏别的东西；标成接受的风险的不算）。再 review 多半还是一轮修一点，问题可能在设计或 PR 范围上。写清是哪一处，再自己拿出改法，不要只让用户亲自去看、自己想办法：先 `git fetch <remote> refs/heads/<headRefName>`（`<confirmed-oid>` 是总结时现查的，上一轮核对之后又有推送时，本地还没有这个提交），再用 `git show <confirmed-oid>:<文件路径>` 读那块代码（当前会话的工作区不在 PR head 上，本地就算有 PR 分支也不会跟着各轮推送更新），对照各轮在那里的发现（包括没修的），给出一个具体的改法，写明改哪个函数、改成什么结构（比如把几处各自打补丁的判断合成一处）、能一并解决哪几轮的哪些发现、代价和风险；问题在 PR 范围上的，写明拆成哪几个 PR、各含哪些改动
   2. **再来一轮 review**：最后一轮还修了会导致错误行为的 bug（PR 之外的旧问题也算：修它的提交同样是没 review 过的新代码）
   3. **可以合并**：以上都不成立，即最后一轮没有会导致错误行为的 bug，剩下的是小问题、风格、接受的风险、误报或没修的 PR 之外的旧问题
-- CI 状态（`mcp__ccd_pr__get_status`，必要时 `gh pr checks <pr-url>`）、能否合并；CI 失败或有冲突要标出来。PR 还是草稿（`gh pr view <pr-url> --json isDraft`，PR 模式接手的 PR 可能是）也要标出来：草稿合并不了，请用户先在 PR 页面标为 Ready for review 再确认
+- CI 状态（`gh pr checks <pr-url>`，Claude Code 先看 `mcp__ccd_pr__get_status`）、能否合并；CI 失败或有冲突要标出来。PR 还是草稿（`gh pr view <pr-url> --json isDraft,mergeable`，PR 模式接手的 PR 可能是）也要标出来：草稿合并不了，请用户先在 PR 页面标为 Ready for review 再确认
+- 确认后会清理什么：照第 5 步写明范围，包括 PR 的远程分支
 
-然后问用户是确认合并并清理、再来一轮 review，还是要求修改；建议是「换个办法」且给的是改设计的改法时，把「按建议的改法修改」作为第一个选项。**用户明确同意合并之前什么都不做**。用户要再来一轮 review 的，照第 3 步开第 k+1 轮（k 接着前面的轮次往下数，`background` 照样带上前面所有轮次的修复，以及按用户要求修改推送的提交），它回报并核对通过后，重新给这份总结，收敛情况和建议都把新一轮算进去，重新取 `<confirmed-oid>`。
+然后问用户是确认合并并清理、再来一轮 review，还是要求修改；建议是「换个办法」且给的是改设计的改法时，把「按建议的改法修改」作为第一个选项。**用户明确同意合并之前什么都不做**。用户要再来一轮 review 的，照第 3 步开第 k+1 轮（k 接着前面的轮次往下数，照样告诉审查者前面所有轮次的修复，以及按用户要求修改推送的提交），做完并核对通过后，重新给这份总结，收敛情况和建议都把新一轮算进去，重新取 `<confirmed-oid>`。
 
-用户要求再改的，按要求处理。不用改代码的（比如只是问问题）直接回答。要改代码的，先判断由当前会话就地改还是开子会话：用户明说了用哪种的照用户的；否则下面几条都成立才就地改，有一条不成立就开子会话：
+用户要求再改的，按要求处理。不用改代码的（比如只是问问题）直接回答。要改代码的：
+
+- Codex：当前会话在审查目录里改。先照第 3 步「每轮做什么」第 1 小步同步到最新的 head，再做下面「就地修改」的第 3–5 小步。推送被拒、用户处理完后要重做的，也从同步开始，不涉及切回。
+- Claude Code：先判断由当前会话就地改还是开子会话，见下。
+
+改完推送后，都接着做「修改推送后」。
+
+**就地改还是开子会话**（仅 Claude Code）：用户明说了用哪种的照用户的；否则下面几条都成立才就地改，有一条不成立就开子会话：
 
 - 用户说清了改什么，不用先调研、定设计或给计划审批；改动集中在少数几处（大致一两个文件、几十行以内）。「按建议的改法修改」要改设计的，一般不算
 - 当前会话在 linked worktree 里：`git rev-parse --path-format=absolute --git-dir --git-common-dir` 输出的两行不同（不加 `--path-format=absolute` 时，主 checkout 的子目录里两行写法不同，会误判）。主 checkout 可能正被用户自己用着，不在那里切换
@@ -188,26 +241,28 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 2. `git fetch <remote> refs/heads/<headRefName>`，然后 `git switch --detach FETCH_HEAD`。用 detached HEAD，不切到 PR 分支：PR 分支可能正被任务会话的 worktree 检出，git 会拒绝。
 3. 按用户的要求改（用户选的是按建议的改法修改的，照总结里那段改法改）。项目有测试或校验命令的，改完跑一遍。`git add <改过的文件>`，`git commit`，提交信息说明按用户要求改了什么。
 4. `git push <remote> HEAD:refs/heads/<headRefName>`。推送被拒就停下，把情况和提交 SHA 告诉用户，不要 pull、不要强推，也先不切回：切回后这个提交就只能从 reflog 里找了。用户处理完回来后：要接着改的，从第 2 小步起在远程最新的提交上重做这项修改；放弃的，直接做第 6 小步切回。两种都会离开这个提交，离开前再把它的 SHA 告诉用户一次。
-5. 照第 3 步 review prompt 的第 5 小步，对照 PR 现在的改动同步 PR 标题和描述。
+5. 照第 3 步「每轮做什么」的第 5 小步，对照 PR 现在的改动同步 PR 标题和描述。
 6. 切回原来的位置：第 1 小步记下的是分支名就 `git switch <分支>`，是 `HEAD`（原来就是 detached）就 `git switch --detach <原提交>`。之后当前会话的工作区照旧不在 PR head 上，第 5 步也照旧不动它。
 
 `git switch`、`git push` 有意不放进免确认列表，执行时会弹权限确认。
 
 推送成功后，记下这次改了什么、推送的提交 SHA，注明是当前会话就地改的，接着照下面「修改推送后」处理。
 
-**开子会话修改**：再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步的第 1、4、5、6 步，把第 2、3 步换成用户要求的修改（原话照录；用户选的是按建议的改法修改的，照录总结里那段改法全文，`background` 里再写上改法涉及的各轮发现：文件、内容、修了没有、没修的理由；用户的要求接着当前会话里的讨论，比如「按刚才说的改」，`background` 里照第 1 步写上那段讨论的摘要，`prompt` 里附上第 1 步那条读会话记录的要求，要读的部分改成用户提出这次修改的那段讨论。就地修改时当前会话本来就看得到讨论，不用这些），不跑 `code-review`，但第 3 步里「项目有测试或校验命令的，改完跑一遍」要留着，第 7 步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「review 会话回报后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。
+**开子会话修改**（仅 Claude Code）：再开一个子会话（记进子会话名单），参数照第 3 步，`title` 写 `PR #<number> 按用户要求修改`；`prompt` 沿用第 3 步「每轮做什么」的第 1、4、5、6 小步，把第 2、3 小步换成用户要求的修改（原话照录；用户选的是按建议的改法修改的，照录总结里那段改法全文，`background` 里再写上改法涉及的各轮发现：文件、内容、修了没有、没修的理由；用户的要求接着当前会话里的讨论，比如「按刚才说的改」，`background` 里照第 1 步写上那段讨论的摘要，`prompt` 里附上第 1 步那条读会话记录的要求，要读的部分改成用户提出这次修改的那段讨论。就地修改时当前会话本来就看得到讨论，不用这些），不跑 `code-review`，但第 3 步里「项目有测试或校验命令的，改完跑一遍」要留着，第 7 小步改为汇报改了什么、推送的提交 SHA、标题和描述改了没有。它回报后照第 3 步「一轮结束后」那一节核对：读完整汇报，确认它推的提交 SHA 都在远程分支上；停下来问问题或推送被拒的，告诉用户，等用户处理完再继续。
 
-**修改推送后**（就地修改推送成功，或子会话修改核对通过）：不先给总结、不问用户：这些提交还没人 review 过，建议必然是再来一轮 review，所以直接照第 3 步开第 k+1 轮（同「用户要再来一轮 review」），告诉用户已开，等它回报并核对通过后再重新给总结（重新取 `<confirmed-oid>`）。
+**修改推送后**（就地修改推送成功，或子会话修改核对通过）：不先给总结、不问用户：这些提交还没人 review 过，建议必然是再来一轮 review，所以直接照第 3 步开第 k+1 轮（同「用户要再来一轮 review」），告诉用户已开，等它做完并核对通过后再重新给总结（重新取 `<confirmed-oid>`）。
 
 ## 5. 合并并清理
 
 用户确认后：
 
-0. 合并前用 `mcp__ccd_session_mgmt__get_session` 记下名单里每个会话的分支和 worktree 路径：有任务会话时它也绑着这个 PR，一合并就可能被应用自动归档，归档后可能查不到。
-1. 合并的是第 4 步总结里写出的 `<confirmed-oid>`（第 2 步记下的 `headRefOid` 是各轮 review 推送之前的，不能用）。先 `git fetch <remote> refs/heads/<headRefName>` 把它取到本地（后面核对分支要用），再 `gh pr merge <pr-url> --merge --match-head-commit <confirmed-oid>`，仓库不允许 merge commit 被拒时依次换 `--squash`、`--rebase`。PR 的 head 已经不是 `<confirmed-oid>`（用户看过总结后又有新提交推上来）时 GitHub 会拒绝合并：告诉用户，重新给第 4 步的总结。**不要**加 `--delete-branch`：PR 分支可能正被任务会话或用户自己的 worktree 检出，gh 删本地分支会失败。合并后用 `gh pr view <pr-url> --json state` 确认是 `MERGED`，不是就把情况告诉用户，停下，不做后面的清理。
-2. 归档子会话：对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。合并后已经被应用自动归档的会话（`get_session` 显示已归档，或归档调用说它已归档）也算归档成功。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户，它的 worktree 和分支都不动。分支和 worktree 路径用第 0 小步记下的。
-3. 残留的 worktree 不手动删：删了找不回来，也可能删掉应用已经分给别的会话的目录，**不要**用 `git worktree remove`。用 `git worktree list --porcelain` 看归档成功的会话的 worktree 还在不在：还在原分支上的，或者 `git -C <path> status --short` 有输出的，把路径和输出列进汇报，请用户先在应用里确认没有会话在用它，再自己处理；已经切成 `detached`、又没有改动的，多半进了应用的复用池，不用管。
-4. 删本地分支：只处理归档成功的会话的分支，`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <confirmed-oid>` 成立（提交都已在 PR 里）才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
+0. （仅 Claude Code）合并前用 `mcp__ccd_session_mgmt__get_session` 记下名单里每个会话的分支和 worktree 路径：有任务会话时它也绑着这个 PR，一合并就可能被应用自动归档，归档后可能查不到。
+1. 合并的是第 4 步总结里写出的 `<confirmed-oid>`（第 2 步记下的 `headRefOid` 是各轮 review 推送之前的，不能用）。先 `git fetch <remote> refs/heads/<headRefName>` 把它取到本地（后面核对分支要用），再 `gh pr merge <pr-url> --merge --match-head-commit <confirmed-oid>`，仓库不允许 merge commit 被拒时依次换 `--squash`、`--rebase`。PR 的 head 已经不是 `<confirmed-oid>`（用户看过总结后又有新提交推上来）时 GitHub 会拒绝合并：告诉用户，重新给第 4 步的总结。**不要**加 `--delete-branch`：PR 分支可能正被本流程或用户自己的 worktree 检出，gh 删本地分支会失败。合并后用 `gh pr view <pr-url> --json state` 确认是 `MERGED`，不是就把情况告诉用户，停下，不做后面的清理。
+2. 归档子会话（仅 Claude Code）：对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。合并后已经被应用自动归档的会话（`get_session` 显示已归档，或归档调用说它已归档）也算归档成功。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户，它的 worktree 和分支都不动。分支和 worktree 路径用第 0 小步记下的。
+3. 处理 worktree：
+   - Codex：只处理本流程手动新建、已不再使用的（任务的 worktree 和审查目录）。HEAD 在 `<confirmed-oid>` 里（`git merge-base --is-ancestor`）、`git -C "<路径>" status --porcelain --ignored --untracked-files=normal` 没有输出，才从原 checkout 执行 `git worktree remove "<路径>"`。有改动、有被忽略的文件或仍有会话在用的，保留并列进汇报。不强删，不动桌面应用管理的目录。
+   - Claude Code：残留的 worktree 由应用管理，不手动删：删了找不回来，也可能删掉应用已经分给别的会话的目录，**不要**用 `git worktree remove`。用 `git worktree list --porcelain` 看归档成功的会话的 worktree 还在不在：还在原分支上的，或者 `git -C <path> status --short` 有输出的，把路径和输出列进汇报，请用户先在应用里确认没有会话在用它，再自己处理；已经切成 `detached`、又没有改动的，多半进了应用的复用池，不用管。
+4. 删本地分支：只处理本流程新建的，Claude Code 是归档成功的会话的分支，Codex 是任务的 `codex/<任务名>`、并且它的 worktree 已经移除。接手已有 PR 时用户本地原有的 PR 分支不删。`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <confirmed-oid>` 成立（提交都已在 PR 里）才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
 5. 删远程分支：两种模式一样，用户确认合并并清理就包括这一步，不再单独问（用户确认时说了不删的除外）。下面任一条成立，或者查它的命令报错、查不清，就跳过这一小步，在汇报里写明原因：
    1. `git ls-remote --heads <remote> refs/heads/<headRefName>` 没有输出：仓库开了合并后自动删分支，已经删了。
    2. `gh pr list --repo <owner>/<repo> --base <headRefName> --state all --json number` 有结果（`<owner>/<repo>` 取 PR `url` 里的）：它当过别的 PR 的 base（叠起来的 PR，或 `develop` 这类集成分支），删掉后 GitHub 会改掉或者关掉那些 PR。
@@ -220,16 +275,16 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
    - 没有：`git fetch <remote> refs/heads/<baseRefName>:refs/heads/<baseRefName>` 直接更新分支引用。
 
    不能快进时 git 会拒绝；被拒、报错都只是跳过，不换别的办法绕过去，在汇报里写明原因，以及用户自己怎么处理（在检出它的目录里 `git pull --ff-only <remote> refs/heads/<baseRefName>`）。这一小步不 stash、不 reset、不切分支，不用 `--force`、`+` 开头的 refspec 或 `--update-head-ok`。快进成功的，用 `git rev-parse --short refs/heads/<baseRefName>` 取实际结果写进汇报。
-7. 当前会话的主 checkout 切回 base 分支：PR 分支是直接在主 checkout 里新开的（没用 worktree）时，合并后它还停在这个已经没用的分支上。下面几条都成立才 `git switch --no-overwrite-ignore <baseRefName>`，第 6 小步没能快进也照样切：
-   - 当前会话在主 checkout 里：`git rev-parse --path-format=absolute --git-dir --git-common-dir` 输出的两行相同。在 linked worktree 里的不切
+7. 主 checkout 切回 base 分支：PR 分支是直接在主 checkout 里新开的（没用 worktree）时，合并后它还停在这个已经没用的分支上。下面几条都成立才 `git switch --no-overwrite-ignore <baseRefName>`，第 6 小步没能快进也照样切：
+   - 当前会话在主 checkout 里（Codex 在用户调用时所在的原 checkout 里查，不在审查目录里查）：`git rev-parse --path-format=absolute --git-dir --git-common-dir` 输出的两行相同。在 linked worktree 里的不切
    - `git rev-parse --abbrev-ref HEAD` 输出的就是 `<headRefName>`。停在别的分支上的不切
    - 本地有 `refs/heads/<baseRefName>`
    - `git status --porcelain --untracked-files=no` 没有输出。有没提交的改动时不切，免得把改动带到 base 分支上
 
    git 拒绝切换（比如 base 分支正被别的 worktree 检出、未跟踪的文件会被覆盖）就跳过，不加 `--force`、`--ignore-other-worktrees`，不 stash。切走后本地的 `<headRefName>` 留着不删；`git log --oneline <confirmed-oid>..refs/heads/<headRefName>` 有输出的，说明上面有没进 PR 的提交（比如流程中途在当前会话里提交的小改动），列进汇报。
 
-只清理这个流程里产生的东西，外加这个 PR 的远程分支：不动当前会话自己的 worktree 和分支（base 分支检出在这里时同样按第 6 小步快进，主 checkout 停在 PR 分支上时按第 7 小步切回 base 分支），不动 PR 模式下用户本地原有的 PR 分支（它不在子会话名单里），不动主 checkout 里未提交的改动。
+只清理这个流程里产生的东西，外加这个 PR 的远程分支：不动当前会话自己的 worktree 和分支（base 分支检出在这里时同样按第 6 小步快进，主 checkout 停在 PR 分支上时按第 7 小步切回 base 分支），不动 PR 模式下用户本地原有的 PR 分支（它不是本流程建的），不动主 checkout 里未提交的改动。
 
-`gh pr merge`、`git branch -D`、`git push … --delete`、`git switch` 和 `git -C …` 有意不放进免确认列表，执行时会弹权限确认。命令只能用上面写出的形式：合并不加 `--admin`，本地只删第 0 小步记下的子会话分支，远程只用第 5 小步带 lease 的那条命令删 `<headRefName>`。
+`gh pr merge`、`git branch -D`、`git push … --delete`、`git switch` 和 `git -C …` 有意不放进免确认列表，执行时会弹权限确认。命令只能用上面写出的形式：合并不加 `--admin`，本地只删第 4 小步允许的分支，远程只用第 5 小步带 lease 的那条命令删 `<headRefName>`。
 
-最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话、删了哪些本地分支 / 远程分支（没删的写明原因）、本地 `<baseRefName>` 快进到了哪个提交（短 SHA；它被检出时写出检出它的目录，那里的文件跟着更新了）或为什么跳过、主 checkout 从 `<headRefName>` 切回了 `<baseRefName>`（本地 `<headRefName>` 还留着，上面有没进 PR 的提交就列出来）或停在 `<headRefName>` 上却没切的原因，以及哪些没清理成功、为什么。另外逐个列出：第 3 小步列给用户的 worktree（路径、`status --short` 的输出）；第 4 小步跳过、还在的分支和原因；删掉的远程分支附上恢复命令 `git push <remote> <confirmed-oid>:refs/heads/<headRefName>`（填成实际值），删错了可以照它推回去，被 GitHub 一起关掉的 PR 推回后可以在 PR 页面 Reopen；本地已经没有这个提交时（squash / rebase 合并后被 gc 清掉，或换了个 clone），先 `git fetch <remote> refs/pull/<number>/head`。
+最后用两三句话汇报：PR 已用哪种方式合并、归档了哪些会话或移除了哪些 worktree、删了哪些本地分支 / 远程分支（没删的写明原因）、本地 `<baseRefName>` 快进到了哪个提交（短 SHA；它被检出时写出检出它的目录，那里的文件跟着更新了）或为什么跳过、主 checkout 从 `<headRefName>` 切回了 `<baseRefName>`（本地 `<headRefName>` 还留着，上面有没进 PR 的提交就列出来）或停在 `<headRefName>` 上却没切的原因，以及哪些没清理成功、为什么。另外逐个列出：第 3 小步保留或列给用户的 worktree（路径、`status` 的输出）；第 4 小步跳过、还在的分支和原因；删掉的远程分支附上恢复命令 `git push <remote> <confirmed-oid>:refs/heads/<headRefName>`（填成实际值），删错了可以照它推回去，被 GitHub 一起关掉的 PR 推回后可以在 PR 页面 Reopen；本地已经没有这个提交时（squash / rebase 合并后被 gc 清掉，或换了个 clone），先 `git fetch <remote> refs/pull/<number>/head`。

@@ -36,9 +36,9 @@ allowed-tools:
 1. **出计划**（第 1–4 步）：只读，不改任何分支、不触发任何部署。
 2. **执行**（第 5–7 步）：用户明确说可以发了才做。
 
-调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:release` 时附带的文字。里面如果写了别的分支名、只发到 `main` 的某个提交、或者对某个 app 的特别要求，以它为准。下文的 `main`、`production` 都指实际用的分支名，`<remote>` 指它们所在的远程（先看 `git config --get branch.production.remote`，没有就用 `origin`）。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。里面如果写了别的分支名、只发到 `main` 的某个提交、或者对某个 app 的特别要求，以它为准。下文的 `main`、`production` 都指实际用的分支名，`<remote>` 指它们所在的远程（先看 `git config --get branch.production.remote`，没有就用 `origin`）。
 
-在 Codex 中，耗时的命令用可持续读取输出的终端任务，等命令结束并检查退出状态再继续。文中的 `allowed-tools` 只适用于 Claude Code，Codex 按当前环境的权限设置执行。
+耗时的命令放到后台跑，等它结束、检查过退出状态再继续。
 
 ## 1. 摸清现状
 

@@ -4,74 +4,38 @@ lmk123 自用的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 和 
 
 ## 使用
 
-### Codex
+安装、更新和调用的流程两端一样，命令对应如下：
 
-先添加市场，再按需安装插件。已经添加过市场的跳过第一条命令。
+| | Claude Code | Codex |
+| --- | --- | --- |
+| 添加市场（只要一次） | `claude plugin marketplace add https://github.com/lmk123/cc-plugins.git` | `codex plugin marketplace add lmk123/cc-plugins` |
+| 安装插件 | `claude plugin install <插件>@lmk123` | `codex plugin add <插件>@lmk123` |
+| 更新市场 | `claude plugin marketplace update lmk123` | `codex plugin marketplace upgrade lmk123` |
+| 更新插件 | `claude plugin update <插件>@lmk123` | 更新市场时一起更新 |
+| 调用 skill | `/<插件>:<skill>` | `$<插件>:<skill>` |
 
-```bash
-codex plugin marketplace add lmk123/cc-plugins
-codex plugin add lean-context@lmk123
-codex plugin add devflow@lmk123
-codex plugin add cvox@lmk123
-codex plugin add webext@lmk123
-codex plugin add lmk-market@lmk123
-```
+- `<插件>` 是下面[插件列表](#插件列表)里的名字，例如 `lean-context`。各插件怎么用见它自己的 README。
+- 安装、更新后新开会话才生效，Claude Code 也可以运行 `/reload-plugins`。
+- 在 Claude Code 的会话里也可以用 `/plugin marketplace add …` 和 `/plugin install …`。
+- cvox、lean-context 带 hook。Codex 要在 `/hooks` 或桌面端的 Hooks 设置里检查并信任后才会运行，更新后要求重新审查的也一样。
+- Codex 更新市场时，会一起更新用户级和当前项目启用的插件（2026-12 用 Codex CLI 0.172.0 实测）。只在其他项目里启用的，到那个项目里运行 `$lmk-market:check-plugins`。
 
-本地开发见[新增插件](#新增插件)第 6 步。新会话里用 `$插件:技能` 调用，例如 `$devflow:explain 这个项目是做什么的？`。
+### 换环境后检查插件
 
-- [lean-context](plugins/lean-context) 用 `$lean-context:record` 记一条结论，`$lean-context:organize` 整理项目。信任 PostToolUse hook 后，编辑规则时会自动更新 `AGENTS.md` 里的规则索引。
-- [cvox](plugins/cvox) 安装后在 `/hooks` 或桌面端的 Hooks 设置里检查并信任三个 hook，再用 `$cvox:name 我的应用` 设置播报名。
-- [webext](plugins/webext) 用 `$webext:store-assets` 准备材料，用 `$webext:release` 发版。两端共用项目发布配置。
-- [lmk-market](plugins/lmk-market) 用 `$lmk-market:check-plugins` 检查和更新 Codex 插件，用 `$lmk-market:improve-plugin` 反馈问题。新电脑还没装插件时，也可以让 Codex 读取[检查步骤原文](https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md)并按 Codex 一节执行。
+换了电脑或重装后，在项目目录里打开 Claude Code 或 Codex（命令行、桌面应用都行），用 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有。它只管当前客户端：确认命令行可用，添加或更新市场，装好常用的 devflow、lmk-market 和 cvox，补装设置里启用了但没装上的插件，再把已装的插件更新到最新版本。在 Claude Code 里还会整理当前项目的插件设置，并检查本机打开过的其他项目。
 
-更新市场，用户级和当前项目启用的插件会一起更新（2026-12 用 Codex CLI 0.172.0 实测），然后新开会话：
-
-```bash
-codex plugin marketplace upgrade lmk123
-```
-
-只在其他项目里启用的不会更新，到那个项目里运行 `$lmk-market:check-plugins`。
-
-cvox、lean-context 带 hook，更新后 Codex 要求重新审查的，在 `/hooks` 或桌面端的 Hooks 设置里信任后才会运行。
-
-### Claude Code
-
-添加市场：
-
-```bash
-claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
-```
-
-安装插件：
-
-```bash
-claude plugin install lean-context@lmk123
-```
-
-或在 Claude Code 交互界面中使用 `/plugin marketplace add https://github.com/lmk123/cc-plugins.git` 和 `/plugin install lean-context@lmk123`。
-
-更新市场：
-
-```bash
-claude plugin marketplace update lmk123
-```
-
-### 换环境后检查插件（Claude Code）
-
-换了电脑或重装后，在项目目录里打开 Claude Code（命令行或 Claude Desktop 都行），按 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow、lmk-market 和 cvox（卸掉当前项目里和用户级重复的 devflow / lmk-market / cvox 项目级、local 级安装），整理当前项目的插件设置，给本机各项目补装设置里启用的本市场插件，并把已装的插件更新到最新版本。
-
-- 已经装了 lmk-market：输入 `/lmk-market:check-plugins`。
-- 还没装 lmk-market（新电脑）：把下面这句发给 Claude：
+- 已经装了 lmk-market：在 Claude Code 输入 `/lmk-market:check-plugins`，在 Codex 输入 `$lmk-market:check-plugins`。
+- 还没装 lmk-market（新电脑）：把下面这句发给 Claude Code 或 Codex：
 
   ```text
-  用 curl -fsSL 下载 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md 读原文（不要用 WebFetch，它可能只给摘要），按里面的步骤检查这台电脑上 lmk123 市场的插件
+  用 curl -fsSL 下载 https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md 读原文（不要用只给摘要的网页读取工具），按里面的步骤检查这台电脑上 lmk123 市场的插件
   ```
 
-### 在项目中共享插件（Claude Code）
+### 在项目中共享插件
 
-以项目范围（`--scope project`）安装插件时，Claude Code 只会往项目的 `.claude/settings.json` 写入 `enabledPlugins`，不会记录市场来源。换一台没添加过本市场的电脑打开项目，Claude Code 不认识 `lmk123`，会直接跳过这些插件，也不会提示安装。
+把市场来源和要启用的插件都写进项目配置并提交，别的电脑（或其他协作者）打开并信任这个项目后就能用上。
 
-要让其他电脑（或其他协作者）打开项目时自动提示安装，需要在 `.claude/settings.json` 里手动补上 `extraKnownMarketplaces`：
+Claude Code 写在 `.claude/settings.json`：
 
 ```json
 {
@@ -89,11 +53,7 @@ claude plugin marketplace update lmk123
 }
 ```
 
-提交后，在新电脑上打开项目并信任该文件夹时，Claude Code 会先提示添加 `lmk123` 市场，再提示安装 `enabledPlugins` 中的插件。`extraKnownMarketplaces` 要在信任文件夹后才生效。
-
-### 在项目中共享插件（Codex）
-
-在项目的 `.codex/config.toml` 里写上市场来源和要启用的插件，然后提交：
+Codex 写在 `.codex/config.toml`：
 
 ```toml
 [marketplaces.lmk123]
@@ -104,10 +64,12 @@ source = "https://github.com/lmk123/cc-plugins.git"
 enabled = true
 ```
 
-在新电脑上信任这个项目并打开 Codex 会话，会自动下载市场、装好插件，不另外提示，只在这个项目里启用（2026-12 用 Codex CLI 0.172.0 实测）。第一次会话里看不到插件就新开一个。插件带的 hook 仍要每个人自己信任。
+信任项目后：
 
-- 开会话前直接运行 `codex plugin list` 会报市场加载失败，先运行 `codex plugin marketplace upgrade lmk123`。
-- 本机的 `lmk123` 市场已经是最新时，新开会话和 `marketplace upgrade` 都不会补装或更新只在项目里启用的插件，也不提示（例如市场刚在别的项目里更新过）。这时在项目里运行 `$lmk-market:check-plugins`。没装 lmk-market 的，手动在项目里运行 `codex plugin add <插件>@lmk123`，再把 `~/.codex/config.toml` 里的 `[plugins."<插件>@lmk123"]` 恢复原样（原来没有就删掉），否则会对所有项目启用。
+- **Claude Code** 先提示添加 `lmk123` 市场，再提示安装 `enabledPlugins` 中的插件。以项目范围（`--scope project`）安装插件时只会写入 `enabledPlugins`，`extraKnownMarketplaces` 要手动补上：缺了它，没添加过本市场的电脑会直接跳过这些插件，也不提示安装。
+- **Codex** 打开会话时自动下载市场、装好插件，不另外提示，只在这个项目里启用（2026-12 用 Codex CLI 0.172.0 实测）。第一次会话里看不到插件就新开一个。插件带的 hook 仍要每个人自己信任。
+  - 开会话前直接运行 `codex plugin list` 会报市场加载失败，先运行 `codex plugin marketplace upgrade lmk123`。
+  - 本机的 `lmk123` 市场已经是最新时，新开会话和 `marketplace upgrade` 都不会补装或更新只在项目里启用的插件，也不提示（例如市场刚在别的项目里更新过）。这时在项目里运行 `$lmk-market:check-plugins`。没装 lmk-market 的，手动在项目里运行 `codex plugin add <插件>@lmk123`，再把 `~/.codex/config.toml` 里的 `[plugins."<插件>@lmk123"]` 恢复原样（原来没有就删掉），否则会对所有项目启用。
 
 ## 插件列表
 

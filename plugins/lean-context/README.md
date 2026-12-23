@@ -4,14 +4,15 @@ Claude Code 和 Codex 共用项目知识。单个文件的约束写成短注释�
 
 ## 安装和调用
 
-按[市场说明](../../README.md#使用)添加市场后，Claude Code 运行 `claude plugin install lean-context@lmk123`，Codex 运行 `codex plugin add lean-context@lmk123`。在 Codex 的 `/hooks` 或桌面端 Hooks 设置里检查并信任 PostToolUse。检查脚本和 hook 需要 Node.js。
+按[市场说明](../../README.md#使用)添加市场后安装。检查脚本和 hook 需要 Node.js。
 
 | 用途 | Claude Code | Codex |
 | --- | --- | --- |
+| 安装 | `claude plugin install lean-context@lmk123` | `codex plugin add lean-context@lmk123`，再在 `/hooks` 或桌面端 Hooks 设置里检查并信任 PostToolUse |
 | 判断并记录一条结论，也可自动触发 | `/lean-context:record` | `$lean-context:record` |
 | 手动整理或体检，可附目录路径 | `/lean-context:organize` | `$lean-context:organize` |
 
-两端的 organize 都先给计划，获批后才改文件。Claude Code 沿用 plan mode，可选整理自动记忆。Codex 在对话里提交计划，跳过 Claude 的个人记忆。
+organize 先给计划，获批后才改文件。Claude Code 用 plan mode 提交计划，还可以选择整理自动记忆（Codex 没有这部分）；Codex 在对话里提交计划。
 
 Codex CLI 0.176.0 起，技能列表默认只给模型名字和位置，不带描述（见[官方说明](https://learn.chatgpt.com/docs/build-skills#skill-descriptions-in-codex-cli)），`record` 自动触发的机会会变少。可以直接输入 `$lean-context:record`，或者在 `~/.codex/config.toml` 里恢复描述，再重启 Codex：
 
@@ -24,8 +25,8 @@ omit_skill_descriptions = false
 
 - 项目指令写进 `AGENTS.md`，同目录 `CLAUDE.md` 只写一行 `@AGENTS.md`。如果两份都有独立内容，先用 organize 核对合并计划。只用 Claude Code 的项目可以保留原来的布局。
 - 规则正文仍在 `.claude/rules/`。Claude Code 照常按 `paths` 自动加载。Codex 从根 `AGENTS.md` 的索引找到规则，按提示主动读取。索引只列适用范围和文件名，包含各子包。没有 `paths` 的规则适用于所在作用域的所有任务。
-- Codex 用 `apply_patch` 改规则会触发同步。Claude Code 的 Write、Edit、MultiEdit 只在根已有索引或共享入口时同步。同步的是被改规则所在 checkout 的索引，worktree 各管各的。`LEAN_CONTEXT_INDEX_HOOK=0` 可关闭这部分 hook。两个技能在 Codex 或共享项目里改完规则也会运行同步命令。
-- 已有规则的项目可以让 Codex 执行 `$lean-context:organize`，也可以在仓库根直接运行下面的命令。终端或外部编辑器增删、移动规则或修改 `paths` 后也用这条命令。同步只更新根 `AGENTS.md` 中 `lean-context:rules:start` 和 `lean-context:rules:end` 之间的内容，首次运行时追加。标记损坏时先修复再重跑。
+- 助手用编辑工具改规则会触发索引同步，Claude Code 里只在根已有索引或共享入口时才同步。同步的是被改规则所在 checkout 的索引，worktree 各管各的。`LEAN_CONTEXT_INDEX_HOOK=0` 可关闭这部分 hook。两个技能在 Codex 或共享项目里改完规则也会运行同步命令。
+- 已有规则的项目要建索引，可以在 Codex 里运行 `$lean-context:organize`，也可以在仓库根直接运行下面的命令。终端或外部编辑器增删、移动规则或修改 `paths` 后也用这条命令。同步只更新根 `AGENTS.md` 中 `lean-context:rules:start` 和 `lean-context:rules:end` 之间的内容，首次运行时追加。标记损坏时先修复再重跑。
 
 ```bash
 node <插件目录>/scripts/check.mjs --sync-index
@@ -35,7 +36,7 @@ node <插件目录>/scripts/check.mjs --sync-index
 
 不加约束时，助手会把项目知识往几个地方堆：
 
-- **CLAUDE.md**：每条都常驻，越写越长，大部分内容和当前任务无关。
+- **CLAUDE.md、AGENTS.md**：每条都常驻，越写越长，大部分内容和当前任务无关。
 - **代码注释**：为什么这么写、以前的方案、实测数字，一段段写在代码里，读代码的人被迫看一遍。
 - **rule 和文档**：每做一个需求、每排一次障，就落一份记录，攒成一个越来越大的历史包袱。
 
@@ -76,7 +77,7 @@ monorepo 中，只涉及一个包的内容放进该包自己的项目指令或�
 
 ### 为什么单个文件不用 rule
 
-`paths` 只匹配一个文件的 rule，碰到这个文件就整条加载，Claude 只读文件的一部分时也一样，所以它在 token 上和写在文件里的注释没区别，反而离代码更远、定位不到函数。rule 的优势在于一条覆盖很多文件，所以只留给几个文件共用的内容。
+`paths` 只匹配一个文件的 rule，碰到这个文件就整条加载，助手只读文件的一部分时也一样，所以它在 token 上和写在文件里的注释没区别，反而离代码更远、定位不到函数。rule 的优势在于一条覆盖很多文件，所以只留给几个文件共用的内容。
 
 ### 外部系统的特性写在哪
 
@@ -88,7 +89,7 @@ monorepo 中，只涉及一个包的内容放进该包自己的项目指令或�
     site: 'example-relay',
 ```
 
-下次碰到这个站，Claude 一定会读它的配置，知识就在眼前。日期告诉读的人这条还有多可信：外部系统随时会变，对不上了就该重测。
+下次碰到这个站，助手一定会读它的配置，知识就在眼前。日期告诉读的人这条还有多可信：外部系统随时会变，对不上了就该重测。
 
 ## 怎么起作用
 

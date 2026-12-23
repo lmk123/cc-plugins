@@ -33,7 +33,7 @@ allowed-tools:
 
 用户隔了一段时间回到这个项目，忘了它是干什么的、最近做了什么、手上有什么没收尾、接下来要做什么。从 git、GitHub 和当前客户端的会话记录里收集线索，汇总成一屏能看完的回顾。
 
-调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:recap` 时附带的文字。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。
 
 ## 0. 原则
 
@@ -105,15 +105,28 @@ gh pr list --state open --limit 30 --json number,title,url,author,isDraft,headRe
 
 会话里常常记着没落到提交里的打算（「这个之后再做」「先开 PR，下一步改 X」）。
 
-**Codex**：有 `list_threads` 时用 history 模式分页查当前主机的 Codex 会话，未归档和已归档分开查。只选仓库根或第 3 步列出的 worktree 及其子目录里、在时间范围内的会话，排除本次回顾。先看标题和状态，必要时用 `read_thread` 读相关会话最近几条消息，不取工具输出。等用户回复的放在建议最前面。没有会话工具就注明缺少这项来源。直接到第 6 步，不读 Claude 的本地记录。
+只查当前客户端的会话，两步都做不了就注明缺少这项来源。
 
-**在 Claude 桌面应用里**：有 `mcp__ccd_session_mgmt__list_sessions` 时用它（没加载的先用 ToolSearch 按名字加载；加载不到就只用下面的会话记录），`include_archived: true`、`limit` 给大一点（比如 100），挑 `cwd` 在仓库根或它的 worktree 下、`lastActivityAt` 在时间范围内的会话，看 `title`、`state`、`branch`、`prNumber`：
+### 会话列表
 
-- `state` 为 `needs_input`：有会话在等用户回复或批准，放进「建议下一步」的最前面。
-- 未归档、`state` 为 `unread` 的：做完了用户还没看。
+用当前客户端的会话工具列出会话，已归档的也要，挑工作目录在仓库根或第 3 步列出的 worktree 里（含子目录）、最近活动在时间范围内的，排除当前这次回顾：
+
+- Claude Code（桌面应用）：`mcp__ccd_session_mgmt__list_sessions`（没加载的先用 ToolSearch 按名字加载），`include_archived: true`、`limit` 给大一点（比如 100），看 `title`、`state`、`branch`、`prNumber`，目录和时间看 `cwd`、`lastActivityAt`。命令行里没有这个工具，直接看下面的会话内容。
+- Codex：`list_threads` 用 history 模式分页查当前主机的会话，未归档和已归档分开查，看标题和状态。
+
+按状态用：
+
+- 在等用户回复或批准的（Claude Code 里 `state` 为 `needs_input`）：放进「建议下一步」的最前面。
+- 未归档、做完了用户还没看的（Claude Code 里 `state` 为 `unread`）：归到「还没收尾」。
 - 已归档的：通常是做完的事，用来补全第 2 步。
 
-**会话记录**（命令行里，或者桌面应用里补充看会话说了什么）：Claude Code 把会话存在 `~/.claude/projects/<编码后的路径>/*.jsonl`，编码规则是把绝对路径里所有非字母数字的字符（`/`、`.`、`_`、空格、中文等）都换成 `-`；`.claude/worktrees/<名字>` 下的 worktree 会话，目录名是主 checkout 编码后再接 `--claude-worktrees-<名字>`，所以用主 checkout 编码后的名字（记作 `<编码名>`）加 `*` 一起找，再用 grep 只留目录名正好是 `<编码名>`、或以 `<编码名>--claude-worktrees-` 开头的（其他同前缀的目录，如 `…-cc-plugins-old`，是别的项目），最后才截前 20 个：
+### 会话内容
+
+没有会话列表，或者标题和状态看不出会话说了什么时，只看用户输入和最近几条消息，不取工具输出，不整份读。
+
+Codex：用 `read_thread` 读相关会话最近几条消息。
+
+Claude Code：读本地的会话记录。它把会话存在 `~/.claude/projects/<编码后的路径>/*.jsonl`，编码规则是把绝对路径里所有非字母数字的字符（`/`、`.`、`_`、空格、中文等）都换成 `-`；`.claude/worktrees/<名字>` 下的 worktree 会话，目录名是主 checkout 编码后再接 `--claude-worktrees-<名字>`，所以用主 checkout 编码后的名字（记作 `<编码名>`）加 `*` 一起找，再用 grep 只留目录名正好是 `<编码名>`、或以 `<编码名>--claude-worktrees-` 开头的（其他同前缀的目录，如 `…-cc-plugins-old`，是别的项目），最后才截前 20 个：
 
 ```bash
 ls -lt ~/.claude/projects/<编码名>*/*.jsonl | grep -E '/<编码名>(--claude-worktrees-[^/]*)?/' | head -20
@@ -133,7 +146,7 @@ jq -nRr 'def txt: (if type=="string" then . elif type=="array" then [.[]|select(
 
 - 文件名以 `-` 开头，路径要写绝对路径，并放在 `--` 后面。
 - 按行读（`-R` + `fromjson?`）是因为别的会话正在写入时最后一行可能不完整，整份解析会让 jq 报错、所有会话都抽不出来。
-- 这是 Claude Code 的内部格式，可能变。抽不出东西或 jq 报错就跳过这个来源，不要改成整份读。
+- 这是内部格式，可能变。抽不出东西或 jq 报错就跳过这个来源，不要改成整份读。
 - 某个会话看起来留了没做完的事、又需要细节时，再针对它用 jq 抽最后几条用户输入，仍然不要整份读。
 - 同目录下有 `memory/MEMORY.md`（自动记忆）也读一下，里面可能记着项目状态。
 

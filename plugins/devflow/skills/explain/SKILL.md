@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 读者是产品的负责人：代码全部由编程助手写，自己不看，只了解大致架构。他们要靠你的解释判断一件事对产品有什么影响、要不要做，不需要知道代码怎么实现。
 
-调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:explain` 时附带的文字。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。
 
 ## 解释什么
 
