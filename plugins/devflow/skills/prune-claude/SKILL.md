@@ -21,14 +21,14 @@ allowed-tools:
 
 # 清理无用的 claude 分支和 worktree
 
-用 Claude Code 久了，仓库里会积累很多 `claude/…`、`claude-…` 开头的本地分支、远程分支，以及 `.claude/worktrees/` 下的 worktree，对应的 PR 大多早已合并。这个 skill 找出其中已经无用的，列清单给用户确认后删掉。
+用 Claude Code 久了，仓库里会积累很多 `claude/…`、`claude-…` 开头的本地分支、远程分支，以及 `.claude/worktrees/` 下的 worktree，对应的 PR 大多早已合并。两端都默认清理 `claude` 前缀。要清理 Codex 的分支，显式调用 `$devflow:prune-claude codex`。这个 skill 找出其中已经无用的，列清单给用户确认后删掉。
 
 分两段走，中间必须停下等用户确认：
 
 1. **出清单**（第 1–3 步）：只读，不删任何东西。
 2. **执行**（第 4–5 步）：用户明确同意后才做，只删清单里列出、用户同意的项。
 
-调用参数：`$ARGUMENTS`（可能为空）。里面写了分支前缀、远程名或 base 分支名的，以它为准。参数里的词按这个顺序认：是 `git remote -v` 里的远程名就当远程；是已有分支名（`git rev-parse --verify --quiet refs/heads/<词>` 或 `refs/remotes/<remote>/<词>` 有输出）就当 base；其余当前缀。一个词能对上好几种、或者看不出用意时，问用户。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:prune-claude` 时附带的文字。里面写了分支前缀、远程名或 base 分支名的，以它为准。参数里的词按这个顺序认：是 `git remote -v` 里的远程名就当远程；是已有分支名（`git rev-parse --verify --quiet refs/heads/<词>` 或 `refs/remotes/<remote>/<词>` 有输出）就当 base；其余当前缀。一个词能对上好几种、或者看不出用意时，问用户。
 
 ## 1. 确定范围
 
@@ -72,7 +72,7 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
 
 ### worktree
 
-范围：`git worktree list --porcelain` 里分支带前缀的项，以及 `detached` 且路径在 `.claude/worktrees/` 下的项。
+范围：`git worktree list --porcelain` 里分支带前缀的项，以及以下 `detached` 项。Claude Code 沿用 `.claude/worktrees/`。Codex 只在前缀为 `claude` 时看 `.claude/worktrees/`，前缀为 `codex` 时看主 checkout 下的 `.worktrees/codex/`，不凭路径清理桌面应用管理的其他 detached worktree。
 
 - 跳过：第一项（主 checkout）、当前会话所在的目录。
 - 标着 `locked`：保留，说明被锁定（有锁定原因一并列出）。
@@ -92,14 +92,16 @@ gh pr list --repo <owner>/<repo> --state all --limit 1000 --json number,url,stat
     - 目录（以 `/` 结尾）：`du -sh "<path>/<dir>"` 标大小。`node_modules/`、`dist/`、`.next/` 这类依赖或构建产物可以注明「通常可重新生成」，但删不删由用户决定。
   - **没有输出**：可以直接删。
 
-### Claude 桌面应用里的会话
+### 检查会话占用
 
-有 `mcp__ccd_session_mgmt__list_sessions` 工具时（没加载的先用 ToolSearch 按名字加载；加载不到就跳过这一节），用它列出未归档的会话（`limit` 给大一点，比如 200；返回条数等于 `limit` 时调大再查，漏掉的会话就保护不到），按每个会话的 `branch` 和 `cwd` 对上分支和 worktree（`cwd` 等于 worktree 路径或在它的子目录里都算）：
+Codex 有 `list_threads` 时用 history 模式分页查当前主机的未归档 Codex 会话，必要时用 `read_thread` 只取元数据，按本仓库的工作路径和分支套用下面的保留规则。正在运行、等用户输入的算活跃。查不到的会话（包括另一客户端的会话）在清单里说明，不要把没查到当成无人使用的依据。
+
+**Claude Code**：有 `mcp__ccd_session_mgmt__list_sessions` 工具时（没加载的先用 ToolSearch 按名字加载；加载不到就跳过这一节），用它列出未归档的会话（`limit` 给大一点，比如 200；返回条数等于 `limit` 时调大再查，漏掉的会话就保护不到），按每个会话的 `branch` 和 `cwd` 对上分支和 worktree（`cwd` 等于 worktree 路径或在它的子目录里都算）：
 
 - 会话 `live` 为 true，或 `state` 是 `working`、`needs_input`：一律保留，说明在哪个会话里。
 - 其他未归档会话的分支和 worktree：即使满足「已无用」也单列，默认保留，用户点名才删。删了 worktree 和分支，那个会话就没法接着用了。
 
-没有这个工具时（命令行里），没法知道别的会话是不是正在用某个 worktree，在清单里提醒用户一句。
+没有对应工具时（如命令行里），没法知道别的会话是不是正在用某个 worktree，在清单里提醒用户一句。
 
 ### 分支和 worktree 的关系
 

@@ -1,16 +1,38 @@
 # lean-context
 
-只把 Claude 不知道就会做错的事记进项目，写在它用得上时一定会看到的地方：单个文件的写成紧贴代码的短注释，几个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md。经过、历史、实测流水留在 commit 和 PR 里，不进仓库文件。兼容 monorepo 与单仓库。
+Claude Code 和 Codex 共用项目知识。单个文件的约束写成短注释，多个文件共用的约束写成 rule，流程写成 skill。只留下次还用得上的结论。
+
+## 安装和调用
+
+按[市场说明](../../README.md#使用)添加市场后，Claude Code 运行 `claude plugin install lean-context@lmk123`，Codex 运行 `codex plugin add lean-context@lmk123`。在 Codex 的 `/hooks` 或桌面端 Hooks 设置里检查并信任 PostToolUse。检查脚本和 hook 需要 Node.js。
+
+| 用途 | Claude Code | Codex |
+| --- | --- | --- |
+| 判断并记录一条结论，也可自动触发 | `/lean-context:record` | `$lean-context:record` |
+| 手动整理或体检，可附目录路径 | `/lean-context:organize` | `$lean-context:organize` |
+
+两端的 organize 都先给计划，获批后才改文件。Claude Code 沿用 plan mode，可选整理自动记忆。Codex 在对话里提交计划，跳过 Claude 的个人记忆。
+
+## 共用一份规则
+
+- 项目指令写进 `AGENTS.md`，同目录 `CLAUDE.md` 只写一行 `@AGENTS.md`。如果两份都有独立内容，先用 organize 核对合并计划。只用 Claude Code 的项目可以保留原来的布局。
+- 规则正文仍在 `.claude/rules/`。Claude Code 照常按 `paths` 自动加载。Codex 从根 `AGENTS.md` 的索引找到规则，按提示主动读取。索引只列适用范围和文件名，包含各子包。没有 `paths` 的规则适用于所在作用域的所有任务。
+- Codex 用 `apply_patch` 改规则会触发同步。Claude Code 的 Write、Edit、MultiEdit 只在根已有索引或共享入口时同步。同步的是被改规则所在 checkout 的索引，worktree 各管各的。`LEAN_CONTEXT_INDEX_HOOK=0` 可关闭这部分 hook。两个技能在 Codex 或共享项目里改完规则也会运行同步命令。
+- 已有规则的项目可以让 Codex 执行 `$lean-context:organize`，也可以在仓库根直接运行下面的命令。终端或外部编辑器增删、移动规则或修改 `paths` 后也用这条命令。同步只更新根 `AGENTS.md` 中 `lean-context:rules:start` 和 `lean-context:rules:end` 之间的内容，首次运行时追加。标记损坏时先修复再重跑。
+
+```bash
+node <插件目录>/scripts/check.mjs --sync-index
+```
 
 ## 它解决什么
 
-不加约束时，Claude 会把项目知识往几个地方堆：
+不加约束时，助手会把项目知识往几个地方堆：
 
 - **CLAUDE.md**：每条都常驻，越写越长，大部分内容和当前任务无关。
 - **代码注释**：为什么这么写、以前的方案、实测数字，一段段写在代码里，读代码的人被迫看一遍。
 - **rule 和文档**：每做一个需求、每排一次障，就落一份记录，攒成一个越来越大的历史包袱。
 
-这些内容里，真正能让下一个 Claude 少犯错的只是一小部分。lean-context 只留这一部分，其余的交给 git。
+这些内容里，真正能让下一个助手少犯错的只是一小部分。lean-context 只留这一部分，其余的交给 git。
 
 ## 只记一种东西：结论
 
@@ -22,12 +44,12 @@
 
 一条结论同时满足四条才记：
 
-1. **有具体的错**：说得出「不知道这条，Claude 会做 X，结果是 Y」。X 也可以是一个判断或建议，比如偏离用户定下的方向、漏看该参考的竞品
+1. **有具体的错**：说得出「不知道这条，助手会做 X，结果是 Y」。X 也可以是一个判断或建议，比如偏离用户定下的方向、漏看该参考的竞品
 2. **读仓库推不出来，或重新弄清代价高**：业务约定、仓库设置、外部系统的行为这类读代码看不出来的
 3. **拦不住**：类型检查、测试、lint、CI、运行时报错都拦不下
 4. **静默或代价高**：错了不报错，或者是线上事故、账单、数据损坏这类难回滚的
 
-最常见的来源是：用户在会话里纠正过的做法，真实环境出过的错，外部系统的实测特性，一旦出错就无法挽回的操作，还有用户定下的业务方向（写成「遇到 X 类决策时，先 / 按 Y」；公不公开先问用户，不公开的写进被 `.gitignore` 忽略的 `CLAUDE.local.md`）。Claude 自己读代码查出来的不记，下一个 Claude 也查得出来。
+最常见的来源是：用户在会话里纠正过的做法，真实环境出过的错，外部系统的实测特性，一旦出错就无法挽回的操作，还有用户定下的业务方向（写成「遇到 X 类决策时，先 / 按 Y」；公不公开先问用户，不公开的写进被 `.gitignore` 忽略的 `CLAUDE.local.md`）。助手自己读代码查出来的不记，下一个助手也查得出来。
 
 拿不准时不记：漏记一条，代价是某次多查几分钟，或者被用户再纠正一次；多记一条，代价是永久的。
 
@@ -35,15 +57,15 @@
 
 | 内容 | 去处 | 什么时候进 context |
 | --- | --- | --- |
-| 任何任务都可能违反的硬约束 | `CLAUDE.md`，一条一行 | 一直 |
+| 任何任务都可能违反的硬约束 | `AGENTS.md` 或 `CLAUDE.md`，一条一行 | 根指令常驻 |
 | 只和一个文件（或其中一段代码、一个配置条目）有关的 | 代码注释，紧贴相关代码，1–3 行 | 读到那段代码时 |
 | 几个文件共用的（一类文件的约定、一个目录的坑、"改 A 必须同步 B"），或没法写注释的文件（JSON、lockfile、生成物） | `.claude/rules/<领域>/<name>.md`，带 `paths:`，不超过 10 行 | 读/改到匹配文件时 |
-| 有步骤的流程 | `.claude/skills/<name>/SKILL.md` | 启动时只有 description |
+| 有步骤的流程 | `.claude/skills/` 或 `.agents/skills/` 下的 `<name>/SKILL.md` | 启动时只有 description |
 | 个人偏好 / 环境绑定 | 不进仓库，留在自动记忆 | — |
 
 没有别的去处。写不下的（注释超过 3 行、rule 超过 10 行）先删经过和数字；还写不下，就是几件事混在了一起，按「谁需要知道」拆开，或者写成 skill、脚本。
 
-monorepo 中，只涉及一个包的内容放进该包自己的 `CLAUDE.md`、`.claude/`，跨包内容放在仓库根。
+monorepo 中，只涉及一个包的内容放进该包自己的项目指令或规则目录，跨包内容放在仓库根。
 
 ### 为什么单个文件不用 rule
 
@@ -66,23 +88,23 @@ monorepo 中，只涉及一个包的内容放进该包自己的 `CLAUDE.md`、`.
 **写入端**
 
 - `lean-context:record`：要记一条项目知识时，先判断它是不是一条结论、过不过门槛，再决定写到哪里。
-- 根 CLAUDE.md 的「更多上下文」里有一行常驻的写入约定，让 Claude 默认不把背景写成长注释、文档，也不只记在自动记忆里。
-- comment hook（PostToolUse）：Claude 写入 4 行以上的独立注释块时，提醒它注释只留一条结论和最多一句理由，经过留给 commit 和 PR。只提醒、不阻断，JSDoc、license、行尾注释不算。设环境变量 `LEAN_CONTEXT_COMMENT_HOOK=0` 可关闭。
+- 根项目指令的「更多上下文」里有一行常驻的写入约定，让助手默认不把背景写成长注释、文档，也不只记在自动记忆里。
+- comment hook（PostToolUse）：助手写入 4 行以上的独立注释块时，提醒它注释只留一条结论和最多一句理由，经过留给 commit 和 PR。只提醒、不阻断，JSDoc、license、行尾注释不算。设环境变量 `LEAN_CONTEXT_COMMENT_HOOK=0` 可关闭。
 
 **读取端**
 
-不需要额外的机制：注释在读到那段代码时就在眼前，rule 在碰到匹配的文件时自动加载，CLAUDE.md 一直在。
+Claude Code 原生加载规则。Codex 按生成的索引读取，实际效果取决于助手是否遵循项目指令。
 
 **整理与体检**
 
-- `/lean-context:organize`：只能由你手动输入调用，Claude 不会自行触发。把现有项目整理成这套结构，已经在用的项目则做体检，默认以删减为目标。始终在 plan mode 里出计划（不在会先进入），批准后才动文件。也能把自动记忆里与环境无关的内容沉淀进项目。
+- `lean-context:organize` 整理已有项目，已经采用这套结构的项目则做体检，默认以删减为目标。
 - `scripts/check.mjs`：确定性检查，skill 会自动调用，也可以手动跑：
 
   ```bash
   node <插件目录>/scripts/check.mjs [路径] [--comments]
   ```
 
-  检查 rule 的 `paths` 是否生效、rule 是否过长、单文件 rule、`@` import、CLAUDE.md 里带原因的行、`.claude/rules/` 和 `.claude/skills/` 有没有被 `.gitignore` 忽略、`CLAUDE.local.md` 有没有漏忽略或已经提交进仓库、`.claude/` 下有没有不会被加载的文档；另列一块「修剪候选」（过宽的 rule、强调泛滥、带日期和状态的叙述），开头给出每个作用域的规模。有错误时退出码为 1。没有依赖，接 CI 时把 `check.mjs` 连同 `lib/` 目录一起复制进项目。
+  默认只读。检查共享入口、已启用的规则索引是否过期、`AGENTS.md` 和 `.agents/skills/` 下的内容。也检查 rule 的 `paths` 是否生效、rule 是否过长、单文件 rule、`@` import、CLAUDE.md 里带原因的行、`.claude/rules/` 和 `.claude/skills/` 有没有被 `.gitignore` 忽略、`CLAUDE.local.md` 有没有漏忽略或已经提交进仓库、`.claude/` 下有没有不会被加载的文档；另列一块「修剪候选」（过宽的 rule、强调泛滥、带日期和状态的叙述），开头给出每个作用域的规模。有错误时退出码为 1。没有依赖，接 CI 时把 `check.mjs` 连同 `lib/` 目录一起复制进项目。
 
 ## 改造前后
 

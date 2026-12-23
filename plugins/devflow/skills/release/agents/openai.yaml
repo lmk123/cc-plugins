@@ -1,0 +1,5 @@
+interface:
+  display_name: "发布 monorepo"
+  short_description: "对比发布分支并列出部署计划，确认后再执行"
+policy:
+  allow_implicit_invocation: false

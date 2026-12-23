@@ -1,0 +1,5 @@
+interface:
+  display_name: "更新已有 PR"
+  short_description: "推送当前分支的提交，按需同步 PR 标题和描述"
+policy:
+  allow_implicit_invocation: false

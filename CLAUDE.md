@@ -1,17 +1,1 @@
-# CLAUDE.md
-
-lmk123 自用的 Claude Code 插件市场：市场清单是 `.claude-plugin/marketplace.json`，每个插件在 `plugins/<name>/`，各自带 `.claude-plugin/plugin.json`。
-
-## 约定
-
-- 改了插件里用户会用到的文件（skill、hook、脚本、references）时，同一个 PR 里把 `plugins/<name>/.claude-plugin/plugin.json` 和 `.claude-plugin/marketplace.json` 里该插件的 `version` 一起升，一个 PR 只升一次
-- 插件的 `description` 在 `plugin.json`、`marketplace.json`、根 README 插件表格三处保持一致
-- 新增、改名、删除插件或 skill 时，同步根 README 的插件表格和插件 README 里的表格、命令；新增、改名、删除插件时还要同步 lmk-market 的 check-plugins skill 里 `allowed-tools` 按插件名列的 `claude plugin install` / `update` 条目，漏了运行时会弹权限确认
-- 插件、skill、命令不要叫 `feedback`：Claude Desktop 会拦截它，skill、命令叫这个名字时 `/` 菜单里连带插件前缀一起列不出来，只能手打全名；插件叫这个名字时手打全名也只会弹出桌面 App 自己的反馈弹窗。和其他内置命令同名不一定受影响（`recap` 实测正常），不要只因为重名就改名
-- 文档、skill、commit message、PR 都用简体中文；只涉及一个插件的 commit 标题写成 `<插件>：<改动>`
-- 改完插件清单或结构后跑 `claude plugin validate .` 和 `claude plugin validate plugins/<name>`；后者报「CLAUDE.md at the plugin root is not loaded」是预期的，插件根的 CLAUDE.md 只给开发本仓库用，不要删
-- 本地调试插件：`claude plugin marketplace add ./` 后安装测试
-
-## 更多上下文
-- 各插件目录下的 CLAUDE.md 会在碰到该插件的文件时自动加载（仅限本仓库在当前工作目录下时）
-- 记项目知识：只记 Claude 不知道就会做错、读代码推不出来、测试和 lint 拦不住、错了不报错或代价高的结论（被纠正过的做法、外部系统的实测特性、不可逆操作的约束），一条结论最多带一句理由。只涉及一个文件的写成紧贴代码的短注释，几个文件共用的写进 `.claude/rules/`，流程写成 skill（装了 lean-context 插件就用 `lean-context:record`）。经过、状态、实测流水留在 commit 和 PR 里，不写进仓库文件，也不留指针；不写成长注释，也不只记在自动记忆里。改动让已有的结论不再成立时，同一次改动里改掉或删掉
+@AGENTS.md

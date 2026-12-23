@@ -33,7 +33,27 @@ allowed-tools:
 
 # 换环境后检查插件
 
-换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。用户可能是输入 `/lmk-market:check-plugins` 调用的，也可能是在还没装 lmk-market 的新电脑上让你读这个文件照做，两种情况步骤一样。
+换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。无论用户主动调用还是在新电脑上让你直接读原文，都只走当前客户端对应的一节。用户要求只检查时只读并列出待办。
+
+## Codex
+
+在 Codex 中调用 `$lmk-market:check-plugins` 或直接读取本文件时，只管理 Codex，不运行 `claude`，不读写 Claude 的配置和缓存。
+
+1. 用 `codex --version`、`codex plugin --help` 确认 CLI 有 `add`、`list`、`marketplace`。找不到时先检查桌面端是否带有可用的 CLI。仍不可用就说明缺少的能力和安装或升级方法，停下。
+2. 用 `codex plugin marketplace list --json` 查 `marketplaces` 中的 `lmk123`。已存在时先运行 `codex plugin list --marketplace lmk123 --available --json`，记下 `installed` 的插件名、版本和启用状态。以市场的 `marketplaceSource` 判定来源：
+   - 没有 lmk123 市场时运行 `codex plugin marketplace add lmk123/cc-plugins`。
+   - Git 来源指向 lmk123/cc-plugins 时运行 `codex plugin marketplace upgrade lmk123 --json`，保留原来的 ref。检查返回的 `errors`。
+   - 本地目录直接用当前 checkout，不 pull、不改源码。来源不明、指向其他仓库或本地清单的插件仓库对不上时，先告诉用户并确认来源，不删市场重加。
+   - 添加或刷新失败就汇报，别用过期快照继续安装。只检查时不添加、不刷新。
+3. 再查市场和插件列表。市场 `root` 下的 `.claude-plugin/marketplace.json` 是共用清单，按它的版本和 `installed` 的实际版本比对。`available` 是未安装项，不能凭它的 `enabled: false` 判断用户禁用了插件。
+   - 常用的 `devflow`、`lmk-market`、`cvox` 缺失就补装。其他插件只处理已装的或用户点名的。项目在受信任的 `.codex/config.toml` 里单独启用、用户级没装的可选插件，先问是否要为所有项目安装。不要照搬 Claude 的 scope，不改项目配置。
+   - 保留用户或项目显式设置的 `enabled = false`。只读相关的 `[plugins."<插件>@lmk123"]` 项，用户文件在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）。已装但禁用、被策略限制的只汇报，别用 add 重新启用。
+   - 对缺失项和已启用但落后于市场的插件逐个运行 `codex plugin add <插件>@lmk123 --json`。不先卸载，不把更高版本降回去。单项失败记下原因，继续其余项。
+4. 用 `codex plugin list --marketplace lmk123 --json` 核对结果。汇报来源、版本变化、禁用和失败项。安装或更新后提醒新开会话，cvox 要用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任。不要替用户信任 hook。**到此结束**。
+
+## Claude Code
+
+在 Claude Code 中用 `/lmk-market:check-plugins` 或直接读取本文件时，按下面七步执行。
 
 下面写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 7 步一起汇报。
 

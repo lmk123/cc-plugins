@@ -1,11 +1,11 @@
 # `.claude/webext-release.md` 模板
 
-`/webext:release` 读项目根目录的 `.claude/webext-release.md`。下面是模板：`<…>` 换成项目的实际值，用不上的条目删掉，模板没有的约定照同样的写法加。只写这个项目特有的；通用的做法在 skill 里，不用抄过来。
+Claude Code 的 `/webext:release` 和 Codex 的 `$webext:release` 共用项目根目录的 `.claude/webext-release.md`。下面是模板：`<…>` 换成项目的实际值，用不上的条目删掉，模板没有的约定照同样的写法加。只写这个项目特有的；通用的做法在 skill 里，不用抄过来。
 
 ````markdown
 # 扩展发布配置
 
-`/webext:release` 按这里的信息发布。路径都相对仓库根目录。
+webext 的 release 技能按这里的信息发布。路径都相对仓库根目录。
 
 ## 仓库
 

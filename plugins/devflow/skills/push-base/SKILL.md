@@ -22,9 +22,9 @@ allowed-tools:
 
 不开 PR，把当前改动提交并推到远程的 base 分支。base 分支一般是 `main`，也可能是 `dev` 之类，下文的 `<base>` 都指实际用的分支名。
 
-用户在 `<base>` 上输入 `/devflow:push-base` 就是同意提交和推送，正常情况下这两步都不用再问。
+用户在 `<base>` 上主动调用本技能就是同意提交和推送，正常情况下这两步都不用再问。
 
-调用参数：`$ARGUMENTS`（可能为空）。里面写了分支名就以它为 `<base>`；写了提交说明或别的要求，照着做。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:push-base` 时附带的文字。里面写了分支名就以它为 `<base>`；写了提交说明或别的要求，照着做。
 
 ## 1. 摸清现状
 
@@ -66,7 +66,7 @@ git diff --cached
 - 暂存区已经有内容，同时还有没暂存的改动或未跟踪文件：用户可能有意只提交一部分，问是只提交暂存区，还是全部提交。
 - 未跟踪文件里有不像该提交的东西：密钥、凭据、`.env`、证书、大体积的构建产物或日志等。列出来问要不要提交，不提交的就不加，也不替用户改 `.gitignore`。
 
-其余情况全部提交。用 `git add -- <文件>...` 明确列出要加的文件，不用 `git add -A` 或 `git add .`；`git status --short` 把含中文的路径写成带双引号的八进制转义时，改写成 `$'…'` 再交给 `git add`。用 `git commit -m …` 新建提交，不加 `--amend`、`-a`：免确认列表里的 `git commit` 按前缀匹配，会连这些一起放行。提交信息按项目约定写：先看项目的 `CLAUDE.md` 等说明里对 commit message 的要求，没有就照 `git log --oneline -10` 里的语言和格式。提交被 hook 拦下：把报错告诉用户，停下，不加 `--no-verify` 绕过。
+其余情况全部提交。用 `git add -- <文件>...` 明确列出要加的文件，不用 `git add -A` 或 `git add .`；`git status --short` 把含中文的路径写成带双引号的八进制转义时，改写成 `$'…'` 再交给 `git add`。用 `git commit -m …` 新建提交，不加 `--amend`、`-a`：免确认列表里的 `git commit` 按前缀匹配，会连这些一起放行。提交信息按项目约定写：先看项目的 `AGENTS.md`、`CLAUDE.md` 等说明里对 commit message 的要求，没有就照 `git log --oneline -10` 里的语言和格式。提交被 hook 拦下：把报错告诉用户，停下，不加 `--no-verify` 绕过。
 
 ## 3. 确定要推的提交
 

@@ -1,0 +1,5 @@
+interface:
+  display_name: "回顾项目近况"
+  short_description: "汇总最近改动、未完成的工作和下一步建议"
+policy:
+  allow_implicit_invocation: false

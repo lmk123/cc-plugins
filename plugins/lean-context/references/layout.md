@@ -1,8 +1,8 @@
 # lean-context 规范
 
-`lean-context:record` 和 `/lean-context:organize`（只能由用户手动输入调用）共用这份规范。
+`lean-context:record` 和 `lean-context:organize` 共用这份规范。organize 只由用户手动调用，Claude Code 用 `/lean-context:organize`，Codex 用 `$lean-context:organize`。
 
-目标：**只记 Claude 不知道就会做错的事，写在它用得上时一定会看到的地方，越短越好。**
+目标：**只记助手不知道就会做错的事，写在它用得上时一定会看到的地方，越短越好。**
 
 - 只和一个文件（或其中一段代码）有关的，写成**代码注释**，紧贴相关代码；
 - 几个文件共用的，写成带 `paths` 的 **rule**；
@@ -11,7 +11,16 @@
 
 除此之外没有别的去处。经过、历史、实测流水、被否掉方案的论证都不进仓库文件：它们照常写在 commit message 和 PR 描述里，本规范不管，也不在代码里留指向它们的指针。想知道某段代码当初为什么这样写，`git blame` / `git log -L` 从那几行就能找到对应的提交和 PR。
 
-## 加载机制（2026-09 已核实，直接按此执行；实际观察与某条矛盾时以观察为准，并在计划或报告里指出）
+## 两端共用
+
+以下关于 Claude Code 的规则在单端项目照旧执行。Codex 和共享项目按这里选择文件。
+
+- 下文的 CLAUDE.md 泛指项目指令正文。Codex 用 `AGENTS.md`。共享时正文放同目录的 `AGENTS.md`，`CLAUDE.md` 只保留 `@AGENTS.md`，这是唯一允许的 import。已有独立正文先查重、列出差异，经批准后再合并。Codex 从仓库根启动时，进入子包前主动读沿途的 `AGENTS.md`。
+- 规则正文只放 `.claude/rules/`。Claude Code 继续原生加载。Codex 按根 `AGENTS.md` 自动生成的索引主动读匹配项，包内模式相对包根。索引只列范围和路径，保留生成标记，跳过手工修剪。
+- 查重时也查 `AGENTS.md` 和 `.agents/skills/`。Codex 单端技能写进 `.agents/skills/`。两端共用的项目技能只维护一份，保留原目录，新建时放 `.claude/skills/<name>/`，从 `.agents/skills/<name>` 建相对符号链接指向它。已有独立目录不覆盖。创建前检查两个路径都能进 git。
+- Codex 跳过 Claude 的自动记忆和个人设置，不把 `CLAUDE.local.md` 的内容迁入仓库。不改用户级配置。
+
+## Claude Code 加载机制（2026-09 已核实，直接按此执行；实际观察与某条矛盾时以观察为准，并在计划或报告里指出）
 
 1. `.claude/rules/` 下的 `.md`（递归发现，可用子目录组织）带 `paths:` glob → 只有读/改到匹配文件时才进 context。没有 `paths` 的 rule 常驻，`paths` 只有 `"**"` 的也常驻。`paths` 可以是列表或逗号分隔的字符串，支持花括号（`*.{ts,tsx}`），按 **gitignore 语义**匹配：不含 `/` 的模式（`*.test.ts`）匹配任意深度；含 `/` 的相对作用域根锚定；匹配到目录就等于匹配目录下所有文件，所以 `src/api`、`src/api/**` 等价，`src/*` 等于整个 `src/`；`./` 开头的匹配不到任何文件（2026-11 读 Claude Code 2.1.319 源码核实）。
 2. 子目录里的 `CLAUDE.md` → 碰到那个目录的文件时才加载，但**一旦触发是整文件加载**，也不支持 `paths:`。同目录的 `CLAUDE.local.md` 加载时机相同（2026-11 实测：子目录里的也按需加载），但它只在本机这份 checkout 里，要靠 `.gitignore` 挡在仓库外。
@@ -168,8 +177,8 @@
 
 ## 硬约束
 
-- **禁止 `@` import**，提到文件一律用自然语言写**仓库根起的路径**。
-- **不写指针。** 不写「详见 X」「原因见 PR #123」「改 X 前读某文档」：结论就写在原处，经过在 git 里，`git blame` 找得到。指向 skill 的「做 X 时用 `/deploy`」不算指针，照常写。
+- **除共享入口外禁止 `@` import**，提到文件一律用自然语言写**仓库根起的路径**。
+- **不手写规则索引或指针。** 不写「详见 X」「原因见 PR #123」「改 X 前读某文档」：结论就写在原处，经过在 git 里，`git blame` 找得到。指向 skill 的「做 X 时用 `/deploy`」不算指针，照常写。
 - **`paths` 要窄到能真正起过滤作用。** 不许写 `**/*`、`src/**`、`src/*`、`packages/**` 这种一碰作用域就全中的；领域级的 `src/api/**` 可以。glob 相对 rule 所属作用域的根写（包内 rule 相对包目录，根 rule 从仓库根写完整路径），必须至少匹配到一个现存文件。例外：指向生成物或被 `.gitignore` 忽略的文件时，核对 glob 与生成脚本的输出路径一致即可。
 - **rule 的 frontmatter `---` 必须是文件第一行**，否则 `paths` 不生效，rule 变成常驻。
 - **CLAUDE.md 一条一行，不带原因。** 能用 `paths` 限定触发条件的一律走 rule 或注释；带"因为/当初/以前"的先拆开，原因过不了门槛就删。
@@ -184,19 +193,23 @@
 
 ## hook
 
-插件带一个 hook，可以用环境变量关掉：
+PostToolUse 处理 Claude Code 的 Write、Edit、MultiEdit 和 Codex 的 apply_patch。Codex 先在 `/hooks` 或桌面端 Hooks 设置里信任它。两项功能可分别关闭。
 
-- **comment-hook**（PostToolUse，`LEAN_CONTEXT_COMMENT_HOOK=0` 关闭）：Claude 新写了 4 行以上（超过注释的 3 行上限）的独立注释块时提醒它：注释只留一条结论和最多一句理由；经过、状态、数字表直接删，留给 commit 和 PR。只提醒，不阻断。
+- **规则索引**（`LEAN_CONTEXT_INDEX_HOOK=0` 关闭自动同步）。触及规则文件时，Codex 自动同步。Claude Code 仅在根已有生成标记或 `CLAUDE.md` 只写 `@AGENTS.md` 时同步。同步的是被改规则所在 checkout 的索引，worktree 各管各的。终端命令和外部编辑不触发，两个技能完成规则改动后按下节再同步一次。
+
+- **comment-hook**（PostToolUse，`LEAN_CONTEXT_COMMENT_HOOK=0` 关闭）：助手新写了 4 行以上（超过注释的 3 行上限）的独立注释块时提醒它：注释只留一条结论和最多一句理由；经过、状态、数字表直接删，留给 commit 和 PR。只提醒，不阻断。
 
 ## 检查脚本
 
-能确定性校验的部分交给脚本，不要再手工逐条核对：
+Codex 把 `${CLAUDE_PLUGIN_ROOT}` 替换为当前技能所在目录向上两级的绝对路径。默认只读，已启用的索引过期会报错。只写 `@AGENTS.md` 的入口必须有可提交的同目录正文。`AGENTS.md` 也检查行数和修剪候选，被导入时检查其中的 import。`.agents/skills/` 下的技能也检查 description、修剪候选和规模。
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [路径] [--comments]
 ```
 
-检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 被 `.gitignore` 忽略；放在 `.claude/` 下、又不在 rules、skills、agents、commands 这类 Claude Code 自己的目录里的文档（提示：Claude Code 不会加载它）。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。
+在 Codex 或根已有共享入口、索引的项目里，执行 rule 改动后从仓库根运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" --sync-index`。这个参数只同步全仓索引，不跑体检。首次追加到根 `AGENTS.md`，之后只更新生成区。没有规则时不新建文件，删除最后一条保留空标记。
+
+检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的其他 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 或 Codex 项目的 `.agents/skills/` 被 `.gitignore` 忽略；放在 `.claude/` 下、又不在 rules、skills、agents、commands 这类 Claude Code 自己的目录里的文档（提示：Claude Code 不会加载它）。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。
 
 **修剪候选**另列一块，按「准入门槛」和「记录的单位」找可能该删的东西，不计入错误、警告的计数，也不影响退出码：
 

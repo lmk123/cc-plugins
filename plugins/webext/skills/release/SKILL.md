@@ -31,17 +31,19 @@ allowed-tools:
 
 整个流程分两段：仓库内（版本号、检查、打包、tag、GitHub release），以及 Chrome 网上应用店开发者后台（上传、更新详情、提交审核、下载签名的 crx）。
 
-调用参数：`$ARGUMENTS`（可能为空）。写了版本号就用它；写了只做其中一段的（例如只提交商店），跳过另一段。说了不打 tag 的，第 2 段第 5 步只提交、推送（开 PR 的照样开 PR），第 6 步的 GitHub release 和后面附 crx、改 release notes 的步骤都跳过：`gh release create` 遇到不存在的 tag 会直接在远程建一个。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次主动调用 `$webext:release` 时附带的文字。写了版本号就用它；写了只做其中一段的（例如只提交商店），跳过另一段。说了不打 tag 的，第 2 段第 5 步只提交、推送（开 PR 的照样开 PR），第 6 步的 GitHub release 和后面附 crx、改 release notes 的步骤都跳过：`gh release create` 遇到不存在的 tag 会直接在远程建一个。
 
 只做商店那段时也跳过第 1 段，不问版本号：要提交的就是 manifest 里现在的版本。先用 `git describe --exact-match --tags` 确认 HEAD 正是这个版本的 tag、`git status` 确认工作区干净（第 0 段起草、改过或删掉的发布相关文件除外），再照配置重新打包（第 2 段第 3 步），用 `unzip -p <zip> manifest.json | grep '"version"'` 核对是这个版本号。不要直接用已有的 zip：平时开发跑打包命令也会生成同样版本号的 zip，里面可能带着 tag 之后的改动。HEAD 不在这个 tag 上的停下问用户，不要把 tag 之后的改动当成这个版本打包提交。
+
+在 Codex 中，下文的 `/webext:store-assets` 指 `$webext:store-assets`，scratchpad 用仓库外的临时目录。检查命令等到成功退出才继续。按当前权限设置执行，Claude Code 的 `allowed-tools` 不提供授权。推送、发布、上传或提交前，用户尚未明确同意的操作先征求确认。
 
 ## 0. 读项目配置
 
 项目特有的信息（版本号所在文件、检查和打包命令、商品 ID、各语言的说明和截图、隐私权答案……）记在项目根目录的 `.claude/webext-release.md`，以它为准；下文说「照配置」的地方都指它。
 
-- 没有这个文件（第一次在这个项目里用），文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项），或者记了说明文件、隐私权答案却没有「商店材料目录」（旧版模板没有这一项）：照 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md` 的模板起草或补全。
-  - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案，以及它们所在的目录（商店材料目录）。
-  - 项目里已有别的发布说明（项目自己的 release skill、CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
+- 没有这个文件（第一次在这个项目里用），文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项），或者记了说明文件、隐私权答案却没有「商店材料目录」（旧版模板没有这一项）：照模板起草或补全。Claude Code 读 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md`，Codex 从本 SKILL.md 所在目录读 [同一模板](../../references/release-config.md)。
+  - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 AGENTS.md、CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案，以及它们所在的目录（商店材料目录）。
+  - 项目里已有别的发布说明（项目自己的 release skill、AGENTS.md 或 CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
   - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等第 3 段「打开专用 profile」第 6 步打开后台时再定、写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
@@ -73,11 +75,13 @@ allowed-tools:
 
 后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具。
 
-1. 选定 MCP 服务器。默认用本插件自带的 `chrome-webstore`（`/mcp` 里叫 `plugin:webext:chrome-webstore`，工具名是 `mcp__plugin_webext_chrome-webstore__<工具>`）：它连 `http://127.0.0.1:9222`，下文的 `<端口>` 就是 9222。会话刚开始时服务器可能还在连接，工具名还没列出来：先用 ToolSearch 搜 `mcp__plugin_webext_chrome-webstore__list_pages` 等它连上，再下结论。
-   - 一直等不到的（用户在 `/mcp` 里为这个项目关掉了它、连不上，或者项目里有命令和参数都一模一样的服务器，插件这份按重复被跳过），再找项目里别的、背后是 chrome-devtools-mcp 的服务器（`claude mcp list`、`claude mcp get <服务器名>` 的输出里带 `chrome-devtools-mcp`），工具名是 `mcp__<服务器名>__<工具>`，同样先用 ToolSearch 等它连上：
+1. 选定 MCP 服务器。优先用插件自带的 `chrome-webstore`，它连 `http://127.0.0.1:9222`。按客户端找工具，选定后全程只用同一台服务器。
+   - **Codex**：在当前会话的 MCP 工具里按服务器和操作名查找（如 `chrome-webstore` 的 `list_pages`），使用实际暴露的工具名。用 `codex mcp get chrome-webstore --json` 核对启用状态和 `transport.args`。同名配置可能来自项目，仍须核对以下连接条件。插件这份不可用时，用 `codex mcp list --json` 找其他已启用的 chrome-devtools-mcp，确认本会话也能调用。只看服务器名、命令和参数，不输出环境变量。不用 Claude 的 ToolSearch 或 `claude mcp`。
+   - **Claude Code**：在 `/mcp` 里叫 `plugin:webext:chrome-webstore`，工具名是 `mcp__plugin_webext_chrome-webstore__<工具>`。会话刚开始时服务器可能还在连接，先用 ToolSearch 搜 `mcp__plugin_webext_chrome-webstore__list_pages` 等它连上。一直等不到的（关掉了、连不上、被当成重复），用 `claude mcp list`、`claude mcp get <服务器名>` 找其他 chrome-devtools-mcp，工具名是 `mcp__<服务器名>__<工具>`，同样先用 ToolSearch 等它连上。
+   - **两端都要核对连接**：
      - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
      - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
-   - 一个能用的都没有：停下告诉用户（这时还在第 0 段，没提交也没打 tag；第 0 段起草、改过的配置留在工作区，重新调用时接着用，照样随发版提交），请用户在 `/mcp` 里打开 `plugin:webext:chrome-webstore`（连不上的看它的报错），再重新调用本 skill。
+   - 一个能用的都没有：在第 0 段停下，不提交、不打 tag，已起草的配置留到下次。Claude Code 提示在 `/mcp` 里打开 `plugin:webext:chrome-webstore`，Codex 提示检查 webext 插件和 `chrome-webstore` 的启动错误，修好后新开会话再调用。
 
 2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
 3. 看端口有没有被占：`curl -s http://127.0.0.1:<端口>/json/version` 有输出，再用 `pgrep -f -- "--remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致；不要用 `ps | grep`，grep 会匹配到它自己）看是不是之前照本 skill 启动的专用 profile：是就跳过第 4 步直接用；不是就请用户关掉占着端口的那个 Chrome，再往下走。

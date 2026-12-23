@@ -1,6 +1,6 @@
 # cvox
 
-Claude Code 的语音提醒：出现权限确认框、或者任务做完在等你回复时，用系统语音念一句带项目名的提醒，人不在屏幕前也知道哪个项目在等你。
+Claude Code 和 Codex 的语音提醒。出现权限确认框、或者任务做完在等你回复时，用系统语音念一句带项目名的提醒。下表是 Claude Code 的默认文案，Codex 会把开头换成 Codex。
 
 | 时机 | 中文播报（`zh-cn`） | 英文播报（`en`） |
 | --- | --- | --- |
@@ -12,6 +12,35 @@ Claude Code 的语音提醒：出现权限确认框、或者任务做完在等�
 插件本身只是外壳：hook 调用的运行时 [cvox-core](https://github.com/lmk123/cvox-core) 在第一次会话开始时从 GitHub 下载（约 3 MB），并按插件里钉死的 SHA256 校验。
 
 ## 安装与生效范围
+
+### Codex
+
+```bash
+codex plugin marketplace add lmk123/cc-plugins
+codex plugin add cvox@lmk123
+```
+
+新开本地会话，在 CLI 的 `/hooks` 或桌面端「设置 → Hooks」里检查并信任 cvox 的三个 hook。初次安装或脚本更新后，未经信任的 hook 不会运行。需要给某个项目静音时，在该受信任项目的 `.codex/config.toml` 里设置：
+
+```toml
+[plugins."cvox@lmk123"]
+enabled = false
+```
+
+用 `$cvox:name 我的应用` 设置名称。Codex 先读当前检出根目录的 `.cvox.yml`，再看会话工作目录，和 Claude Code 共用文件格式。运行时和日志在 `$CODEX_HOME/plugins/data/cvox-lmk123/`（默认 `~/.codex/plugins/data/cvox-lmk123/`）。
+
+Codex 的个人选项写在 `$CODEX_HOME/cvox.conf`（默认 `~/.codex/cvox.conf`）。每行写一个 `键=值`，等号两侧不加空格，不加引号。支持下方选项表的六个键，未写的用默认值，下次触发即生效。例如：
+
+```ini
+language=zh-cn
+permission_enabled=true
+stop_message=Codex 已完成 {project} 的任务
+debug=false
+```
+
+Codex 只在收到 `PermissionRequest` 和 `Stop` 时播报。建议在本地交互会话里使用。单次运行的 `codex exec` 在退出时会取消尚未完成的后台 hook，可能听不到结束提醒。下文的安装级别、`/plugin configure` 和 Claude Desktop 会话静音规则只适用于 Claude Code。
+
+### Claude Code
 
 先添加市场（已添加过可跳过）：
 
@@ -31,7 +60,7 @@ claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
 
 worktree 的细节：Claude Desktop 开的 worktree 会话一律读主检出根目录的项目设置，跟主检出一致；终端里在 worktree 中运行的 `claude` 读的是这个 worktree 自己检出的 `.claude/settings.json`，所以 project 级要提交后才带得过去。Windows 上 local 级的文件按 worktree 各存一份，新 worktree 里要另外装。
 
-### 让某个项目静音
+#### 让某个项目静音
 
 装在 user 级、但某个项目不想听：在那个项目里关掉，更高的级别会盖过 user 级的启用。
 
@@ -47,7 +76,7 @@ claude plugin disable cvox@lmk123 --scope project
 
 ## 第一次使用
 
-- 每次会话开始时插件会检查运行时，没有就从 `github.com` 下载到 `~/.claude/plugins/data/cvox-lmk123/bin/<版本>/`，校验 SHA256 后才使用。所以第一次会话需要能访问 GitHub。
+- 每次会话开始时插件会检查运行时，没有就从 `github.com` 下载到客户端数据目录的 `bin/<版本>/`（Claude Code 在 `~/.claude/plugins/data/cvox-lmk123/`），校验 SHA256 后才使用。所以第一次会话需要能访问 GitHub。
 - 断网、GitHub 访问不了、校验不通过时都**静默不响**，不会报错，也不会阻塞 Claude；下一次触发时再试。想知道原因就打开 `debug` 选项看[日志](#调试)。
 - 插件升级到新的 cvox-core 版本时会自动下载新版，并删掉旧版本的目录。
 
@@ -62,7 +91,7 @@ claude plugin disable cvox@lmk123 --scope project
 | `stop_message` | 空 | 自定义任务完成的内容，规则同上 |
 | `debug` | 关 | 把每个收到的事件和出错原因记进日志，见[调试](#调试) |
 
-修改方式（任选一种）：
+Claude Code 的修改方式（任选一种）：
 
 - 在会话里运行 `/plugin configure cvox@lmk123`，或者在 `/config` 里找到 cvox 的几行
 - 在终端里：
@@ -98,7 +127,7 @@ project: 我的应用
 
 下一次播报就生效，不用重启。这个文件是给项目提交的，提交后所有检出和 worktree 都用这个名字。Claude Desktop 的 worktree 会话先读主检出根目录的 `.cvox.yml`，在那里运行 `/cvox:name` 也会写到主检出。
 
-## 不会响的情况
+## Claude Code 不会响的情况
 
 这些规则内置在 cvox-core 里，不能配置：
 
@@ -151,5 +180,6 @@ Windows 上是 `%USERPROFILE%\.claude\plugins\data\cvox-lmk123\debug.log`。超�
 
 ## 本地开发
 
+- 在仓库根运行 `node --test plugins/cvox/tests/*.test.mjs`。测试用替身检查两端传给 core 的参数、环境和事件，不下载二进制或出声。
 - 设置环境变量 `CVOX_BIN` 指向本地编译的 cvox-core（在 cvox-core 仓库里 `go build -o cvox-core .`），启动脚本就直接用它，跳过下载和校验。
 - cvox-core 发新版后，在仓库根运行 `scripts/update-cvox-core.sh <版本号>` 改写启动脚本里钉住的版本号和校验和，再按仓库约定升插件版本。

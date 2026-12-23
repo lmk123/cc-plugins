@@ -1,0 +1,5 @@
+interface:
+  display_name: "升级项目依赖"
+  short_description: "升级 pnpm、依赖和相关浏览器，验证后保留改动不提交"
+policy:
+  allow_implicit_invocation: false

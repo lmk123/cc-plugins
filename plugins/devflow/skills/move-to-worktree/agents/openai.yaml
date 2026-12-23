@@ -1,0 +1,5 @@
+interface:
+  display_name: "搬到新工作树"
+  short_description: "迁移分支或未提交的改动，保留暂存状态"
+policy:
+  allow_implicit_invocation: false

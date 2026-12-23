@@ -1,11 +1,19 @@
 ---
 name: record
-description: 决定一条项目知识（被纠正过的做法、踩过的坑、外部系统的实测特性、不可逆操作的约束、用户定下的业务方向、可复用步骤）值不值得记、该写到 CLAUDE.md、rule、代码注释、skill 还是不进仓库，并按规范写入；只记结论，经过、状态和实测流水留给 commit 和 PR。想往代码里写长注释、往 CLAUDE.md 或自动记忆里记项目知识时，改动让已记下的结论不再成立时，或用户说"记一下""沉淀一下"时使用；个人偏好直接写自动记忆，不用本 skill。用户要整体整理、瘦身、体检已有的 CLAUDE.md、rules，或要把自动记忆、长注释成批沉淀进项目时，也不用本 skill，不要自己动手做，告诉用户输入 `/lean-context:organize`；用户点名改、删某一条的照常改。
+description: 决定一条项目知识（被纠正过的做法、踩过的坑、外部系统的实测特性、不可逆操作的约束、用户定下的业务方向、可复用步骤）值不值得记、该写到 AGENTS.md、CLAUDE.md、rule、代码注释、skill 还是不进仓库，并按规范写入；只记结论，经过、状态和实测流水留给 commit 和 PR。想往代码里写长注释、往 AGENTS.md、CLAUDE.md 或自动记忆里记项目知识时，改动让已记下的结论不再成立时，或用户说"记一下""沉淀一下"时使用；个人偏好不用本 skill，Claude Code 直接写自动记忆。用户要整体整理、瘦身、体检已有的 AGENTS.md、CLAUDE.md、rules，或要把自动记忆、长注释成批沉淀进项目时，也不用本 skill，不要自己动手做，告诉用户在 Claude Code 输入 `/lean-context:organize`，在 Codex 输入 `$lean-context:organize`；用户点名改、删某一条的照常改。
 ---
 
 # 记录上下文
 
+Codex 从本 `SKILL.md` 所在目录向上两级定位插件根，用它的绝对路径替换下文的 `${CLAUDE_PLUGIN_ROOT}`，保留项目工作目录。下文的 `/lean-context:organize` 在 Codex 中是 `$lean-context:organize`。
+
 下面是日常记录够用的全部规则。碰到这里没覆盖的情况（判断形态、目录级 CLAUDE.md、敏感信息清单等），读 `${CLAUDE_PLUGIN_ROOT}/references/layout.md` 对应一节；要新建文件时照 `${CLAUDE_PLUGIN_ROOT}/references/templates.md` 的模板写。
+
+## 选择项目文件
+
+- 下文所说的 CLAUDE.md 指项目指令正文。Codex 写 `AGENTS.md`。两端共用时也只改 `AGENTS.md`，同目录 `CLAUDE.md` 只写 `@AGENTS.md`。保留已有的独立指令，合并留给用户批准的 organize 计划。只用 Claude Code 的项目沿用原布局。
+- rule 仍写 `.claude/rules/`。查重时也查 `AGENTS.md` 和 `.agents/skills/`。新建 Codex 项目技能用 `.agents/skills/<name>/SKILL.md`，已有技能改原件。共享技能照 layout.md「两端共用」处理。
+- Codex 不操作 Claude 的自动记忆、个人配置或 `CLAUDE.local.md`。只留本机的内容不进仓库，告诉用户本次未保存。
 
 ## 1. 先写成一条结论
 
@@ -44,6 +52,8 @@ description: 决定一条项目知识（被纠正过的做法、踩过的坑、�
 被 comment-hook 提醒有长注释块而来的：只留一条结论和最多一句理由，经过、状态、数字表直接删；整段都过不了门槛的整段删。这不占"最多三条"。
 
 ## 3. 属不属于项目
+
+下文个人设置、自动记忆和 `CLAUDE.local.md` 的操作只在 Claude Code 执行。
 
 - 个人偏好、个人习惯 → 不进仓库，写自动记忆。用户想对所有项目生效时，给一行可粘贴到 `~/.claude/CLAUDE.md` 的文本，不直接改那个文件。
 - 换台电脑、换个网络就不成立的（本机路径、本机版本、端口、代理、凭据） → 不进仓库，写自动记忆。
@@ -103,8 +113,10 @@ rule：
 
 ## 8. 写完之后
 
-1. **写入前**先跑一次 `node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" "<作用域路径>"`（仓库根作用域不传路径）记下结果作为基线，**写完后**再跑一次。脚本以退出码 2 报「路径不存在」「路径不在仓库内」时是路径传错了，改正后重跑，不要当成 `node` 不可用。基线里没有的就是本次引入的（`paths` 匹配不到、rule 过长、单文件 rule、`.claude/` 被忽略等），修掉。例外：脚本报「只匹配一个文件」、而那个文件是生成物或写了注释会被工具覆盖的，rule 是对的，保留，在回复里说明一句。基线里就有的不在这次处理。`node` 不可用就跳过。
-2. 在回复末尾用一行告诉用户写到了哪些文件，例如：
+1. 写入前运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" "<作用域路径>"` 记录基线，根作用域不传路径。
+2. 增删、移动或修改 rule 后，Codex 和根目录已有共享入口或索引的项目都从仓库根运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" --sync-index`。即使 hook 没有运行也要同步，不手写索引。
+3. 写完后重复第 1 步，只修本次引入的问题。脚本报「只匹配一个文件」但该文件是生成物或注释会被覆盖时，保留 rule 并说明。退出码 2 表示路径有误，改正后重跑。`node` 不可用就跳过并说明哪些检查或同步未完成。
+4. 在回复末尾用一行告诉用户写到了哪些文件，例如：
 
    > 记了一条：`apps/web/src/api/retry.ts` 的注释
 
@@ -118,5 +130,5 @@ rule：
 
 - 同一件事写进两个地方
 - 新建文档目录（`docs/decisions/` 之类）来放经过和数据
-- 用 `@path` import 引用文件
+- 用 `@path` import 引用文件（共享入口 `@AGENTS.md` 除外）
 - 改 `~/.claude/CLAUDE.md`、`~/.claude/settings.json`

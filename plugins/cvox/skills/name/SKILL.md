@@ -12,13 +12,15 @@ allowed-tools:
 
 # 设置播报用的项目名
 
-用户输入 `/cvox:name` 就是同意创建或修改 `.cvox.yml`，不用再问。只动这一个文件。
+用户主动调用本技能就是同意创建或修改 `.cvox.yml`，不用再问。只动这一个文件。
 
-调用参数（新的项目名）：`$ARGUMENTS`
+新的项目名在 Claude Code 中取 `$ARGUMENTS`，在 Codex 中取用户本次调用 `$cvox:name` 时附带的文字。
 
 ## 1. 找到文件
 
-目标文件是 `${CLAUDE_PROJECT_DIR}/.cvox.yml`：cvox 播报时先在这个目录找它。在 Claude Desktop 的 worktree 会话里，这个目录是主检出的根目录，不是当前 worktree，照样写在这里。如果上面这个路径里还留着字面的 `${CLAUDE_PROJECT_DIR}`（没被替换），改用 `git rev-parse --show-toplevel` 的输出；不在 git 仓库里就用当前目录。
+**Codex**：在会话工作目录运行 `git rev-parse --show-toplevel`，在输出目录下写 `.cvox.yml`，包括当前 linked worktree。不在 git 仓库时用会话工作目录。下文的 Read、Write、Edit 用当前可用的文件读取和补丁工具完成。
+
+**Claude Code**：目标文件是 `${CLAUDE_PROJECT_DIR}/.cvox.yml`：cvox 播报时先在这个目录找它。在 Claude Desktop 的 worktree 会话里，这个目录是主检出的根目录，不是当前 worktree，照样写在这里。如果上面这个路径里还留着字面的 `${CLAUDE_PROJECT_DIR}`（没被替换），改用 `git rev-parse --show-toplevel` 的输出；不在 git 仓库里就用当前目录。
 
 ## 2. 确定名字
 
@@ -28,7 +30,7 @@ allowed-tools:
 
 ## 3. 写入
 
-- **文件不存在**：用 Write 写成下面两行（第一行注释原样保留）：
+- **文件不存在**：用 Write 写成下面两行（Claude Code 保留示例注释，Codex 将其中的 Claude Code 换成 Codex）：
 
   ```yaml
   # cvox: the project name spoken in Claude Code voice notifications.

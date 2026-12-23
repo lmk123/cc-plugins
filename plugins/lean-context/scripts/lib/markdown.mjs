@@ -7,11 +7,11 @@ export const RULE_RE = /(^|\/)\.claude\/rules\/.+\.md$/;
 export const CLAUDE_MD_RE = /(^|\/)(\.claude\/)?CLAUDE(\.local)?\.md$/;
 // 只留本机的那份：不进仓库，要靠 .gitignore 挡住
 export const LOCAL_MD_RE = /(^|\/)CLAUDE\.local\.md$/;
-export const SKILL_RE = /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/;
+export const SKILL_RE = /(^|\/)\.(?:claude|agents)\/skills\/[^/]+\/SKILL\.md$/;
 // skill 目录下的 Markdown（SKILL.md 和它的参考文件）：用到 skill 时才读，同样只该写结论
-export const SKILL_MD_RE = /(^|\/)\.claude\/skills\/.+\.(md|mdx|markdown)$/i;
-// 注释扫描和 comment-hook 都不管的目录：.claude/、node_modules/。分隔符两种都认（hook 拿到的可能是 Windows 路径）
-export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|node_modules)[\\/]/;
+export const SKILL_MD_RE = /(^|\/)\.(?:claude|agents)\/skills\/.+\.(md|mdx|markdown)$/i;
+// 注释扫描和 comment-hook 都不管的目录：.claude/、.agents/、node_modules/。分隔符两种都认（hook 拿到的可能是 Windows 路径）
+export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|\.agents|node_modules)[\\/]/;
 
 // ---------- Markdown 正文 ----------
 
@@ -24,12 +24,13 @@ export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|node_modules)[\\/]/;
 const LIST_MARK_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 const HR_LINE_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const HEADING_RE = /^[ \t]*#{1,6}(?:[ \t]|$)/;
-const FENCE_RE = /^\s*(```|~~~)/;
+// 反引号围栏的开头行后面不能再有反引号，否则是行内代码（```npm test```）
+const FENCE_RE = /^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
 const BLOCK_START_RE = /^[ \t]*(?:>|```|~~~)/;
 const widthOf = (s) => s.replace(/\t/g, '    ').length;
 export function proseLines(text) {
   const out = [];
-  let fence = false;
+  let fence = ''; // 开头行的围栏，结尾行要用同一种字符、不短于它、后面没有别的文字
   const lists = [];
   let blank = true;
   let codeOk = true;
@@ -46,11 +47,9 @@ export function proseLines(text) {
       if (m) lists.push(widthOf(m[0]));
       codeOk = hr || heading;
     }
-    if (FENCE_RE.test(line)) {
-      fence = !fence;
-      if (!fence) codeOk = true;
-      return;
-    }
+    const mark = line.match(FENCE_RE);
+    if (mark && !fence) { fence = mark[1]; return; }
+    if (mark && mark[1].startsWith(fence) && !mark[2].trim()) { fence = ''; codeOk = true; return; }
     if (!fence) out.push([line, i]);
   });
   return out;

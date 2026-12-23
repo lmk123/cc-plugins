@@ -19,13 +19,15 @@ allowed-tools:
 
 在当前对话里调用：要反馈的是这次对话前面用过的 cc-plugins 插件（`lmk123` 市场里的插件，lmk-market 自己也算），问题可能在它的 skill、命令、hook、脚本或参考文档里。卡在哪、绕了什么、最后怎么走通的，都在上下文里。
 
-调用参数：`$ARGUMENTS`（可能为空）。里面可能有插件名、`<插件>:<skill>`、对卡壳之处的补充说明，都以它为准。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取本次调用 `$lmk-market:improve-plugin` 时附带的文字。里面可能有插件名、`<插件>:<skill>`、对卡壳之处的补充说明，都以它为准。
 
-用户输入 `/lmk-market:improve-plugin` 就是同意改这个插件的源文件，并在 cc-plugins 仓库开分支、提交、推送并开 PR。**不合并 PR**，也不改本机已安装的插件缓存（`~/.claude/plugins/cache/…`）：缓存在插件更新时会被覆盖。
+用户主动调用本技能就是同意改插件的源文件。远程市场按第 3–5 步开分支、提交、推送并开 PR，本地源码只改工作区。**不合并 PR**，也不改本机已安装的插件缓存（Claude Code 的 `~/.claude/plugins/cache/` 或 Codex 的 `$CODEX_HOME/plugins/cache/`）：缓存在插件更新时会被覆盖。
 
 ## 1. 确定要改哪个插件、哪一部分
 
-先弄清 cc-plugins 有哪些插件：读 `~/.claude/plugins/known_marketplaces.json` 里 `lmk123` 的 `installLocation`，再读它下面 `.claude-plugin/marketplace.json` 的 `plugins`，每项的 `name` 是插件名、`source` 是插件在仓库里的目录（如 `./plugins/devflow`）。没添加这个市场的（插件用 `--plugin-dir` 加载），看对话里 base directory 上级的 `.claude-plugin/plugin.json`：`repository` 是 `https://github.com/lmk123/cc-plugins` 的才是 cc-plugins 的插件，插件名取它的 `name`；问题出在命令、hook 上（加载时没有 base directory）的，按斜杠命令前缀或 hook 提示列出候选插件，问用户插件目录在哪，再读那里的 `.claude-plugin/plugin.json` 判断。
+**Codex**：用 `codex plugin marketplace list --json` 取 `lmk123` 的 `root` 和 `marketplaceSource`。读 `<root>/.claude-plugin/marketplace.json` 的 `plugins`，用 `codex plugin list --marketplace lmk123 --available --json` 核对插件 ID 和安装版本。找不到市场或来源不明就请用户指定源码，别把安装缓存当源码。下文的调用记录包括 `$插件:技能` 和当前会话实际加载的 SKILL.md 路径。排除本次调用，hook 和 MCP 问题也核对对应配置。
+
+**Claude Code**：读 `~/.claude/plugins/known_marketplaces.json` 里 `lmk123` 的 `installLocation`，再读它下面 `.claude-plugin/marketplace.json` 的 `plugins`，每项的 `name` 是插件名、`source` 是插件在仓库里的目录（如 `./plugins/devflow`）。没添加这个市场的（插件用 `--plugin-dir` 加载），看对话里 base directory 上级的 `.claude-plugin/plugin.json`：`repository` 是 `https://github.com/lmk123/cc-plugins` 的才是 cc-plugins 的插件，插件名取它的 `name`；问题出在命令、hook 上（加载时没有 base directory）的，按斜杠命令前缀或 hook 提示列出候选插件，问用户插件目录在哪，再读那里的 `.claude-plugin/plugin.json` 判断。
 
 改过名的按现在的名字处理：插件 lmk-feedback 就是 lmk-market，它的 skill `lmk-feedback` 和 lmk-market 的 `feedback` 都是现在的 `improve-plugin`。参数、斜杠命令、Skill 调用里的旧名照此对应，旧插件的 `skills/lmk-feedback/SKILL.md`、旧版 lmk-market 的 `skills/feedback/SKILL.md` 在仓库里都是 `skills/improve-plugin/SKILL.md`。
 
@@ -59,7 +61,7 @@ allowed-tools:
 | --- | --- |
 | 插件本身缺了、写错了、写含糊了 | 改插件 |
 | 插件写清楚了，是执行时没照做 | 一般不改。只有指令埋得太深、容易被跳过时，才调整它的位置或措辞，不要加重复的强调 |
-| 只在这个项目成立（目录结构、脚本名、项目约定） | 不进插件，汇报时建议记到项目里（项目的 CLAUDE.md、rule 或项目 skill） |
+| 只在这个项目成立（目录结构、脚本名、项目约定） | 不进插件，汇报时建议记到项目里（项目的 AGENTS.md、CLAUDE.md、rule 或项目 skill） |
 | 偶发的环境问题（网络、凭据过期、服务故障） | 不改。只有这类故障常见、而插件完全没写怎么应对时才补 |
 | 用户临时改了主意 | 不改 |
 
@@ -69,7 +71,12 @@ allowed-tools:
 
 ## 3. 找到源头
 
-按插件的加载方式判断在哪改：
+**Codex**：只按第 1 步市场的 `marketplaceSource` 判定，插件条目里的 `source.path` 即使是本地路径也可能属于 Git 快照。
+
+- `sourceType` 为 `local` 时，核对 `root` 是用户 checkout，按下面「本地市场」在 `<root>/<source>` 原地改，不提交。不要编辑 Codex 管理的市场快照或插件缓存。
+- Git 市场用 `marketplaceSource.source` 里的仓库和可用的 ref，核对仓库地址（含 fork），从下方「其他」的克隆步骤继续。第 3 小步的安装副本取实际加载路径的插件根，或 `$CODEX_HOME/plugins/cache/lmk123/<plugin>/<已装版本>/`（默认 `CODEX_HOME=~/.codex`）。找不到副本时用源文件核实问题，注明无法比对。不要读取 Claude 的市场或安装记录。
+
+**Claude Code** 按插件的加载方式判断在哪改：
 
 - **本地插件目录**：base directory 不在 `~/.claude/plugins/cache/` 下，但它或某一级上级目录里有 `.claude-plugin/plugin.json`（用 `--plugin-dir` 加载的插件就是这样），那一级就是插件根目录。原地改，不提交。插件里的命令、hook 没有 base directory，用第 1 步问到的插件目录；第 1 步没问过、`~/.claude/plugins/installed_plugins.json` 里又找不到 `<plugin>@lmk123` 的，问用户插件目录在哪。
 - **本地市场**：`known_marketplaces.json` 里 `lmk123` 的 `source` 是 `directory` 类型，它的 `path` 就是 cc-plugins 在本机的 checkout；指向本机一份 marketplace.json 文件的类型（如 `file`）同理，checkout 是这个文件所在的目录（`.claude-plugin/` 的上一级）。checkout 里可能有没推送的改动，在 `<checkout>/<source>` 下原地改，不提交。
@@ -79,15 +86,15 @@ allowed-tools:
      - 基准分支：没记下 `ref` 就用默认分支。记下了 `ref` 的，先 `git -C <临时目录>/repo ls-remote --heads origin refs/heads/<ref>` 确认它是分支，是就用它；查不到（是 tag 或提交），问用户 PR 要开到哪个分支。
      - 已有反馈 PR：`gh pr list --repo <owner>/<repo> --state open --limit 100 --json number,url,headRefName,headRepositoryOwner,headRepository`，找分支名是 `feedback/<plugin>` 或以 `feedback/<plugin>-` 开头的（lmk-market 的还要算改名前的 `feedback/lmk-feedback` 和 `feedback/lmk-feedback-…`）；同时以另一个更长的插件名 `feedback/<其他插件>` 开头的（如插件 `lean` 遇到 `feedback/lean-context-…`）算那个插件的，不算。有就列给用户，问是接着在它上面改，还是另开一个。接着改：`<分支>` 就是它的分支名；`headRepositoryOwner.login` 是 `<owner>` 的用 `git -C <临时目录>/repo switch -c <分支> origin/<分支>` 建出来，`<PR 远程>` 是 `origin`；是别人的（PR 来自 fork）就 `git -C <临时目录>/repo remote add pr-head https://github.com/<headRepositoryOwner.login>/<headRepository.name>.git`（fork 可能改过名，仓库名以 `headRepository.name` 为准），`git -C <临时目录>/repo fetch pr-head <分支>` 后从 `pr-head/<分支>` 建，`<PR 远程>` 是 `pr-head`；跳过下一条。
      - 新分支：`git -C <临时目录>/repo ls-remote --heads origin refs/heads/feedback/<slug>` 看远程有没有同名分支，没有就用 `feedback/<slug>`，有就加后缀（如 `feedback/<slug>-2`，再查一次）。定下的名字下文记作 `<分支>`，用 `git -C <临时目录>/repo switch -c <分支> origin/<基准分支>` 建出来。
-  3. 拿基准分支上的文件（`git -C <临时目录>/repo show origin/<基准分支>:<文件在仓库里的路径>`）和本机安装的副本比对。不要读工作区：接着已有 PR 改时工作区是 PR 分支，PR 里还没合并的改动会被当成源头已经改过。副本在 `installed_plugins.json` 的 `plugins` 里键为 `<plugin>@lmk123` 的记录的 `installPath` 下（同一个键有多条记录时挑 `projectPath` 是当前项目的，没有就挑用户级的；skill 的 base directory 就是 `<installPath>/skills/<name>`）。不要拿对话里加载的那份比：加载时调用参数的占位符等已经换成了实际内容，一定对不上。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。要改的问题都已经修了的：不提交、不开 PR，删掉临时目录，直接到第 6 步汇报。
+  3. 拿基准分支上的文件（`git -C <临时目录>/repo show origin/<基准分支>:<文件在仓库里的路径>`）和本机安装的副本比对。不要读工作区：接着已有 PR 改时工作区是 PR 分支，PR 里还没合并的改动会被当成源头已经改过。Claude Code 的副本在 `installed_plugins.json` 的 `plugins` 里键为 `<plugin>@lmk123` 的记录的 `installPath` 下（同一个键有多条记录时挑 `projectPath` 是当前项目的，没有就挑用户级的；skill 的 base directory 就是 `<installPath>/skills/<name>`）。不要拿对话里加载的那份比：加载时调用参数的占位符等已经换成了实际内容，一定对不上。不一样说明安装之后源头改过：第 2 步的问题可能已经修了，修了的不再改，汇报时提醒用户更新插件。要改的问题都已经修了的：不提交、不开 PR，删掉临时目录，直接到第 6 步汇报。
 
 无论哪一种，都**以源头现在的文件为准**来改，不要拿对话里加载的那份覆盖回去。
 
 ## 4. 改
 
-先读仓库根目录的 README、CLAUDE.md，插件目录下的 README、CLAUDE.md（有的话）和要改的文件全文，再动手。仓库不在当前工作目录下时，插件目录下的 CLAUDE.md 不会自动加载，要自己读。
+先读仓库根目录和插件目录下的 README、AGENTS.md（旧版仓库没有 AGENTS.md 时读 CLAUDE.md），以及要改的文件全文，再动手。仓库不在当前工作目录下时，也要自己读这些规则。
 
-要改动、删掉的句子或代码，先查它为什么这么写（下面的 git 命令都在源头所在的仓库里跑：克隆的写成 `git -C <临时目录>/repo …`，本地市场写成 `git -C <checkout> …`，本地插件目录写成 `git -C <插件根目录> …`）：先找到它现在的行号（Read 显示的行号即可），再用 `git log -L <起始行>,<结束行>:<文件> -s --format='%h %s'` 列出动过这几行的提交（不用 `/正则/` 形式：句子里常有 `(`、`*`、`$`，会报错或对到别处），找不到相关提交就用 `git log --oneline -- <文件>` 看整个文件的历史，再 `git show <提交>` 读提交信息和当时的改动。看起来多余的限制（不放进免确认列表的命令、多出来的确认、绕一步的写法）常常是有意的，弄清原因再决定改不改；原因仍然成立，就换一种不破坏它的改法。
+要改动、删掉的句子或代码，先查它为什么这么写（下面的 git 命令都在源头所在的仓库里跑：克隆的写成 `git -C <临时目录>/repo …`，本地市场写成 `git -C <checkout> …`，本地插件目录写成 `git -C <插件根目录> …`）：先找到它现在的行号（Read 或 `nl -ba` 显示的行号即可），再用 `git log -L <起始行>,<结束行>:<文件> -s --format='%h %s'` 列出动过这几行的提交（不用 `/正则/` 形式：句子里常有 `(`、`*`、`$`，会报错或对到别处），找不到相关提交就用 `git log --oneline -- <文件>` 看整个文件的历史，再 `git show <提交>` 读提交信息和当时的改动。看起来多余的限制（不放进免确认列表的命令、多出来的确认、绕一步的写法）常常是有意的，弄清原因再决定改不改；原因仍然成立，就换一种不破坏它的改法。
 
 - 每处改动都对应第 2 步的一条问题。不顺手做无关的重写、重排、润色。
 - **改在问题发生的那一步**，写成在别的项目也成立的规则：去掉这次项目的名字、路径、具体数值，换成判断条件。写完自问一句：换一个项目用，这句话还对吗？
@@ -99,7 +106,8 @@ allowed-tools:
 - 改了 skill 的 `description`、`argument-hint` 或用法的，同步插件 README 等引用它的地方；改了插件 `plugin.json` 的 `description` 的，同步插件 README、根目录 README，以及根目录 `.claude-plugin/marketplace.json` 里这个插件的 `description`。
 - 升版本号：插件的 `.claude-plugin/plugin.json` 和根目录 `.claude-plugin/marketplace.json` 里这个插件的 `version` 一起升，修正升补丁号，新增或改变行为升次版本号。不升的话，装了插件的人更新不到这次改动。接着已有 PR 改的，那个 PR 已经升过就不再升。
 - cc-plugins 是公开仓库：改动和后面的提交、PR 里都不能出现这次项目的名字、路径、代码片段、密钥等信息。
-- 改完从头通读一遍改过的文件：前后有没有矛盾，步骤编号和「见第 N 步」的引用对不对。再跑 `claude plugin validate <仓库根目录>` 和 `claude plugin validate <插件根目录>`，都写绝对路径：仓库根目录在克隆的是 `<临时目录>/repo`，本地市场是 `<checkout>`，本地插件目录用 `git -C <插件根目录> rev-parse --show-toplevel` 查。当前工作目录不是这个仓库，写 `.` 会校验到别的目录。
+- 改完从头通读一遍改过的文件：前后有没有矛盾，步骤编号和「见第 N 步」的引用对不对。有 Claude CLI 时再跑 `claude plugin validate <仓库根目录>` 和 `claude plugin validate <插件根目录>`，都写绝对路径：仓库根目录在克隆的是 `<临时目录>/repo`，本地市场是 `<checkout>`，本地插件目录用 `git -C <插件根目录> rev-parse --show-toplevel` 查。当前工作目录不是这个仓库，写 `.` 会校验到别的目录。
+- 在 Codex 中另用全新的临时目录作 `CODEX_HOME`，只在这个环境里运行 `codex plugin marketplace add "<仓库根目录>"`、`codex plugin add <plugin>@lmk123 --json` 和 `codex plugin list --marketplace lmk123 --json`，核对修改后的安装副本和版本。不要把测试市场加进用户配置。没装 Claude CLI 时注明跳过 Claude 校验。保留 Claude 的 frontmatter，手动调用的技能同步检查 `agents/openai.yaml` 里的 `policy.allow_implicit_invocation: false`。
 
 ## 5. 交付
 
@@ -112,9 +120,10 @@ allowed-tools:
 
 ## 6. 汇报
 
-用几句话告诉用户：
+用几句话告诉用户，生效方式只写当前客户端的：
 
 - 改了哪个插件的哪些文件，改动在哪（PR 链接，或原地改的文件路径）
 - 每条问题和对应的改法，各一句
 - 没改的问题各一句理由；属于项目特有的，建议记到项目哪里
-- 生效方式：开了 PR 的等合并后 `claude plugin marketplace update lmk123` 并在 `/plugin` 里更新插件；本地市场里原地改的直接更新市场和插件；本地插件目录里改的，重新启动 Claude Code（照样带上 `--plugin-dir`）。当前会话里加载的还是旧版本
+- 生效方式（Codex）：远程 PR 创建或更新后，有 `attach_pull_request` 时关联完整链接。等合并后运行 `codex plugin marketplace upgrade lmk123`，本地市场跳过刷新。两种来源都用 `codex plugin add <plugin>@lmk123` 更新已启用的插件，新开会话。禁用的不要自动启用。
+- 生效方式（Claude Code）：开了 PR 的等合并后 `claude plugin marketplace update lmk123` 并在 `/plugin` 里更新插件；本地市场里原地改的直接更新市场和插件；本地插件目录里改的，重新启动 Claude Code（照样带上 `--plugin-dir`）。当前会话里加载的还是旧版本

@@ -1,9 +1,9 @@
 {
-  "description": "写入长注释块时提醒注释只留一条结论和最多一句理由，经过、状态、数字表留给 commit 和 PR（LEAN_CONTEXT_COMMENT_HOOK=0 关闭）",
+  "description": "写入长注释块时提醒精简，改动规则后同步 Codex 的 AGENTS.md 索引",
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit",
+        "matcher": "Write|Edit|MultiEdit|apply_patch",
         "hooks": [
           {
             "type": "command",

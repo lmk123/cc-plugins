@@ -1,0 +1,5 @@
+interface:
+  display_name: "清理本次会话"
+  short_description: "只关掉本次会话启动的服务、进程和浏览器标签页"
+policy:
+  allow_implicit_invocation: false
