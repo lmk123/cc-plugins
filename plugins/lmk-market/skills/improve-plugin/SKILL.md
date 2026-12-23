@@ -103,7 +103,7 @@ allowed-tools:
 - 跟原文的语言、结构、口吻、列表写法保持一致。能改一句就不加一段，能在原有列表里加一条就不新开一节。
 - 改 `allowed-tools` 时只加只读命令，或者调用这个 skill 时用户就已经同意的操作。免确认列表按前缀匹配：`Bash(git push:*)` 会连 `--force` 一起放行，这类有破坏性的命令宁可每次弹确认。
 - 改了脚本的，补上或改好对应的测试；插件有测试的（如 `tests/` 目录），用 `node --test <插件根目录>/tests/*.test.mjs` 跑一遍（`--test` 后面要写测试文件，传目录会报 `Cannot find module`）。
-- 改了 skill 的 `description`、`argument-hint` 或用法的，同步插件 README 等引用它的地方；改了插件 `plugin.json` 的 `description` 的，同步插件 README、根目录 README，以及根目录 `.claude-plugin/marketplace.json` 里这个插件的 `description`。
+- 改了 skill 的 `description`、`argument-hint` 或用法的，同步插件 README 等引用它的地方，以及同目录 `agents/openai.yaml` 里的 `short_description`；改了插件 `plugin.json` 的 `description` 的，同步插件 README、根目录 README，以及根目录 `.claude-plugin/marketplace.json` 里这个插件的 `description`。
 - 升版本号：插件的 `.claude-plugin/plugin.json` 和根目录 `.claude-plugin/marketplace.json` 里这个插件的 `version` 一起升，修正升补丁号，新增或改变行为升次版本号。不升的话，装了插件的人更新不到这次改动。接着已有 PR 改的，那个 PR 已经升过就不再升。
 - cc-plugins 是公开仓库：改动和后面的提交、PR 里都不能出现这次项目的名字、路径、代码片段、密钥等信息。
 - 改完从头通读一遍改过的文件：前后有没有矛盾，步骤编号和「见第 N 步」的引用对不对。有 Claude CLI 时再跑 `claude plugin validate <仓库根目录>` 和 `claude plugin validate <插件根目录>`，都写绝对路径：仓库根目录在克隆的是 `<临时目录>/repo`，本地市场是 `<checkout>`，本地插件目录用 `git -C <插件根目录> rev-parse --show-toplevel` 查。当前工作目录不是这个仓库，写 `.` 会校验到别的目录。
@@ -125,5 +125,5 @@ allowed-tools:
 - 改了哪个插件的哪些文件，改动在哪（PR 链接，或原地改的文件路径）
 - 每条问题和对应的改法，各一句
 - 没改的问题各一句理由；属于项目特有的，建议记到项目哪里
-- 生效方式（Codex）：远程 PR 创建或更新后，有 `attach_pull_request` 时关联完整链接。等合并后运行 `codex plugin marketplace upgrade lmk123`，本地市场跳过刷新。两种来源都用 `codex plugin add <plugin>@lmk123` 更新已启用的插件，新开会话。禁用的不要自动启用。
+- 生效方式（Codex）：远程 PR 创建或更新后，有 `attach_pull_request` 时关联完整链接。让用户在启用这个插件的项目里运行 `$lmk-market:check-plugins` 更新：开了 PR 的等合并后运行，本地市场里原地改的现在就可以运行。
 - 生效方式（Claude Code）：开了 PR 的等合并后 `claude plugin marketplace update lmk123` 并在 `/plugin` 里更新插件；本地市场里原地改的直接更新市场和插件；本地插件目录里改的，重新启动 Claude Code（照样带上 `--plugin-dir`）。当前会话里加载的还是旧版本

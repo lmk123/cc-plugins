@@ -14,7 +14,7 @@
       "name": "lean-context",
       "source": "./plugins/lean-context",
       "description": "为 Claude Code 和 Codex 记录与整理项目知识。单文件约束写成短注释，多文件约束共用 .claude/rules/，自动为 Codex 生成规则索引，支持单仓库和 monorepo",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "category": "productivity"
     },
     {
@@ -28,7 +28,7 @@
       "name": "lmk-market",
       "source": "./plugins/lmk-market",
       "description": "针对 lmk123 市场本身的 skill 合集：换环境后检查本市场的插件装好没有；在用插件卡壳、绕路的对话里复盘问题，把通用的改进写回 cc-plugins 仓库并开 PR",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "category": "productivity"
     },
     {

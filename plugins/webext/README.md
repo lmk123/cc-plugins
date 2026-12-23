@@ -14,6 +14,13 @@ codex mcp get chrome-webstore --json
 
 新开会话后，`$webext:store-assets` 准备材料，`$webext:release` 发版。前者也可通过自然语言触发，后者只接受主动调用。两端共用 `.claude/webext-release.md` 和同一个专用 Chrome profile。Codex 先展示材料计划，等你同意再写文件。MCP 名为 `chrome-webstore`，按实际列出的工具名调用，权限由 Codex 控制。
 
+Codex CLI 0.176.0 起，技能列表默认只给模型名字和位置，不带描述（见[官方说明](https://learn.chatgpt.com/docs/build-skills#skill-descriptions-in-codex-cli)），`store-assets` 通过自然语言触发会变得不可靠。可以直接输入 `$webext:store-assets`，或者在 `~/.codex/config.toml` 里恢复描述，再重启 Codex：
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
 ### Claude Code
 
 先添加市场（已添加过可跳过），再安装：
@@ -25,10 +32,10 @@ codex mcp get chrome-webstore --json
 
 ## Skills
 
-| 命令 | 作用 |
-| --- | --- |
-| `/webext:store-assets [只做哪部分]` | 起草 Chrome 网上应用店的上架材料：各语言的商店说明、隐私权表单答案和隐私政策，并在项目里写一个用真实构建截图、生成商店截图和宣传图块的脚本；位置记进项目的 `.claude/webext-release.md`，供 `/webext:release` 上传 |
-| `/webext:release [版本号或补充说明]` | 发布新版本：升版本号、跑检查、打包、打 tag 并创建 GitHub release；再通过专用 Chrome profile 和 chrome-devtools MCP 把软件包、商品详情、截图和隐私权表单提交到 Chrome 网上应用店审核；提交后下载商店签名的 crx 附到 release。只能由你输入命令调用 |
+| Claude Code | Codex | 作用 |
+| --- | --- | --- |
+| `/webext:store-assets [只做哪部分]` | `$webext:store-assets [只做哪部分]` | 起草 Chrome 网上应用店的上架材料：各语言的商店说明、隐私权表单答案和隐私政策，并在项目里写一个用真实构建截图、生成商店截图和宣传图块的脚本；位置记进项目的 `.claude/webext-release.md`，供 `/webext:release` 上传 |
+| `/webext:release [版本号或补充说明]` | `$webext:release [版本号或补充说明]` | 发布新版本：升版本号、跑检查、打包、打 tag 并创建 GitHub release；再通过专用 Chrome profile 和 chrome-devtools MCP 把软件包、商品详情、截图和隐私权表单提交到 Chrome 网上应用店审核；提交后下载商店签名的 crx 附到 release。只能由你输入命令调用 |
 
 ## store-assets
 

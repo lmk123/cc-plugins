@@ -45,11 +45,11 @@ allowed-tools:
    - Git 来源指向 lmk123/cc-plugins 时运行 `codex plugin marketplace upgrade lmk123 --json`，保留原来的 ref。检查返回的 `errors`。
    - 本地目录直接用当前 checkout，不 pull、不改源码。来源不明、指向其他仓库或本地清单的插件仓库对不上时，先告诉用户并确认来源，不删市场重加。
    - 添加或刷新失败就汇报，别用过期快照继续安装。只检查时不添加、不刷新。
-3. 再查市场和插件列表。市场 `root` 下的 `.claude-plugin/marketplace.json` 是共用清单，按它的版本和 `installed` 的实际版本比对。`available` 是未安装项，不能凭它的 `enabled: false` 判断用户禁用了插件。
-   - 常用的 `devflow`、`lmk-market`、`cvox` 缺失就补装。其他插件只处理已装的或用户点名的。项目在受信任的 `.codex/config.toml` 里单独启用、用户级没装的可选插件，先问是否要为所有项目安装。不要照搬 Claude 的 scope，不改项目配置。
-   - 保留用户或项目显式设置的 `enabled = false`。只读相关的 `[plugins."<插件>@lmk123"]` 项，用户文件在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）。已装但禁用、被策略限制的只汇报，别用 add 重新启用。
-   - 对缺失项和已启用但落后于市场的插件逐个运行 `codex plugin add <插件>@lmk123 --json`。不先卸载，不把更高版本降回去。单项失败记下原因，继续其余项。
-4. 用 `codex plugin list --marketplace lmk123 --json` 核对结果。汇报来源、版本变化、禁用和失败项。安装或更新后提醒新开会话，cvox 要用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任。不要替用户信任 hook。**到此结束**。
+3. 再查市场和插件列表。市场 `root` 下的 `.claude-plugin/marketplace.json` 是共用清单，按它的版本和 `installed` 的实际版本比对。列表的 `enabled` 已经算上当前项目的配置。`available` 是未安装项：`enabled: true` 的是启用了但没装上，`enabled: false` 不代表用户禁用了插件。
+   - 常用的 `devflow`、`lmk-market`、`cvox` 缺失就补装。其他插件只处理已装的、启用了但没装上的和用户点名的。不要照搬 Claude 的 scope，不改项目配置。
+   - 保留用户或项目显式设置的 `enabled = false`。配置文件里只看相关的 `[plugins."<插件>@lmk123"]` 项，用户配置在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）。已装但禁用、被策略限制的只汇报，别用 add 重新启用。
+   - 对缺失项和已启用但落后于市场的插件逐个运行 `codex plugin add <插件>@lmk123 --json`。它会把用户配置里该插件的 `enabled` 写成 `true`，对所有项目启用，所以运行前先记下用户配置里的这一项。列表里 `enabled: true`、用户配置里却没有 `enabled = true` 的，是只在当前项目启用的插件：装完立刻把这一项恢复原样，原来没有的删掉，原来是 `false` 的改回 `false`。不先卸载，不把更高版本降回去。单项失败记下原因，继续其余项。
+4. 用 `codex plugin list --marketplace lmk123 --json` 核对结果。汇报来源、版本变化、禁用和失败项。安装或更新后提醒新开会话。其中有带 hook 的插件（cvox、lean-context）时，提醒用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任，更新改了脚本也要重新信任，信任前 hook 不会运行。不要替用户信任 hook。**到此结束**。
 
 ## Claude Code
 

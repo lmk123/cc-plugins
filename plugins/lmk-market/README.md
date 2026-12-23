@@ -15,10 +15,10 @@ codex plugin add lmk-market@lmk123
 
 新开会话后使用：
 
-- `$lmk-market:check-plugins` 检查 Codex 市场，补装 devflow、lmk-market、cvox，更新已启用的旧版本，保留显式禁用的插件。可选插件按需安装。不会改动 Claude Code 的设置，也不会替你信任 hook。只想看现状可以写「只检查」。
+- `$lmk-market:check-plugins` 检查 Codex 市场，补装 devflow、lmk-market、cvox 和当前项目启用了但没装上的插件，更新已启用的旧版本，保留显式禁用的插件，只在当前项目启用的不会变成对所有项目启用。可选插件按需安装。不会改动 Claude Code 的设置，也不会替你信任 hook。只想看现状可以写「只检查」。
 - `$lmk-market:improve-plugin [插件名或 插件:技能] [哪里卡住了]` 从当前对话复盘问题。本地市场直接改 checkout，Git 市场另行克隆后提 PR。不会改安装缓存。
 
-Codex 的 Git 市场用 `codex plugin marketplace upgrade lmk123` 刷新，本地目录跳过刷新。再用 `codex plugin add <插件>@lmk123` 安装更新，重开会话。
+更新 Codex 插件时，在启用它的项目里运行 `$lmk-market:check-plugins`。
 
 ### Claude Code
 
