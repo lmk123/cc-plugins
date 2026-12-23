@@ -129,7 +129,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 
   1. 先同步到 PR 远程分支的最新提交：确认 `git status --porcelain` 为空（新 worktree 应该是空的，不空就停下汇报），然后 `git fetch <remote> refs/heads/<headRefName>`、`git reset --hard FETCH_HEAD`。
   2. 用 Skill 工具调用 `code-review`，参数填 PR 号，review 这个 PR。不要带 `--comment`，不要往 PR 上发评论。
-  3. 先给每条发现分级，再修。只在某种特定情况下才出错的发现（修法通常是补一条预检、跳过条件或例外说明），按下面取第一个成立的；项目自己定了这类取舍标准的（CLAUDE.md、`.claude/rules/` 等），以项目的为准：
+  3. 先给每条发现分级，再修。只在某种特定情况下才出错的发现（修法通常是补一条预检、跳过条件或例外说明），按下面取第一个成立的；项目自己定了这类取舍标准的（AGENTS.md、CLAUDE.md、`.claude/rules/` 等），以项目的为准：
      - git、GitHub 或所用的工具、应用本来就会拒绝并报错：「接受的风险」，不修，失败时照实汇报就行
      - 这种情况在项目的实际用法里罕见：「接受的风险」，不修
      - 后果能察觉、能恢复：小问题，修法是写明恢复办法，不加预检

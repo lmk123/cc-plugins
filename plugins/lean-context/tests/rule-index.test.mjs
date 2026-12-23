@@ -154,3 +154,11 @@ test('Codex 补丁里没有前导空格的空行当作空的上下文行', () =>
   const added = block.trimEnd().split('\n').map((l) => `+${l}`).join('\n');
   assert.match(patch(t, `*** Update File: src/a.ts\n@@\n const a = 1;\n\n${added}\n const b = 2;`), /长注释块/);
 });
+
+test('AGENTS.md 里有行内代码写法的围栏、混用或嵌套的围栏时，索引仍能重复同步', () => {
+  for (const block of ['```npm test```', '```sh\n~~~\n```', '````md\n```js\n````', '~~~\n```\n~~~']) {
+    const t = makeRepo({ 'AGENTS.md': `# 项目\n\n${block}\n\n文字\n`, [rule]: text });
+    assert.equal(sync(t).changed, true, block);
+    assert.equal(sync(t).changed, false, block);
+  }
+});

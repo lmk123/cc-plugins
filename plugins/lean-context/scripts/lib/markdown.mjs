@@ -24,12 +24,13 @@ export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|\.agents|node_modules)[\\/]/;
 const LIST_MARK_RE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 const HR_LINE_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const HEADING_RE = /^[ \t]*#{1,6}(?:[ \t]|$)/;
-const FENCE_RE = /^\s*(```|~~~)/;
+// 反引号围栏的开头行后面不能再有反引号，否则是行内代码（```npm test```）
+const FENCE_RE = /^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
 const BLOCK_START_RE = /^[ \t]*(?:>|```|~~~)/;
 const widthOf = (s) => s.replace(/\t/g, '    ').length;
 export function proseLines(text) {
   const out = [];
-  let fence = false;
+  let fence = ''; // 开头行的围栏，结尾行要用同一种字符、不短于它、后面没有别的文字
   const lists = [];
   let blank = true;
   let codeOk = true;
@@ -46,11 +47,9 @@ export function proseLines(text) {
       if (m) lists.push(widthOf(m[0]));
       codeOk = hr || heading;
     }
-    if (FENCE_RE.test(line)) {
-      fence = !fence;
-      if (!fence) codeOk = true;
-      return;
-    }
+    const mark = line.match(FENCE_RE);
+    if (mark && !fence) { fence = mark[1]; return; }
+    if (mark && mark[1].startsWith(fence) && !mark[2].trim()) { fence = ''; codeOk = true; return; }
     if (!fence) out.push([line, i]);
   });
   return out;

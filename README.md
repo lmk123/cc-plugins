@@ -104,9 +104,11 @@ claude plugin marketplace update lmk123
         │   └── plugin.json     # 插件清单
         ├── commands/           # 斜杠命令（*.md）
         ├── agents/             # 子代理（*.md）
-        ├── skills/             # skills（<name>/SKILL.md）
+        ├── skills/             # skills（<name>/SKILL.md，Codex 的菜单和调用设置在 <name>/agents/openai.yaml）
         ├── hooks/hooks.json    # hooks
         ├── .mcp.json           # MCP servers
+        ├── AGENTS.md           # 开发这个插件的规则
+        ├── CLAUDE.md           # 只写 @AGENTS.md
         └── README.md
 ```
 
@@ -120,7 +122,7 @@ claude plugin marketplace update lmk123
 
 1. 在 `plugins/` 下新建目录，例如 `plugins/my-plugin/`。
 2. 创建 `plugins/my-plugin/.claude-plugin/plugin.json`（可参考 [lean-context](plugins/lean-context/.claude-plugin/plugin.json)）。
-3. 按需添加 `commands/`、`agents/`、`skills/`、`hooks/` 等组件。
+3. 按需添加 `commands/`、`agents/`、`skills/`、`hooks/` 等组件。只允许手动调用的技能，`SKILL.md` 的 frontmatter 设 `disable-model-invocation: true`，同目录的 `agents/openai.yaml` 设 `policy.allow_implicit_invocation: false`，分别对 Claude Code 和 Codex 生效。有开发规则要记时，按上一节建 `AGENTS.md` 和 `CLAUDE.md`。
 4. 在 [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) 的 `plugins` 数组中登记该插件。
 5. 校验：
 
@@ -129,7 +131,7 @@ claude plugin marketplace update lmk123
    claude plugin validate plugins/my-plugin
    ```
 
-6. 本地调试：`claude plugin marketplace add ./` 后安装测试。
+6. 本地调试：Claude Code 用 `claude plugin marketplace add ./`，Codex 用 `codex plugin marketplace add .`，然后安装测试。
 
 ## License
 
