@@ -24,11 +24,10 @@ codex plugin add lmk-market@lmk123
 - [webext](plugins/webext) 用 `$webext:store-assets` 准备材料，用 `$webext:release` 发版。两端共用项目发布配置。
 - [lmk-market](plugins/lmk-market) 用 `$lmk-market:check-plugins` 检查和更新 Codex 插件，用 `$lmk-market:improve-plugin` 反馈问题。新电脑还没装插件时，也可以让 Codex 读取[检查步骤原文](https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md)并按 Codex 一节执行。
 
-更新市场和已装的插件，然后新开会话：
+更新市场，已启用的插件会一起更新（2026-12 用 Codex CLI 0.172.0 实测），然后新开会话：
 
 ```bash
 codex plugin marketplace upgrade lmk123
-codex plugin add lean-context@lmk123
 ```
 
 cvox、lean-context 带 hook，更新后 Codex 要求重新审查的，在 `/hooks` 或桌面端的 Hooks 设置里信任后才会运行。

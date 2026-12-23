@@ -67,7 +67,7 @@ node <插件目录>/scripts/check.mjs --sync-index
 | 任何任务都可能违反的硬约束 | `AGENTS.md` 或 `CLAUDE.md`，一条一行 | 根指令常驻 |
 | 只和一个文件（或其中一段代码、一个配置条目）有关的 | 代码注释，紧贴相关代码，1–3 行 | 读到那段代码时 |
 | 几个文件共用的（一类文件的约定、一个目录的坑、"改 A 必须同步 B"），或没法写注释的文件（JSON、lockfile、生成物） | `.claude/rules/<领域>/<name>.md`，带 `paths:`，不超过 10 行 | 读/改到匹配文件时 |
-| 有步骤的流程 | `.claude/skills/` 或 `.agents/skills/` 下的 `<name>/SKILL.md` | 启动时只有 description |
+| 有步骤的流程 | `.claude/skills/` 或 `.agents/skills/` 下的 `<name>/SKILL.md` | 启动时只有 description，Codex CLI 0.176.0 起默认只有名字和位置 |
 | 个人偏好 / 环境绑定 | 不进仓库，留在自动记忆 | — |
 
 没有别的去处。写不下的（注释超过 3 行、rule 超过 10 行）先删经过和数字；还写不下，就是几件事混在了一起，按「谁需要知道」拆开，或者写成 skill、脚本。

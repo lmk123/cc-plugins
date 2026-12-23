@@ -11,7 +11,7 @@ lmk123 自用的插件市场。Claude Code 和 Codex 共用市场清单 `.claude
 - 插件、skill、命令不要叫 `feedback`：Claude Desktop 会拦截它，skill、命令叫这个名字时 `/` 菜单里连带插件前缀一起列不出来，只能手打全名；插件叫这个名字时手打全名也只会弹出桌面 App 自己的反馈弹窗。和其他内置命令同名不一定受影响（`recap` 实测正常），不要只因为重名就改名
 - 文档、skill、commit message、PR 都用简体中文；只涉及一个插件的 commit 标题写成 `<插件>：<改动>`
 - 改完插件清单或结构后跑 `claude plugin validate .` 和 `claude plugin validate plugins/<name>`；后者报「CLAUDE.md at the plugin root is not loaded」是预期的，插件根的 CLAUDE.md 只给开发本仓库用，不要删
-- 本地调试插件：Claude Code 用 `claude plugin marketplace add ./`，Codex 先 `export CODEX_HOME="$(mktemp -d)"` 再 `codex plugin marketplace add .`（日常环境里已有同名的 Git 市场时会被拒绝），然后安装测试
+- 本地调试插件：Claude Code 用 `claude plugin marketplace add ./`，Codex 先 `export CODEX_HOME="$(mktemp -d)"` 再 `codex plugin marketplace add .`（日常环境里已有同名的 Git 市场时会被拒绝），然后安装测试，这几步写在同一条命令里（环境变量不会保留到助手的下一条命令，会装进日常环境）
 
 ## 项目规则
 
