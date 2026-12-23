@@ -12,7 +12,7 @@ Codex 从本 `SKILL.md` 所在目录向上两级定位插件根，用它的绝�
 ## 选择项目文件
 
 - 下文所说的 CLAUDE.md 指项目指令正文。Codex 写 `AGENTS.md`。两端共用时也只改 `AGENTS.md`，同目录 `CLAUDE.md` 只写 `@AGENTS.md`。保留已有的独立指令，合并留给用户批准的 organize 计划。只用 Claude Code 的项目沿用原布局。
-- rule 仍写 `.claude/rules/`。查重时也查 `AGENTS.md` 和 `.agents/skills/`。新建 Codex 项目技能用 `.agents/skills/<name>/SKILL.md`，已有技能改原件。共享技能照 layout.md「两端共用」处理。
+- rule 仍写 `.claude/rules/`。查重时也查 `AGENTS.md` 和 `.agents/skills/`。新建 Codex 项目技能用 `.agents/skills/<name>/SKILL.md`，名字要看得出做什么，已有技能改原件。共享技能照 layout.md「两端共用」处理。
 - Codex 不操作 Claude 的自动记忆、个人配置或 `CLAUDE.local.md`。只留本机的内容不进仓库，告诉用户本次未保存。
 
 ## 1. 先写成一条结论

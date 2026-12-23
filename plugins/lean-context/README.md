@@ -13,6 +13,13 @@ Claude Code 和 Codex 共用项目知识。单个文件的约束写成短注释�
 
 两端的 organize 都先给计划，获批后才改文件。Claude Code 沿用 plan mode，可选整理自动记忆。Codex 在对话里提交计划，跳过 Claude 的个人记忆。
 
+Codex CLI 0.176.0 起，技能列表默认只给模型名字和位置，不带描述（见[官方说明](https://learn.chatgpt.com/docs/build-skills#skill-descriptions-in-codex-cli)），`record` 自动触发的机会会变少。可以直接输入 `$lean-context:record`，或者在 `~/.codex/config.toml` 里恢复描述，再重启 Codex：
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
 ## 共用一份规则
 
 - 项目指令写进 `AGENTS.md`，同目录 `CLAUDE.md` 只写一行 `@AGENTS.md`。如果两份都有独立内容，先用 organize 核对合并计划。只用 Claude Code 的项目可以保留原来的布局。

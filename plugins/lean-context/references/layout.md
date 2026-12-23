@@ -17,7 +17,7 @@
 
 - 下文的 CLAUDE.md 泛指项目指令正文。Codex 用 `AGENTS.md`。共享时正文放同目录的 `AGENTS.md`，`CLAUDE.md` 只保留 `@AGENTS.md`，这是唯一允许的 import。已有独立正文先查重、列出差异，经批准后再合并。Codex 从仓库根启动时，进入子包前主动读沿途的 `AGENTS.md`。
 - 规则正文只放 `.claude/rules/`。Claude Code 继续原生加载。Codex 按根 `AGENTS.md` 自动生成的索引主动读匹配项，包内模式相对包根。索引只列范围和路径，保留生成标记，跳过手工修剪。
-- 查重时也查 `AGENTS.md` 和 `.agents/skills/`。Codex 单端技能写进 `.agents/skills/`。两端共用的项目技能只维护一份，保留原目录，新建时放 `.claude/skills/<name>/`，从 `.agents/skills/<name>` 建相对符号链接指向它。已有独立目录不覆盖。创建前检查两个路径都能进 git。
+- 查重时也查 `AGENTS.md` 和 `.agents/skills/`。Codex 单端技能写进 `.agents/skills/`。两端共用的项目技能只维护一份，保留原目录，新建时放 `.claude/skills/<name>/`，从 `.agents/skills/<name>` 建相对符号链接指向它。已有独立目录不覆盖。创建前检查两个路径都能进 git。Codex 要用的技能，名字本身要看得出做什么（写发布说明的叫 `write-release-notes`，不叫 `release`）：Codex CLI 0.176.0 起，初始技能列表默认不带 description。
 - Codex 跳过 Claude 的自动记忆和个人设置，不把 `CLAUDE.local.md` 的内容迁入仓库。不改用户级配置。
 
 ## Claude Code 加载机制（2026-09 已核实，直接按此执行；实际观察与某条矛盾时以观察为准，并在计划或报告里指出）

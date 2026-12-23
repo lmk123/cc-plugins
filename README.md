@@ -17,12 +17,21 @@ codex plugin add webext@lmk123
 codex plugin add lmk-market@lmk123
 ```
 
-本地开发时，在仓库根目录用 `codex plugin marketplace add .` 代替第一条命令。新会话里用 `$插件:技能` 调用，例如 `$devflow:explain 这个项目是做什么的？`。
+本地开发见[新增插件](#新增插件)第 6 步。新会话里用 `$插件:技能` 调用，例如 `$devflow:explain 这个项目是做什么的？`。
 
 - [lean-context](plugins/lean-context) 用 `$lean-context:record` 记一条结论，`$lean-context:organize` 整理项目。信任 PostToolUse hook 后，编辑规则时会自动更新 `AGENTS.md` 里的规则索引。
 - [cvox](plugins/cvox) 安装后在 `/hooks` 或桌面端的 Hooks 设置里检查并信任三个 hook，再用 `$cvox:name 我的应用` 设置播报名。
 - [webext](plugins/webext) 用 `$webext:store-assets` 准备材料，用 `$webext:release` 发版。两端共用项目发布配置。
 - [lmk-market](plugins/lmk-market) 用 `$lmk-market:check-plugins` 检查和更新 Codex 插件，用 `$lmk-market:improve-plugin` 反馈问题。新电脑还没装插件时，也可以让 Codex 读取[检查步骤原文](https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md)并按 Codex 一节执行。
+
+更新市场和已装的插件，然后新开会话：
+
+```bash
+codex plugin marketplace upgrade lmk123
+codex plugin add lean-context@lmk123
+```
+
+cvox、lean-context 带 hook，更新后 Codex 要求重新审查的，在 `/hooks` 或桌面端的 Hooks 设置里信任后才会运行。
 
 ### Claude Code
 
@@ -81,6 +90,24 @@ claude plugin marketplace update lmk123
 
 提交后，在新电脑上打开项目并信任该文件夹时，Claude Code 会先提示添加 `lmk123` 市场，再提示安装 `enabledPlugins` 中的插件。`extraKnownMarketplaces` 要在信任文件夹后才生效。
 
+### 在项目中共享插件（Codex）
+
+在项目的 `.codex/config.toml` 里写上市场来源和要启用的插件，然后提交：
+
+```toml
+[marketplaces.lmk123]
+source_type = "git"
+source = "https://github.com/lmk123/cc-plugins.git"
+
+[plugins."lean-context@lmk123"]
+enabled = true
+```
+
+在新电脑上信任这个项目并打开 Codex 会话，会自动下载市场、装好插件，不另外提示，只在这个项目里启用（2026-12 用 Codex CLI 0.172.0 实测）。第一次会话里看不到插件就新开一个。插件带的 hook 仍要每个人自己信任。
+
+- 开会话前直接运行 `codex plugin list` 会报市场加载失败，先运行 `codex plugin marketplace upgrade lmk123`。
+- 不要为此运行 `codex plugin add`：它会写进用户配置，对所有项目启用。
+
 ## 插件列表
 
 | 插件 | 说明 |
@@ -102,8 +129,8 @@ claude plugin marketplace update lmk123
     └── <plugin-name>/
         ├── .claude-plugin/
         │   └── plugin.json     # 插件清单
-        ├── commands/           # 斜杠命令（*.md）
-        ├── agents/             # 子代理（*.md）
+        ├── commands/           # 斜杠命令（*.md），Codex 会转成技能，见「新增插件」
+        ├── agents/             # 子代理（*.md），仅 Claude Code
         ├── skills/             # skills（<name>/SKILL.md，Codex 的菜单和调用设置在 <name>/agents/openai.yaml）
         ├── hooks/hooks.json    # hooks
         ├── .mcp.json           # MCP servers
@@ -122,7 +149,7 @@ claude plugin marketplace update lmk123
 
 1. 在 `plugins/` 下新建目录，例如 `plugins/my-plugin/`。
 2. 创建 `plugins/my-plugin/.claude-plugin/plugin.json`（可参考 [lean-context](plugins/lean-context/.claude-plugin/plugin.json)）。
-3. 按需添加 `commands/`、`agents/`、`skills/`、`hooks/` 等组件。只允许手动调用的技能，`SKILL.md` 的 frontmatter 设 `disable-model-invocation: true`，同目录的 `agents/openai.yaml` 设 `policy.allow_implicit_invocation: false`，分别对 Claude Code 和 Codex 生效。有开发规则要记时，按上一节建 `AGENTS.md` 和 `CLAUDE.md`。
+3. 按需添加 `skills/`、`hooks/` 等组件。两端都要用的功能写成 skill：Codex 会忽略 `agents/`，把 `commands/<name>.md` 转成名为 `source-command-<name>` 的技能（2026-12 用 Codex CLI 0.172.0 实测）。只允许手动调用的技能，`SKILL.md` 的 frontmatter 设 `disable-model-invocation: true`，同目录的 `agents/openai.yaml` 设 `policy.allow_implicit_invocation: false`，分别对 Claude Code 和 Codex 生效。有开发规则要记时，按上一节建 `AGENTS.md` 和 `CLAUDE.md`。
 4. 在 [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) 的 `plugins` 数组中登记该插件。
 5. 校验：
 
@@ -131,7 +158,16 @@ claude plugin marketplace update lmk123
    claude plugin validate plugins/my-plugin
    ```
 
-6. 本地调试：Claude Code 用 `claude plugin marketplace add ./`，Codex 用 `codex plugin marketplace add .`，然后安装测试。
+6. 本地调试：Claude Code 用 `claude plugin marketplace add ./`，然后安装测试。Codex 用临时的 `CODEX_HOME`，否则已经添加过 Git 来源的 lmk123 市场时会报 already added from a different source：
+
+   ```bash
+   export CODEX_HOME="$(mktemp -d)"
+   codex plugin marketplace add .
+   codex plugin add my-plugin@lmk123
+   codex debug prompt-input hi
+   ```
+
+   最后一条列出 Codex 实际载入的内容，不用登录。只能手动调用的技能不在其中。要真正对话，先在这个环境里运行 `codex login`。调试完运行 `unset CODEX_HOME`，回到日常环境。
 
 ## License
 

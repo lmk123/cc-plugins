@@ -49,7 +49,7 @@ allowed-tools:
    - 常用的 `devflow`、`lmk-market`、`cvox` 缺失就补装。其他插件只处理已装的或用户点名的。项目在受信任的 `.codex/config.toml` 里单独启用、用户级没装的可选插件，先问是否要为所有项目安装。不要照搬 Claude 的 scope，不改项目配置。
    - 保留用户或项目显式设置的 `enabled = false`。只读相关的 `[plugins."<插件>@lmk123"]` 项，用户文件在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）。已装但禁用、被策略限制的只汇报，别用 add 重新启用。
    - 对缺失项和已启用但落后于市场的插件逐个运行 `codex plugin add <插件>@lmk123 --json`。不先卸载，不把更高版本降回去。单项失败记下原因，继续其余项。
-4. 用 `codex plugin list --marketplace lmk123 --json` 核对结果。汇报来源、版本变化、禁用和失败项。安装或更新后提醒新开会话，cvox 要用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任。不要替用户信任 hook。**到此结束**。
+4. 用 `codex plugin list --marketplace lmk123 --json` 核对结果。汇报来源、版本变化、禁用和失败项。安装或更新后提醒新开会话。其中有带 hook 的插件（cvox、lean-context）时，提醒用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任，更新改了脚本也要重新信任，信任前 hook 不会运行。不要替用户信任 hook。**到此结束**。
 
 ## Claude Code
 

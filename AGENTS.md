@@ -7,10 +7,11 @@ lmk123 自用的插件市场。Claude Code 和 Codex 共用市场清单 `.claude
 - 改了插件里用户会用到的文件（skill、hook、脚本、references）时，同一个 PR 里把 `plugins/<name>/.claude-plugin/plugin.json` 和 `.claude-plugin/marketplace.json` 里该插件的 `version` 一起升，一个 PR 只升一次
 - 插件的 `description` 在 `plugin.json`、`marketplace.json`、根 README 插件表格三处保持一致
 - 新增、改名、删除插件或 skill 时，同步根 README 的插件表格和插件 README 里的表格、命令；新增、改名、删除插件时还要同步 lmk-market 的 check-plugins skill 里 `allowed-tools` 按插件名列的 `claude plugin install` / `update` 条目，漏了运行时会弹权限确认
+- 每个 skill 都要有 `agents/openai.yaml`：frontmatter 有 `disable-model-invocation: true` 的设 `policy.allow_implicit_invocation: false`，漏了 Codex 会自动调用它，不报错。改 `description` 时同步其中的 `short_description`
 - 插件、skill、命令不要叫 `feedback`：Claude Desktop 会拦截它，skill、命令叫这个名字时 `/` 菜单里连带插件前缀一起列不出来，只能手打全名；插件叫这个名字时手打全名也只会弹出桌面 App 自己的反馈弹窗。和其他内置命令同名不一定受影响（`recap` 实测正常），不要只因为重名就改名
 - 文档、skill、commit message、PR 都用简体中文；只涉及一个插件的 commit 标题写成 `<插件>：<改动>`
 - 改完插件清单或结构后跑 `claude plugin validate .` 和 `claude plugin validate plugins/<name>`；后者报「CLAUDE.md at the plugin root is not loaded」是预期的，插件根的 CLAUDE.md 只给开发本仓库用，不要删
-- 本地调试插件：Claude Code 用 `claude plugin marketplace add ./`，Codex 用 `codex plugin marketplace add .`，然后安装测试
+- 本地调试插件：Claude Code 用 `claude plugin marketplace add ./`，Codex 先 `export CODEX_HOME="$(mktemp -d)"` 再 `codex plugin marketplace add .`（日常环境里已有同名的 Git 市场时会被拒绝），然后安装测试
 
 ## 项目规则
 

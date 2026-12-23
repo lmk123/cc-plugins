@@ -153,6 +153,7 @@ cvox 只发声，不弹系统通知。需要横幅通知时：
 
 - Claude Desktop：在应用的通知设置里打开
 - 终端里的 Claude Code：用 `/config` 里的 **Local notifications**，也就是设置项 `preferredNotifChannel`（如 `iterm2`、`ghostty`、`kitty`、`terminal_bell`）
+- 终端里的 Codex：在 `~/.codex/config.toml` 的 `[tui]` 里设 `notifications = true`，默认只在终端没有焦点时通知
 
 ## 调试
 
