@@ -1,0 +1,5 @@
+interface:
+  display_name: "记录项目知识"
+  short_description: "判断一条结论是否值得记，写到注释、规则、技能或项目指令里"
+policy:
+  allow_implicit_invocation: true

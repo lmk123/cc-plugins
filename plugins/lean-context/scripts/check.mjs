@@ -2,10 +2,11 @@
 // lean-context 结构检查：把规范里能确定性校验的部分交给脚本，模型只处理需要判断的部分。
 // 无第三方依赖。复制进项目接 CI 时连同 lib/ 目录一起复制。
 //
-// 用法：node check.mjs [路径] [--comments] [--json]
+// 用法：node check.mjs [路径] [--comments] [--json] [--sync-index]
 //   路径        只报告该路径下文件的问题（默认整个仓库）。相对当前目录找不到时，按仓库根起的路径再找一次；
 //               路径在别的 git 仓库里、或在当前仓库外面的普通目录里时，检查那个仓库或目录
 //   --comments  额外扫描源码里的长注释块和带信号词的注释，作为整理候选（认得出是生成物的文件不扫）
+//   --sync-index  只同步仓库根 AGENTS.md 的规则索引（始终包含所有包）
 //   --json      输出 JSON
 // 有「错误」级问题时退出码为 1。
 
@@ -13,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { syncIndex } from './lib/rule-index.mjs';
 import { analyzeComments, langFor } from './lib/comments.mjs';
 import {
   CLAUDE_MD_RE, LOCAL_MD_RE, NOT_CODE_DIR_RE, RULE_RE, SKILL_MD_RE, SKILL_RE, proseLines, segmentIndex,
@@ -20,9 +22,10 @@ import {
 
 const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
-  console.log('用法：node check.mjs [路径] [--comments] [--json]');
+  console.log('用法：node check.mjs [路径] [--comments] [--json] [--sync-index]');
   process.exit(0);
 }
+const SYNC_INDEX = argv.includes('--sync-index');
 const WANT_COMMENTS = argv.includes('--comments');
 const WANT_JSON = argv.includes('--json');
 const target = argv.find((a) => !a.startsWith('--'));
@@ -70,7 +73,9 @@ function listFiles() {
   const tracked = new Set();
   if (IS_GIT) {
     // -t 给每个路径加状态前缀：`? ` 是未跟踪的，其余（H、S、M…）都在索引里
-    const r = git(['ls-files', '-z', '-t', '--cached', '--others', '--exclude-standard']);
+    const specs = SYNC_INDEX ? ['--', '.claude/rules/*.md', '*/.claude/rules/*.md'] : [];
+    const r = git(['ls-files', '-z', '-t', '--cached', '--others', '--exclude-standard', ...specs]);
+    if (r.status !== 0) throw new Error(r.stderr || 'git ls-files 失败');
     const all = new Set();
     for (const e of r.stdout.split('\0')) {
       if (e.length < 3) continue;
@@ -178,6 +183,30 @@ function emphasisCount(body) {
 }
 
 const rules = OWN.filter((f) => RULE_RE.test(f));
+const pathsFor = (rule) => {
+  const file = path.join(ROOT, rule);
+  const text = fs.realpathSync(file) === file ? read(rule) : null;
+  if (text === null) {
+    throw new Error(`无法安全读取规则 ${rule}，请检查文件和符号链接`);
+  }
+  return (parseFrontmatter(text)?.paths ?? []).flatMap(splitTopLevel);
+};
+const shared = (f) => path.basename(f) === 'CLAUDE.md' && read(f)?.trim() === '@AGENTS.md';
+if (SYNC_INDEX || shared('CLAUDE.md') || read('AGENTS.md')?.includes('<!-- lean-context:rules:')) {
+  try {
+    const changed = syncIndex(ROOT, rules, pathsFor, SYNC_INDEX);
+    if (SYNC_INDEX) {
+      console.log(WANT_JSON ? JSON.stringify({ root: ROOT, changed }) : changed ? '已更新 AGENTS.md 规则索引' : '规则索引无变化');
+    } else if (changed) {
+      add('error', 'rule-index', 'AGENTS.md', '规则索引缺失或过期，运行 check.mjs --sync-index');
+    }
+  } catch (err) {
+    if (SYNC_INDEX) { console.error(err.message); process.exit(1); }
+    add('error', 'rule-index', 'AGENTS.md', err.message);
+  }
+}
+if (SYNC_INDEX) process.exit(0);
+
 const isLocalMd = (f) => LOCAL_MD_RE.test(f);
 // 被 .gitignore 正确忽略的 CLAUDE.local.md 不在 FILES 里，单独列出来，否则体检时看不到里面只留本机的内容。
 // --directory：整个被忽略的目录（dist/、node_modules/、别的 worktree）只给出目录名、不往里走，里面的不算这份 checkout 的
@@ -188,6 +217,8 @@ function ignoredLocalMds() {
 }
 const listedLocal = new Set(OWN.filter(isLocalMd));
 const claudeMds = [...OWN.filter((f) => CLAUDE_MD_RE.test(f)), ...ignoredLocalMds()].sort();
+const agentsMds = new Set(OWN.filter((f) => /(^|\/)AGENTS\.md$/.test(f)));
+const instructions = [...claudeMds, ...agentsMds].sort();
 const skills = OWN.filter((f) => SKILL_RE.test(f));
 const skillMds = OWN.filter((f) => SKILL_MD_RE.test(f));
 
@@ -475,7 +506,14 @@ for (const f of OWN) {
 
 // ---------- @ import ----------
 
-for (const f of [...claudeMds, ...rules]) {
+for (const f of [...instructions, ...rules]) {
+  if (shared(f)) {
+    const target = path.posix.join(path.posix.dirname(f), 'AGENTS.md');
+    if (!agentsMds.has(target)) add('error', 'import', f, `找不到同目录下可提交的 ${target}`);
+    continue;
+  }
+  // 只有被 Claude Code 导入的 AGENTS.md 才会展开 @ 引用。
+  if (agentsMds.has(f) && !shared(path.posix.join(path.posix.dirname(f), 'CLAUDE.md'))) continue;
   for (const [line, i] of prose(f) || []) {
     const plain = line.replace(/`[^`]*`/g, '');
     // 只有目标文件真的存在才会被展开；`@types/node` 这类包名找不到文件，不算
@@ -500,7 +538,7 @@ const REASON_RE = new RegExp(String.raw`(因为|当初(?!始)|${BEFORE}|原因�
 const lineList = (nums) => `第 ${nums.slice(0, 15).join('、')}${nums.length > 15 ? ' …' : ''} 行`;
 const claudeMdStats = [];
 const reasonLines = new Map(); // CLAUDE.md -> 已报带原因的行（下标），叙述形态不再重复报
-for (const f of claudeMds) {
+for (const f of instructions) {
   const text = read(f);
   if (text === null) continue;
   const lines = text.split(/\r?\n/);
@@ -513,7 +551,7 @@ for (const f of claudeMds) {
   for (const [line, i] of prose(f)) {
     if (!REASON_RE.test(line)) continue;
     seen.add(i);
-    add('warn', 'claude-md', f, `疑似带原因：「${line.trim().slice(0, 60)}」——CLAUDE.md 一条一行，只写做什么。原因过不了准入门槛的删掉；能挂到代码上的整条移进 rule 或注释`, i + 1);
+    add('warn', 'claude-md', f, `疑似带原因：「${line.trim().slice(0, 60)}」——${path.basename(f)} 一条一行，只写做什么。原因过不了准入门槛的删掉；能挂到代码上的整条移进 rule 或注释`, i + 1);
   }
 }
 
@@ -540,7 +578,7 @@ const NARRATIVE_RE = new RegExp([
   '起初', '(?<![还复])原本', '最初', '改回(?![调复车滚退])',
 ].join('|'));
 const narrativeSources = [
-  ...claudeMds.filter((f) => !isLocalMd(f)),
+  ...instructions.filter((f) => !isLocalMd(f)),
   ...rules,
   ...skillMds,
 ];
@@ -565,13 +603,15 @@ if (IS_GIT) {
   const r = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']);
   for (const p of r.stdout.split('\0').filter(Boolean)) {
     const segs = p.replace(/\/$/, '').split('/');
-    const c = segs.indexOf('.claude');
+    const c = segs.findIndex((s) => s === '.claude' || s === '.agents');
     if (c !== -1) scopes.add(segs.slice(0, c).map((x) => `${x}/`).join(''));
   }
 }
 for (const f of OWN) {
-  const i = segmentIndex(f, '.claude/');
-  if (i !== -1) scopes.add(f.slice(0, i));
+  for (const marker of ['.claude/', '.agents/']) {
+    const i = segmentIndex(f, marker);
+    if (i !== -1) scopes.add(f.slice(0, i));
+  }
 }
 
 // ---------- .claude/rules/、.claude/skills/ 能否进 git ----------
@@ -581,6 +621,9 @@ const PROBES = [
   { dir: '.claude/rules/', probe: '.claude/rules/__probe__.md', msg: '`.claude/rules/` 被 .gitignore 忽略了：rule 进不了仓库，队友看不到，本脚本也检查不到里面的文件。调整 .gitignore（比如只忽略 `.claude/settings.local.json`）后再往里写' },
   { dir: '.claude/skills/', probe: '.claude/skills/__probe__/SKILL.md', msg: '`.claude/skills/` 被 .gitignore 忽略了：skill 进不了仓库，队友看不到。调整 .gitignore 后再往里写' },
 ];
+if (agentsMds.size || OWN.some((f) => segmentIndex(f, '.agents/') !== -1)) {
+  PROBES.push({ dir: '.agents/skills/', probe: '.agents/skills/__probe__/SKILL.md', msg: '`.agents/skills/` 被 .gitignore 忽略了，Codex 项目技能进不了仓库' });
+}
 for (const { dir, probe, msg } of PROBES) {
   for (const p of ignored([...scopes].map((s) => s + probe))) add('error', 'claude-dir', p.slice(0, -probe.length) + dir, msg);
 }
@@ -645,7 +688,7 @@ if (WANT_JSON) {
   const label = { error: '错误', warn: '警告', info: '提示' };
   console.log(`lean-context check：${ROOT}${FILTER ? `（只看 ${FILTER}）` : ''}`);
   const stats = claudeMdStats.filter((s) => inScope(s.file));
-  if (stats.length) console.log(`CLAUDE.md 行数：${stats.map((s) => `${s.file} ${s.lines}`).join('；')}`);
+  if (stats.length) console.log(`${agentsMds.size ? '项目指令' : 'CLAUDE.md '}行数：${stats.map((s) => `${s.file} ${s.lines}`).join('；')}`);
   console.log(`规模：${scale.map((x) => `${x.scope ? x.scope.slice(0, -1) : '仓库根'} rule ${x.rules} 条 / 正文 ${x.ruleLines} 行，skill ${x.skills}`).join('；')}`);
   console.log('');
   const print = (f) => console.log(`[${label[f.level]}] ${f.file}${f.line ? `:${f.line}` : ''}  ${f.msg}`);

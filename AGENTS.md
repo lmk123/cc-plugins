@@ -15,5 +15,13 @@ lmk123 自用的插件市场。Claude Code 和 Codex 共用市场清单 `.claude
 ## 项目规则
 
 - 共用规则只改同目录的 `AGENTS.md`，`CLAUDE.md` 只保留一行 `@AGENTS.md`。改插件前先读 `plugins/<name>/AGENTS.md`，从仓库根启动 Codex 时也要读
-- 改插件的 `skills/` 或 `references/` 前，读 `.claude/rules/skills/guard-criteria.md`，两端共用这份取舍标准
 - 记项目知识：只记助手不知道就会做错、读代码推不出来、测试和 lint 拦不住、错了不报错或代价高的结论（被纠正过的做法、外部系统的实测特性、不可逆操作的约束），一条结论最多带一句理由。只涉及一个文件的写成紧贴代码的短注释，几个文件共用的写进 `.claude/rules/`，流程写成 skill（装了 lean-context 插件就用 `lean-context:record`）。经过、状态、实测流水留在 commit 和 PR 里，不写进仓库文件，也不留指针；不写成长注释，也不只记在自动记忆里。改动让已有的结论不再成立时，同一次改动里改掉或删掉
+
+<!-- lean-context:rules:start -->
+## Codex 规则索引（自动生成）
+
+仅 Codex 使用。读写文件前先读所有匹配的规则。路径相对仓库根或注明的包目录，按 gitignore 语义匹配，目录包含子目录。
+
+- 所有任务 → `.claude/rules/project-instructions.md`
+- `plugins/*/skills`、`plugins/*/references` → `.claude/rules/skills/guard-criteria.md`
+<!-- lean-context:rules:end -->

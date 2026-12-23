@@ -7,11 +7,11 @@ export const RULE_RE = /(^|\/)\.claude\/rules\/.+\.md$/;
 export const CLAUDE_MD_RE = /(^|\/)(\.claude\/)?CLAUDE(\.local)?\.md$/;
 // 只留本机的那份：不进仓库，要靠 .gitignore 挡住
 export const LOCAL_MD_RE = /(^|\/)CLAUDE\.local\.md$/;
-export const SKILL_RE = /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/;
+export const SKILL_RE = /(^|\/)\.(?:claude|agents)\/skills\/[^/]+\/SKILL\.md$/;
 // skill 目录下的 Markdown（SKILL.md 和它的参考文件）：用到 skill 时才读，同样只该写结论
-export const SKILL_MD_RE = /(^|\/)\.claude\/skills\/.+\.(md|mdx|markdown)$/i;
-// 注释扫描和 comment-hook 都不管的目录：.claude/、node_modules/。分隔符两种都认（hook 拿到的可能是 Windows 路径）
-export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|node_modules)[\\/]/;
+export const SKILL_MD_RE = /(^|\/)\.(?:claude|agents)\/skills\/.+\.(md|mdx|markdown)$/i;
+// 注释扫描和 comment-hook 都不管的目录：.claude/、.agents/、node_modules/。分隔符两种都认（hook 拿到的可能是 Windows 路径）
+export const NOT_CODE_DIR_RE = /(^|[\\/])(\.claude|\.agents|node_modules)[\\/]/;
 
 // ---------- Markdown 正文 ----------
 

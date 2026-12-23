@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const { LEAN_CONTEXT_COMMENT_HOOK, ...HOOK_FREE_ENV } = process.env;
+const { LEAN_CONTEXT_COMMENT_HOOK, LEAN_CONTEXT_INDEX_HOOK, ...HOOK_FREE_ENV } = process.env;
 
 export const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts');
 
@@ -23,14 +23,15 @@ export function makeRepo(files) {
 
 // 模拟 Write / Edit 之后触发 comment-hook。返回提醒文字，没提醒时返回 null。
 // 开关 hook 的环境变量不从外面继承：本机关了 hook 的人跑测试也要照常提醒；env 传进来的才生效
-export function commentHook(t, { file, tool = 'Write', response, env = {} }) {
+export function commentHook(t, { file, tool = 'Write', command, response, env = {} }) {
   const input = {
     cwd: t.repo,
     tool_name: tool,
-    tool_input: { file_path: path.join(t.repo, file) },
+    tool_input: command ? { command } : { file_path: path.join(t.repo, file) },
     tool_response: response,
   };
   const r = spawnSync('node', [path.join(SCRIPTS, 'comment-hook.mjs')], { input: JSON.stringify(input), encoding: 'utf8', env: { ...HOOK_FREE_ENV, ...env } });
+  if (r.status !== 0) throw new Error(r.stderr);
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : null;
 }
 

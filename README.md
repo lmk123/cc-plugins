@@ -1,6 +1,6 @@
 # cc-plugins
 
-lmk123 自用的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 和 Codex 插件市场。除 [lean-context](plugins/lean-context) 暂只适配 Claude Code 外，其余四个插件均支持两端。
+lmk123 自用的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 和 Codex 插件市场。五个插件均支持两端。
 
 ## 使用
 
@@ -10,6 +10,7 @@ lmk123 自用的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 和 
 
 ```bash
 codex plugin marketplace add lmk123/cc-plugins
+codex plugin add lean-context@lmk123
 codex plugin add devflow@lmk123
 codex plugin add cvox@lmk123
 codex plugin add webext@lmk123
@@ -18,6 +19,7 @@ codex plugin add lmk-market@lmk123
 
 本地开发时，在仓库根目录用 `codex plugin marketplace add .` 代替第一条命令。新会话里用 `$插件:技能` 调用，例如 `$devflow:explain 这个项目是做什么的？`。
 
+- [lean-context](plugins/lean-context) 用 `$lean-context:record` 记一条结论，`$lean-context:organize` 整理项目。信任 PostToolUse hook 后，编辑规则时会自动更新 `AGENTS.md` 里的规则索引。
 - [cvox](plugins/cvox) 安装后在 `/hooks` 或桌面端的 Hooks 设置里检查并信任三个 hook，再用 `$cvox:name 我的应用` 设置播报名。
 - [webext](plugins/webext) 用 `$webext:store-assets` 准备材料，用 `$webext:release` 发版。两端共用项目发布配置。
 - [lmk-market](plugins/lmk-market) 用 `$lmk-market:check-plugins` 检查和更新 Codex 插件，用 `$lmk-market:improve-plugin` 反馈问题。新电脑还没装插件时，也可以让 Codex 读取[检查步骤原文](https://raw.githubusercontent.com/lmk123/cc-plugins/main/plugins/lmk-market/skills/check-plugins/SKILL.md)并按 Codex 一节执行。
@@ -83,7 +85,7 @@ claude plugin marketplace update lmk123
 
 | 插件 | 说明 |
 | --- | --- |
-| [lean-context](plugins/lean-context) | 只把 Claude 不知道就会做错的结论记进项目：单个文件的写成紧贴代码的短注释，多个文件共用的写成 rule，流程写成 skill，硬约束才进 CLAUDE.md；经过、历史、实测流水留给 commit 和 PR；兼容 monorepo 与单仓库 |
+| [lean-context](plugins/lean-context) | 为 Claude Code 和 Codex 记录与整理项目知识。单文件约束写成短注释，多文件约束共用 .claude/rules/，自动为 Codex 生成规则索引，支持单仓库和 monorepo |
 | [devflow](plugins/devflow) | 开发流程技能合集，仅在用户主动调用时执行，支持 Claude Code 和 Codex |
 | [lmk-market](plugins/lmk-market) | 针对 lmk123 市场本身的 skill 合集：换环境后检查本市场的插件装好没有；在用插件卡壳、绕路的对话里复盘问题，把通用的改进写回 cc-plugins 仓库并开 PR |
 | [cvox](plugins/cvox) | 语音提醒：出现权限确认框和任务完成时用系统语音播报，带上项目名；运行时 cvox-core 首次使用时从 GitHub 下载并校验 |
