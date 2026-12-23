@@ -1,0 +1,5 @@
+interface:
+  display_name: "准备商店材料"
+  short_description: "准备 Chrome 网上应用店文案、截图和隐私权材料"
+policy:
+  allow_implicit_invocation: true

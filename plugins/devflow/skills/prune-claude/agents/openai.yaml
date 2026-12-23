@@ -1,0 +1,5 @@
+interface:
+  display_name: "清理旧分支和工作树"
+  short_description: "按前缀列出可清理项，确认后再删，默认前缀为 claude"
+policy:
+  allow_implicit_invocation: false

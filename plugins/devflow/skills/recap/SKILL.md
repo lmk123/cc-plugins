@@ -31,22 +31,22 @@ allowed-tools:
 
 # 回想项目近况
 
-用户隔了一段时间回到这个项目，忘了它是干什么的、最近做了什么、手上有什么没收尾、接下来要做什么。从 git、GitHub 和 Claude 会话记录里收集线索，汇总成一屏能看完的回顾。
+用户隔了一段时间回到这个项目，忘了它是干什么的、最近做了什么、手上有什么没收尾、接下来要做什么。从 git、GitHub 和当前客户端的会话记录里收集线索，汇总成一屏能看完的回顾。
 
-调用参数：`$ARGUMENTS`（可能为空）。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:recap` 时附带的文字。
 
 ## 0. 原则
 
 - **全程只读**：不 checkout、不 stash、不 pull、不改文件、分支和 PR。汇报完就停，用户没开口前不要自己开始做下一步。
 - **更新远程状态**：先 `git remote -v` 确定远程（优先 `origin`，记作 `<remote>`），再跑 `git fetch --quiet <remote>`。只能用这个形式：它只更新远程跟踪分支，不要加 `--prune`、refspec 或 `--force`。失败（离线、没权限）就用本地数据，汇报里注明「远程状态未更新」。没有任何远程时不 fetch、跳过 GitHub 来源，第 3 步的 base 分支用本地的 `main` 或 `master`。
 - **时间范围**：参数里给了就照它算；没给默认最近 14 天，这段时间所有分支加起来的提交少于 10 个就改看最近 30 个提交（这时 `<起点>` 取第 30 个提交的日期：`git log --branches --remotes --format=%cd --date=short -n 30` 的最后一行）。下文的 `<起点>` 指范围开头的日期（`YYYY-MM-DD`），汇报里写明实际看的范围。传给 git 的 `--since`、`--before` 要写成 `"<起点> 00:00"`：只给日期时 git 会补上当前时刻，起点当天早于这个时刻的提交会被漏掉。参数里给了关心的方向（某个模块、某个功能），各步都只挑和它相关的。
-- **来源不可用就跳过**：不是 git 仓库、没装 gh、gh 没登录、不是 GitHub 仓库、不在 Claude 桌面应用里，都跳过对应来源，在汇报末尾一句话注明少了哪些。
+- **来源不可用就跳过**：不是 git 仓库、没装 gh、gh 没登录、不是 GitHub 仓库、缺少会话工具，都跳过对应来源，在汇报末尾一句话注明少了哪些。
 - **看仓库根**：当前目录是子目录时，用 `git rev-parse --show-toplevel` 找到仓库根，下文都以它为准；在 worktree 里时，`git rev-parse --path-format=absolute --git-common-dir` 的上一级是主 checkout。
 - 命令输出很长时先看概要（`--stat`、`--oneline`、`--limit`），不要一次读进整份 diff 或整份会话记录。
 
 ## 1. 项目是干什么的
 
-- 读 README 开头、仓库根的 CLAUDE.md（`.claude/rules/` 只看文件名）。
+- 读 README 开头、仓库根的 AGENTS.md、CLAUDE.md（`.claude/rules/` 只看文件名）。
 - 清单文件的 name、description：`package.json`、`pyproject.toml`、`Cargo.toml`、`go.mod` 等，有哪个看哪个。
 - `gh repo view --json description,homepageUrl`
 - monorepo（有 `pnpm-workspace.yaml`、`apps/`、`packages/` 之类）：简列各 app / 包各是什么，每个一句。
@@ -92,18 +92,20 @@ gh pr list --state open --limit 30 --json number,title,url,author,isDraft,headRe
 ## 4. 已在规划的
 
 - `gh issue list --state open --limit 50 --json number,title,labels,assignees,milestone,updatedAt,url`：指派给用户的、带 milestone 的、最近更新的放前面。
-- 规划文档：用 Glob 在仓库里找 `**/TODO*`、`**/ROADMAP*`、`**/BACKLOG*`、`docs/**/plan*`（排除 `node_modules` 之类的依赖目录），CHANGELOG 只看 Unreleased 段。
+- 规划文档：用 Glob 或 `rg --files` 在仓库里找 `**/TODO*`、`**/ROADMAP*`、`**/BACKLOG*`、`docs/**/plan*`（排除 `node_modules` 之类的依赖目录），CHANGELOG 只看 Unreleased 段。
 - 最近新加的 TODO / FIXME：只看这段时间新增的行，不要 grep 整份文件（最近改过的文件里的旧 TODO 不算新加的）：
 
   ```bash
   git diff -U0 --diff-filter=d <起点提交>..HEAD | grep -E '^(\+\+\+ |\+.*(TODO|FIXME|XXX))'
   ```
 
-  `<起点提交>` 用 `git rev-list -1 --before="<起点> 00:00" HEAD`；没有输出说明仓库比范围还新，就用 Grep 在整个仓库里找 `TODO|FIXME|XXX`。只挑看得出是待办的。
+  `<起点提交>` 用 `git rev-list -1 --before="<起点> 00:00" HEAD`；没有输出说明仓库比范围还新，就用 Grep 或 `rg` 在整个仓库里找 `TODO|FIXME|XXX`。只挑看得出是待办的。
 
-## 5. Claude 会话
+## 5. 项目会话
 
 会话里常常记着没落到提交里的打算（「这个之后再做」「先开 PR，下一步改 X」）。
+
+**Codex**：有 `list_threads` 时用 history 模式分页查当前主机的 Codex 会话，未归档和已归档分开查。只选仓库根或第 3 步列出的 worktree 及其子目录里、在时间范围内的会话，排除本次回顾。先看标题和状态，必要时用 `read_thread` 读相关会话最近几条消息，不取工具输出。等用户回复的放在建议最前面。没有会话工具就注明缺少这项来源。直接到第 6 步，不读 Claude 的本地记录。
 
 **在 Claude 桌面应用里**：有 `mcp__ccd_session_mgmt__list_sessions` 时用它（没加载的先用 ToolSearch 按名字加载；加载不到就只用下面的会话记录），`include_archived: true`、`limit` 给大一点（比如 100），挑 `cwd` 在仓库根或它的 worktree 下、`lastActivityAt` 在时间范围内的会话，看 `title`、`state`、`branch`、`prNumber`：
 

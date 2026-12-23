@@ -1,0 +1,5 @@
+interface:
+  display_name: "改进插件"
+  short_description: "复盘本次对话里的问题，修改本地源码或提交反馈 PR"
+policy:
+  allow_implicit_invocation: false

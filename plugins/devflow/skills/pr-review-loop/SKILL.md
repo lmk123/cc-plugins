@@ -24,7 +24,9 @@ allowed-tools:
 
 # 子会话完成任务 + 最多三轮 code review + 合并清理
 
-这个 skill 只能在 Claude 桌面应用的 Code 标签页里用：要靠 `mcp__ccd_session__start_session` 开子会话、`mcp__ccd_pr__*` 绑定 PR。这些工具不存在（没加载的先用 ToolSearch 按名字加载，加载后仍然没有）就告诉用户，停下。
+**Codex**：取用户本次调用 `$devflow:pr-review-loop` 时附带的文字作为参数。先读本技能目录下的 [codex.md](./codex.md)，按它调度，只复用下文指定的步骤。不执行 Claude 的工具调用和会话管理。
+
+**Claude Code**：按下文执行。只能在 Claude 桌面应用的 Code 标签页里用：要靠 `mcp__ccd_session__start_session` 开子会话、`mcp__ccd_pr__*` 绑定 PR。这些工具不存在（没加载的先用 ToolSearch 按名字加载，加载后仍然没有）就告诉用户，停下。
 
 参数：`$ARGUMENTS`
 

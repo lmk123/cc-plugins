@@ -1,0 +1,5 @@
+interface:
+  display_name: "直接推送到基准分支"
+  short_description: "在指定的基准分支上提交并推送，不开 PR"
+policy:
+  allow_implicit_invocation: false

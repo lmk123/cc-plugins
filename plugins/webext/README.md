@@ -4,6 +4,18 @@
 
 ## 安装
 
+### Codex
+
+```bash
+codex plugin marketplace add lmk123/cc-plugins
+codex plugin add webext@lmk123
+codex mcp get chrome-webstore --json
+```
+
+新开会话后，`$webext:store-assets` 准备材料，`$webext:release` 发版。前者也可通过自然语言触发，后者只接受主动调用。两端共用 `.claude/webext-release.md` 和同一个专用 Chrome profile。Codex 先展示材料计划，等你同意再写文件。MCP 名为 `chrome-webstore`，按实际列出的工具名调用，权限由 Codex 控制。
+
+### Claude Code
+
 先添加市场（已添加过可跳过），再安装：
 
 ```
@@ -26,15 +38,15 @@
 - **隐私权**：表单答案（英文，给审核人员看）；项目还没有隐私政策的一并起草。数据使用的勾选是对商店的承诺，会逐条问你。
 - **图片**：在项目里写一个脚本，用真实构建驱动本机 Chrome 截下扩展的界面，排版成 1280×800 的截图和宣传图块；截图里的网站都是虚构的，要联网的功能怎么给出固定结果会写进计划。图片输出到材料目录下的子目录并加进 `.gitignore`，不提交。
 
-材料目录不能被打进上传商店的 zip：进计划模式前会先跑一次打包命令，看实际打进 zip 的是哪个目录（跑不了的，计划里先推断，你批准后第一步跑一次核对），材料目录放在它外面，放不到外面的就在打包命令里排除；第一次生成后用 `unzip -l` 和 `git status` 核对，之后 `/webext:release` 每次打包也会查。
+材料目录不能被打进上传商店的 zip：制订计划前会先跑一次打包命令，看实际打进 zip 的是哪个目录（跑不了的，计划里先推断，你批准后第一步跑一次核对），材料目录放在它外面，放不到外面的就在打包命令里排除；第一次生成后用 `unzip -l` 和 `git status` 核对，之后 `/webext:release` 每次打包也会查。
 
-动手前会进入计划模式调研，把方案（语言、文件放哪、截图清单和配图文字）写成计划交给你批准，批准后再写；进不了计划模式时会请你切到计划模式（Shift+Tab）后重新调用。它不碰商店后台，上传交给 `/webext:release`。
+在 Claude Code 里，动手前会进入计划模式调研，把方案（语言、文件放哪、截图清单和配图文字）写成计划交给你批准，批准后再写；进不了计划模式时会请你切到计划模式（Shift+Tab）后重新调用。它不碰商店后台，上传交给 `/webext:release`。
 
 ## release
 
 ### 准备
 
-- **chrome-devtools MCP**：插件自带一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器 `chrome-webstore`（`/mcp` 里叫 `plugin:webext:chrome-webstore`），不用在项目里配：
+- **chrome-devtools MCP**：插件自带一个 [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) 服务器 `chrome-webstore`（Claude Code 的 `/mcp` 里叫 `plugin:webext:chrome-webstore`），不用在项目里配：
 
   ```bash
   npx -y chrome-devtools-mcp@latest --browser-url=http://127.0.0.1:9222 --categoryPerformance=false --categoryNetwork=false --categoryEmulation=false --categoryMemory=false --devtoolsComments=false --usageStatistics=false
@@ -44,7 +56,7 @@
 
   和项目里已有的 chrome-devtools-mcp 服务器不冲突：只有命令和参数都一模一样时，Claude Code 才把插件这份当重复跳过，只连项目那份。插件这份用不了时（关掉了、连不上、被当成重复），skill 会退而找项目里带 `--browser-url`（或 `--browserUrl`）且连本机的服务器，用它的端口；没带的会自己启动 Chrome，读不出那个 profile 里的登录，不用。一个能用的都没有就停下，请你在 `/mcp` 里打开插件这份。
 
-  skill 只预先放行了插件这份的只读工具；退而用项目里的服务器时，查看页面也会弹权限确认，端口不是 9222 的，检查端口的 curl 也会弹确认。
+  Claude Code 的 skill 只预先放行了插件这份的只读工具；退而用项目里的服务器时，查看页面也会弹权限确认，端口不是 9222 的，检查端口的 curl 也会弹确认。
 
 - **专用 Chrome profile**：skill 会用单独的 profile 目录 `~/.cache/chrome-web-store-profile` 开一个带远程调试端口的 Chrome，所有项目共用这一个。第一次要你自己在那个窗口里登录开发者账号，之后各项目都不用再登录；后台商品列表里找不到这个项目的商品时，skill 会告诉你当前登录的是哪个账号，请你在同一个窗口里切换或添加账号。
 

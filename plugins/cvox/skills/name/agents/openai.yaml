@@ -1,0 +1,5 @@
+interface:
+  display_name: "设置播报名称"
+  short_description: "在项目的 .cvox.yml 中设置语音提醒使用的名称"
+policy:
+  allow_implicit_invocation: false

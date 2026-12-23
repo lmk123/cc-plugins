@@ -1,0 +1,5 @@
+interface:
+  display_name: "用大白话解释"
+  short_description: "从产品角度解释问题、方案和取舍，只读不改"
+policy:
+  allow_implicit_invocation: false

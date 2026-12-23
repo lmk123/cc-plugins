@@ -36,7 +36,9 @@ allowed-tools:
 1. **出计划**（第 1–4 步）：只读，不改任何分支、不触发任何部署。
 2. **执行**（第 5–7 步）：用户明确说可以发了才做。
 
-调用参数：`$ARGUMENTS`（可能为空）。里面如果写了别的分支名、只发到 `main` 的某个提交、或者对某个 app 的特别要求，以它为准。下文的 `main`、`production` 都指实际用的分支名，`<remote>` 指它们所在的远程（先看 `git config --get branch.production.remote`，没有就用 `origin`）。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:release` 时附带的文字。里面如果写了别的分支名、只发到 `main` 的某个提交、或者对某个 app 的特别要求，以它为准。下文的 `main`、`production` 都指实际用的分支名，`<remote>` 指它们所在的远程（先看 `git config --get branch.production.remote`，没有就用 `origin`）。
+
+在 Codex 中，耗时的命令用可持续读取输出的终端任务，等命令结束并检查退出状态再继续。文中的 `allowed-tools` 只适用于 Claude Code，Codex 按当前环境的权限设置执行。
 
 ## 1. 摸清现状
 
@@ -67,7 +69,7 @@ git branch -vv
 
 再找每个 app **怎么发布**，按这个顺序找，找到明确说法就以它为准：
 
-1. 项目自己写的说明：`CLAUDE.md`、`.claude/rules/`、`.claude/skills/` 里和发布、部署相关的内容，以及 README、`docs/` 里的发布文档。
+1. 项目自己写的说明：`AGENTS.md`、`.agents/skills/`、`CLAUDE.md`、`.claude/rules/`、`.claude/skills/` 里和发布、部署相关的内容，以及 README、`docs/` 里的发布文档。
 2. CI 配置：`.github/workflows/` 等里面由 `production` 分支触发的工作流（`on.push.branches`、`paths` 过滤、`workflow_dispatch`、`needs` 依赖）。`paths` 决定了推送后哪些 app 会**自动**部署。
 3. 平台配置和脚本：`vercel.json`、`netlify.toml`、`wrangler.toml`、`fly.toml`、`Dockerfile`、`k8s/`、`package.json` 里的 `deploy`/`release` 脚本等。连着 Git 的平台（Vercel、Netlify、Cloudflare Pages 等）通常是监听 `production` 分支自动部署。
 4. 以前怎么发的：`git log --first-parent --format='%h %ad %s' --date=short -20 <remote>/production`，看历次发布是 merge commit（以及它的提交信息格式）、fast-forward、还是从 `main` 发 PR 合进 `production`。走 PR 的，再看 PR 是怎么合的：`gh pr list --base production --state merged --limit 5 --json number,mergeCommit`，对每个 PR 跑 `git rev-list --parents -n 1 <mergeCommit.oid>`：输出里除了它自己还有两个父提交，就是 merge commit 合并；只有一个父提交，就是 squash 或 rebase 合并。命令报错（本地没有这个提交，比如 `production` 后来被改写过）就算这个 PR 看不出来，不要当成 squash；几个 PR 都看不出来，就在计划里标「不确定」问用户。
@@ -215,4 +217,4 @@ git rev-parse production <remote>/production
 
 几句话说清：合进 `production` 的是 `main` 的哪个提交（`<target>`）、用了什么方式；每个 app 的发布结果（成功 / 失败 / 跳过，带上工作流运行的链接）；本地 `production` 和远程已一致（给出 sha）；还需要用户自己跟进的事（比如把 `production` 独有的热修合回 `main`、去平台上确认部署、删掉发布用的临时分支）。
 
-这次发布方式如果有一部分是问用户才知道的（第 2 步标了「不确定」的），提醒用户把它写进项目的 `CLAUDE.md` 或发布文档，下次就不用再问。
+这次发布方式如果有一部分是问用户才知道的（第 2 步标了「不确定」的），提醒用户把它写进项目的发布文档或项目规则（如 `CLAUDE.md` 只导入 `AGENTS.md`，就写到后者），下次就不用再问。

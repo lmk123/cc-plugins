@@ -12,17 +12,19 @@ allowed-tools:
 
 # 关掉本会话开的服务和浏览器
 
-用户输入 `/devflow:cleanup` 就是同意关掉**本会话自己开的**所有还在运行的东西：开发服务、后台任务、浏览器、预览服务器、终端标签页、容器等，不用逐个再问。
+用户主动调用本技能就是同意关掉**本会话自己开的**所有还在运行的东西：开发服务、后台任务、浏览器、预览服务器、终端标签页、容器等，不用逐个再问。
 
-调用参数：`$ARGUMENTS`（可能为空）。里面说了要保留哪些、或者只清理哪些，以它为准。
+调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:cleanup` 时附带的文字。里面说了要保留哪些、或者只清理哪些，以它为准。
 
 边界：
 
-- 只关本会话开的。用户自己开的、其他会话开的，一律不动。拿不准是不是本会话开的，列出来用 AskUserQuestion 多选问用户，不要自己关。
+- 只关本会话开的。用户自己开的、其他会话开的，一律不动。拿不准是不是本会话开的，列出来让用户选择（Claude Code 用 AskUserQuestion 多选），不要自己关。
 - 只关还在运行的东西。不删文件、日志、构建产物，不动分支和 worktree，也不停子代理、子会话和定时任务。
-- 不能关 Claude 自己的进程和它的 MCP server 进程，关了当前会话或工具就没法用了。
+- 不能关 Claude、Codex 自己的进程和它的 MCP server 进程，关了当前会话或工具就没法用了。
 
 ## 1. 盘点：以对话记录为准
+
+**Codex**：以当前对话的工具记录为准。本会话用 `exec_command` 启动且仍在运行的任务，记下 session_id、命令、目录和端口。有交互终端且能写入时，先用 `write_stdin` 向对应会话发送 Ctrl-C。session_id 不是 PID。浏览器只关本次新建的标签页，用实际可用的工具按 ID 关闭。跳过下表中 Claude 专有的工具和第 2 步的 Claude 进程树，不能把共享的 Codex 服务进程的子进程都算作本会话的。按端口和命令核实后，残留进程只按 PID 逐个关。
 
 翻一遍本会话的对话记录（上下文被压缩过的话，也看摘要里提到的），按下面几类列出开过、还没关的东西：
 
@@ -37,7 +39,7 @@ allowed-tools:
 | 浏览器类 MCP（Playwright MCP、Chrome DevTools MCP 等）开过的浏览器 | 用的是哪个 MCP | 它自己的关闭工具，如 `mcp__<server>__browser_close` |
 | Claude in Chrome 里本会话 `tabs_create_mcp` 开的标签页 | tabId | `tabs_close_mcp`，用户原有的标签页不动 |
 
-表里的关闭工具（`stop_terminal_tab`、`tabs_close`、`tabs_close_mcp`、浏览器 MCP 的关闭工具等）常常是 deferred 的，只列了名字没加载：先用 ToolSearch 按名字加载，不要当成不可用而跳过。
+表里的关闭工具（`stop_terminal_tab`、`tabs_close`、`tabs_close_mcp`、浏览器 MCP 的关闭工具等）常常是 deferred 的，只列了名字没加载：Claude Code 先用 ToolSearch 按名字加载，不要当成不可用而跳过。
 
 开过之后在对话里已经关掉、或者已经自己退出的（比如后台任务的完成通知已经来了），不用再列。但完成通知只说明外层 shell 退出了：命令里用 `&`、`nohup` 等放到后台的进程可能还在跑，照表里第 2 行列出来。
 
@@ -112,7 +114,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 - 关过的进程组：`pgrep -lf -g <pgid>`，确认没有剩下的进程
 - 第 1 步记下的端口：`lsof -nP -iTCP:<port> -sTCP:LISTEN`，确认已经释放
-- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf '<工作目录>'` 找残留进程。路径要加单引号，否则带空格的路径会被拆开；pgrep 把它当正则，路径里有 `+`、`(`、`[` 等字符的要用反斜杠转义。会话就在主仓库里时，命令行里带 `<主仓库>/.claude/worktrees/` 的进程是其他会话的，排除掉。这是子串匹配，`/a/proj` 也会命中 `/a/proj-old` 下的进程：路径后面紧跟的不是 `/`、空格或结尾的排除掉。Linux 的 pgrep 不排除祖先进程，正在跑这条命令的 shell 也会被列出来，跳过。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
+- 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf '<工作目录>'` 找残留进程。路径要加单引号，否则带空格的路径会被拆开；pgrep 把它当正则，路径里有 `+`、`(`、`[` 等字符的要用反斜杠转义。会话就在主仓库里时，命令行里带 `<主仓库>/.claude/worktrees/` 或 `<主仓库>/.worktrees/codex/` 的进程是其他会话的，排除掉。这是子串匹配，`/a/proj` 也会命中 `/a/proj-old` 下的进程：路径后面紧跟的不是 `/`、空格或结尾的排除掉。Linux 的 pgrep 不排除祖先进程，正在跑这条命令的 shell 也会被列出来，跳过。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
 - 端口被不是本会话开的进程占着：只汇报，不关
 
 ## 5. 汇报

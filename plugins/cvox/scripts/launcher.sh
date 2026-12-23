@@ -17,6 +17,56 @@ SHA256_windows_arm64=c5c884f900ba04aff70e43f687883adcc88cd1a1ade27a9e9cbb9bcd81f
 mode=${1:-}
 data=${CLAUDE_PLUGIN_DATA:-}
 
+# Codex 同时提供两套变量。只在这里适配选项，事件 JSON 仍从 stdin 原样交给 core。
+if [ -n "${PLUGIN_ROOT:-}" ] && [ "$PLUGIN_ROOT" = "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+  data=${PLUGIN_DATA:-$data}
+  export CLAUDE_PLUGIN_DATA="$data"
+  config=${CODEX_HOME:-$HOME/.codex}/cvox.conf
+  language=auto
+  permission_message=
+  stop_message=
+  unset CLAUDE_PLUGIN_OPTION_PERMISSION_ENABLED CLAUDE_PLUGIN_OPTION_STOP_ENABLED CLAUDE_PLUGIN_OPTION_DEBUG
+  # 只读固定的键，不把用户文案当 shell 脚本执行。
+  if [ -f "$config" ] && [ -r "$config" ]; then
+    cr=$(printf '\r')
+    while IFS= read -r line || [ -n "$line" ]; do
+      line=${line%"$cr"}
+      value=${line#*=}
+      case $line in
+        language=*) language=$value ;;
+        permission_enabled=*) export CLAUDE_PLUGIN_OPTION_PERMISSION_ENABLED="$value" ;;
+        permission_message=*) permission_message=$value ;;
+        stop_enabled=*) export CLAUDE_PLUGIN_OPTION_STOP_ENABLED="$value" ;;
+        stop_message=*) stop_message=$value ;;
+        debug=*) export CLAUDE_PLUGIN_OPTION_DEBUG="$value" ;;
+      esac
+    done <"$config"
+  fi
+
+  if [ "$mode" = notify ]; then
+    CLAUDE_PROJECT_DIR=$(git rev-parse --show-toplevel 2>/dev/null) || CLAUDE_PROJECT_DIR=$PWD
+    export CLAUDE_PROJECT_DIR
+    if [ "$language" = auto ] || [ -z "$language" ]; then
+      case $(uname -s) in
+        Darwin) language=$(defaults read -g AppleLanguages </dev/null 2>/dev/null | sed -nE 's/^[[:space:]]*"?(zh|ja|ko|en)([-_",].*|$)/\1/p' | head -1) ;;
+        MINGW*|MSYS*|CYGWIN*) language=$(powershell -NoProfile -NonInteractive -Command '(Get-UICulture).Name' </dev/null 2>/dev/null) ;;
+        *) language= ;;
+      esac
+      language=${language:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}
+    fi
+    # core 0.1.2 的内置文案写死了 Claude Code。
+    case $language in
+      zh*) permission='Codex 需要权限，来自 {project}'; stop='Codex 任务完成，来自 {project}' ;;
+      ja*) permission='Codex 権限が必要です、{project} より'; stop='Codex タスクが完了しました、{project} より' ;;
+      ko*) permission='Codex 권한이 필요합니다, {project} 에서'; stop='Codex 작업이 완료되었습니다, {project} 에서' ;;
+      *) permission='Codex needs permission, from {project}'; stop='Codex task completed, from {project}' ;;
+    esac
+    case $permission_message in *[![:space:]]*) ;; *) permission_message=$permission ;; esac
+    case $stop_message in *[![:space:]]*) ;; *) stop_message=$stop ;; esac
+    export CLAUDE_PLUGIN_OPTION_PERMISSION_MESSAGE="$permission_message" CLAUDE_PLUGIN_OPTION_STOP_MESSAGE="$stop_message"
+  fi
+fi
+
 # 和 cvox-core 一样宽松解析：去掉空白、不分大小写，true / 1 为真
 debug_on() {
   v=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_DEBUG:-}" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')

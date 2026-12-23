@@ -1,0 +1,5 @@
+interface:
+  display_name: "发布浏览器扩展"
+  short_description: "打包发布新版本并提交 Chrome 网上应用店审核"
+policy:
+  allow_implicit_invocation: false
