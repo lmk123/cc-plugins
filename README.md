@@ -30,7 +30,7 @@ codex plugin add lmk-market@lmk123
 codex plugin marketplace upgrade lmk123
 ```
 
-只在其他项目里启用的不会更新，见[在项目中共享插件（Codex）](#在项目中共享插件codex)。
+只在其他项目里启用的不会更新，到那个项目里运行 `$lmk-market:check-plugins`。
 
 cvox、lean-context 带 hook，更新后 Codex 要求重新审查的，在 `/hooks` 或桌面端的 Hooks 设置里信任后才会运行。
 
@@ -107,7 +107,7 @@ enabled = true
 在新电脑上信任这个项目并打开 Codex 会话，会自动下载市场、装好插件，不另外提示，只在这个项目里启用（2026-12 用 Codex CLI 0.172.0 实测）。第一次会话里看不到插件就新开一个。插件带的 hook 仍要每个人自己信任。
 
 - 开会话前直接运行 `codex plugin list` 会报市场加载失败，先运行 `codex plugin marketplace upgrade lmk123`。
-- 本机的 `lmk123` 市场已经是最新时，新开会话和 `marketplace upgrade` 都不会补装或更新只在项目里启用的插件，也不提示（例如市场刚在别的项目里更新过）。这时在项目里运行 `codex plugin add <插件>@lmk123`，再从 `~/.codex/config.toml` 删掉它写入的 `[plugins."<插件>@lmk123"]`，不删就会对所有项目启用。
+- 本机的 `lmk123` 市场已经是最新时，新开会话和 `marketplace upgrade` 都不会补装或更新只在项目里启用的插件，也不提示（例如市场刚在别的项目里更新过）。这时在项目里运行 `$lmk-market:check-plugins`。没装 lmk-market 的，手动在项目里运行 `codex plugin add <插件>@lmk123`，再把 `~/.codex/config.toml` 里的 `[plugins."<插件>@lmk123"]` 恢复原样（原来没有就删掉），否则会对所有项目启用。
 
 ## 插件列表
 
