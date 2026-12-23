@@ -28,45 +28,53 @@ const codex = tool === 'apply_patch';
 const files = codex ? patchFiles(ti.command || '')
   : ti.file_path && ['Write', 'Edit', 'MultiEdit'].includes(tool) ? [{ name: ti.file_path }] : [];
 
-// worktree 的 .git 是文件。按当前项目的相对路径判断，避免误跳过 .claude/worktrees/ 下的整个项目。
-function projectRoot(dir) {
-  for (; path.dirname(dir) !== dir; dir = path.dirname(dir)) {
-    if (fs.existsSync(path.join(dir, '.git'))) return dir;
+// 项目根取离文件最近的 .git（worktree 里是 .git 文件），不能从 cwd 找：会话在主 checkout 里也会改 .claude/worktrees/ 下的文件。
+// 找不到 .git 时用 cwd，cwd 外面的文件只留文件名
+function locate(name) {
+  const abs = path.resolve(cwd, name);
+  let root = path.dirname(abs);
+  while (!fs.existsSync(path.join(root, '.git'))) {
+    if (path.dirname(root) === root) { root = cwd; break; }
+    root = path.dirname(root);
   }
-  return cwd;
+  const rel = path.relative(root, abs);
+  const outside = rel.startsWith('..') || path.isAbsolute(rel);
+  return { root, rel: outside ? path.basename(abs) : rel.split(path.sep).join('/') };
 }
-const root = projectRoot(cwd);
-const relative = (file) => path.relative(root, path.resolve(cwd, file)).split(path.sep).join('/');
-const isRule = (f) => !f.startsWith('../') && !path.isAbsolute(f) && RULE_RE.test(f);
 const messages = [];
-let touchedRule = false;
+const ruleRoots = new Set(); // 改过规则的 checkout，各自同步自己的索引
 for (const { name, from, kind, edits } of files) {
-  const rel = relative(name);
-  if (isRule(rel) || (from && isRule(relative(from)))) touchedRule = true;
+  const { root, rel } = locate(name);
+  if (RULE_RE.test(rel)) ruleRoots.add(root);
+  if (from) {
+    const source = locate(from);
+    if (RULE_RE.test(source.rel)) ruleRoots.add(source.root);
+  }
   if (kind === 'Delete' || NOT_CODE_DIR_RE.test(rel) || process.env.LEAN_CONTEXT_COMMENT_HOOK === '0') continue;
   const msg = commentMessage(path.resolve(cwd, name), kind, edits);
   if (msg) messages.push(msg);
 }
-if (touchedRule && process.env.LEAN_CONTEXT_INDEX_HOOK !== '0') {
+if (process.env.LEAN_CONTEXT_INDEX_HOOK !== '0') for (const root of ruleRoots) syncRuleIndex(root);
+if (messages.length) process.stdout.write(JSON.stringify({
+  hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: messages.join('\n') },
+}));
+
+function syncRuleIndex(root) {
   try {
     // 只用 Claude Code 的项目保留原状。已有索引或共享入口的项目，两端都同步。
     const read = (name) => {
       const file = path.join(root, name);
       return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     };
-    if (codex || read('AGENTS.md').includes('<!-- lean-context:rules:') || read('CLAUDE.md').trim() === '@AGENTS.md') {
-      const script = fileURLToPath(new URL('./check.mjs', import.meta.url));
-      const r = spawnSync(process.execPath, [script, '--sync-index', '--json'], { cwd: root, encoding: 'utf8' });
-      if (r.status !== 0) throw new Error(r.stderr || r.error?.message || '请运行 check.mjs --sync-index');
-      if (JSON.parse(r.stdout).changed) messages.push('[lean-context] 已同步仓库根 AGENTS.md 的规则索引。');
-    }
+    if (!codex && !read('AGENTS.md').includes('<!-- lean-context:rules:') && read('CLAUDE.md').trim() !== '@AGENTS.md') return;
+    const script = fileURLToPath(new URL('./check.mjs', import.meta.url));
+    const r = spawnSync(process.execPath, [script, '--sync-index', '--json'], { cwd: root, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr || r.error?.message || '请运行 check.mjs --sync-index');
+    if (JSON.parse(r.stdout).changed) messages.push(`[lean-context] 已同步 ${path.join(root, 'AGENTS.md')} 的规则索引。`);
   } catch (error) {
-    messages.push(`[lean-context] 规则索引同步失败：${error.message}`);
+    messages.push(`[lean-context] 规则索引同步失败（${root}）：${error.message}`);
   }
 }
-if (messages.length) process.stdout.write(JSON.stringify({
-  hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: messages.join('\n') },
-}));
 
 function commentMessage(file, kind, hunks) {
   // 统一成 \n，CRLF 文件里行号才对得上

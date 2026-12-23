@@ -31,6 +31,7 @@ test('生成全仓索引，保留包作用域、花括号和排除模式，不�
   assert.ok(content.includes('所有任务 → `.claude/rules/all.md`'));
   assert.ok(content.includes('`lib/` 内 所有任务'));
   assert.doesNotMatch(content, /正文|ignored|vendor|(?<!\r)\n/);
+  assert.match(content, /rules:start -->\r\n\r\n## [\s\S]*\r\n\r\n<!-- lean-context:rules:end/);
   assert.equal(check(t).status, 0);
   assert.equal(sync(t).changed, false);
   assert.equal(read(t), content);
@@ -123,4 +124,33 @@ test('Codex 多文件补丁同时处理注释和规则，已有注释只改一�
   assert.match(msg, /changed\.ts/);
   assert.doesNotMatch(msg, /old\.ts/);
   assert.match(msg, /已同步/);
+});
+
+test('会话在主 checkout 里改 worktree 的文件：索引写进 worktree，长注释照常提醒', () => {
+  const t = makeRepo({ 'AGENTS.md': '主\n', '.claude/rules/main.md': text, '.gitignore': '.claude/worktrees/\n' });
+  const wt = '.claude/worktrees/w';
+  const files = {
+    'AGENTS.md': '分支\n',
+    [rule]: text, 'src/new.ts': '// 一\n// 二\n// 三\n// 四\n',
+  };
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: t.repo }).status, 0);
+  git('commit', '-q', '--allow-empty', '-m', 'init');
+  git('worktree', 'add', '-q', '--detach', wt);
+  for (const [f, content] of Object.entries(files)) {
+    const file = path.join(t.repo, wt, f);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  }
+  const msg = patch(t, `*** Add File: ${wt}/${rule}\n*** Add File: ${wt}/src/new.ts`);
+  assert.match(msg, /已同步/);
+  assert.match(msg, /new\.ts 里有长注释块/);
+  assert.equal(read(t), '主\n');
+  assert.ok(fs.readFileSync(path.join(t.repo, wt, 'AGENTS.md'), 'utf8').includes(rule));
+});
+
+test('Codex 补丁里没有前导空格的空行当作空的上下文行', () => {
+  const block = '// 一\n// 二\n// 三\n// 四\n';
+  const t = makeRepo({ 'src/a.ts': `const a = 1;\n\n${block}const b = 2;\n` });
+  const added = block.trimEnd().split('\n').map((l) => `+${l}`).join('\n');
+  assert.match(patch(t, `*** Update File: src/a.ts\n@@\n const a = 1;\n\n${added}\n const b = 2;`), /长注释块/);
 });

@@ -195,7 +195,7 @@
 
 PostToolUse 处理 Claude Code 的 Write、Edit、MultiEdit 和 Codex 的 apply_patch。Codex 先在 `/hooks` 或桌面端 Hooks 设置里信任它。两项功能可分别关闭。
 
-- **规则索引**（`LEAN_CONTEXT_INDEX_HOOK=0` 关闭自动同步）。触及规则文件时，Codex 自动同步。Claude Code 仅在根已有生成标记或 `CLAUDE.md` 只写 `@AGENTS.md` 时同步。终端命令和外部编辑不触发，两个技能完成规则改动后按下节再同步一次。
+- **规则索引**（`LEAN_CONTEXT_INDEX_HOOK=0` 关闭自动同步）。触及规则文件时，Codex 自动同步。Claude Code 仅在根已有生成标记或 `CLAUDE.md` 只写 `@AGENTS.md` 时同步。同步的是被改规则所在 checkout 的索引，worktree 各管各的。终端命令和外部编辑不触发，两个技能完成规则改动后按下节再同步一次。
 
 - **comment-hook**（PostToolUse，`LEAN_CONTEXT_COMMENT_HOOK=0` 关闭）：助手新写了 4 行以上（超过注释的 3 行上限）的独立注释块时提醒它：注释只留一条结论和最多一句理由；经过、状态、数字表直接删，留给 commit 和 PR。只提醒，不阻断。
 

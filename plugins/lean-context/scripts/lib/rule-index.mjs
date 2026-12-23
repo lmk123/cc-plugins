@@ -30,9 +30,11 @@ function withIndex(text, rules, pathsFor) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = [START];
   if (rules.length) {
-    lines.push('## Codex 规则索引（自动生成）', '',
+    // 标记内侧留空行：Prettier 之类会补上，不留的话格式化后检查一直报过期
+    lines.push('', '## Codex 规则索引（自动生成）', '',
       '仅 Codex 使用。读写文件前先读所有匹配的规则。路径相对仓库根或注明的包目录，按 gitignore 语义匹配，目录包含子目录。', '');
     for (const rule of rules) lines.push(entry(rule, pathsFor(rule)));
+    lines.push('');
   }
   lines.push(END);
   const block = lines.join(eol);

@@ -15,7 +15,7 @@ export function patchFiles(command) {
       file.from = file.name;
       file.name = line.slice('*** Move to: '.length);
     } else if (line.startsWith('@@')) hunk = null;
-    else if (file.kind === 'Update' && /^[ +\-]/.test(line)) {
+    else if (file.kind === 'Update' && /^([ +\-]|$)/.test(line)) { // Codex 把空行当作空的上下文行
       if (!hunk) {
         hunk = { old: [], next: [] };
         file.edits.push(hunk);
