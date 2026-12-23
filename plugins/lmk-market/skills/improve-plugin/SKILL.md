@@ -125,5 +125,5 @@ allowed-tools:
 - 改了哪个插件的哪些文件，改动在哪（PR 链接，或原地改的文件路径）
 - 每条问题和对应的改法，各一句
 - 没改的问题各一句理由；属于项目特有的，建议记到项目哪里
-- 生效方式（Codex）：远程 PR 创建或更新后，有 `attach_pull_request` 时关联完整链接。等合并后运行 `codex plugin marketplace upgrade lmk123`，已启用的插件会一起更新，不用再 `codex plugin add`（它会写进用户配置，把只在项目里启用的插件变成对所有项目启用）。本地市场跳过刷新，用 `codex plugin add <plugin>@lmk123` 更新已启用的插件。更新后新开会话。改了 hook 或它调用的脚本的，提醒用户在 `/hooks` 或桌面端的 Hooks 设置里重新信任，信任前不会运行。禁用的不要自动启用。
+- 生效方式（Codex）：远程 PR 创建或更新后，有 `attach_pull_request` 时关联完整链接。等合并后运行 `codex plugin marketplace upgrade lmk123`，用户级和当前项目启用的插件会一起更新，不用再 `codex plugin add`。只在项目里启用的插件要在那个项目里运行这条命令；市场已在别处更新过的不会再补，改为在项目里运行 `codex plugin add <plugin>@lmk123`，再从用户配置删掉它写入的 `[plugins."<plugin>@lmk123"]`，否则会对所有项目启用。本地市场跳过刷新，用 `codex plugin add <plugin>@lmk123` 更新已启用的插件。更新后新开会话。改了 hook 或它调用的脚本的，提醒用户在 `/hooks` 或桌面端的 Hooks 设置里重新信任，信任前不会运行。禁用的不要自动启用。
 - 生效方式（Claude Code）：开了 PR 的等合并后 `claude plugin marketplace update lmk123` 并在 `/plugin` 里更新插件；本地市场里原地改的直接更新市场和插件；本地插件目录里改的，重新启动 Claude Code（照样带上 `--plugin-dir`）。当前会话里加载的还是旧版本
