@@ -23,7 +23,7 @@ allowed-tools:
 
 用户主动调用本技能就是同意推送，也同意在需要时修改 PR 标题和描述，这两步都不用再问。
 
-调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:push-pr` 时附带的文字。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。
 
 ## 1. 找到当前分支的 PR
 
@@ -34,7 +34,7 @@ gh pr view [PR 号] --json number,url,title,body,state,baseRefName,headRefName,h
 
 参数里给了 PR 号就带上；没给就不带，gh 会按当前分支去找。
 
-- 找不到 PR：告诉用户，停下，不要替用户创建 PR。本地分支名和 PR 的 head 分支名不一样、又没设 upstream 时，gh 也会找不到，这时提示用户可以用 `/devflow:push-pr <PR 号>`（Codex 用 `$devflow:push-pr <PR 号>`）指定。
+- 找不到 PR：告诉用户，停下，不要替用户创建 PR。本地分支名和 PR 的 head 分支名不一样、又没设 upstream 时，gh 也会找不到，这时提示用户可以在调用本技能时带上 PR 号来指定。
 - PR 已合并或已关闭：告诉用户，停下。
 - 工作区有未提交的改动：告诉用户这些改动不会被推送，问要不要先提交；用户说不用再继续。
 

@@ -4,30 +4,23 @@
 
 ## 安装
 
-### Codex
+先添加市场（已添加过可跳过），再安装，然后新开会话：
 
-```bash
-codex plugin marketplace add lmk123/cc-plugins
-codex plugin add devflow@lmk123
-```
+| | Claude Code | Codex |
+| --- | --- | --- |
+| 添加市场 | `claude plugin marketplace add https://github.com/lmk123/cc-plugins.git` | `codex plugin marketplace add lmk123/cc-plugins` |
+| 安装 | `claude plugin install devflow@lmk123` | `codex plugin add devflow@lmk123` |
 
-新会话里用 `$devflow:<skill>` 调用，参数紧跟技能名，例如 `$devflow:recap 最近 7 天`。只想试用时可先用只读的 `$devflow:explain`。Codex 按自己的权限设置执行命令，Claude Code 的 `allowed-tools` 不提供额外授权。
+调用时参数紧跟 skill 名，例如 `/devflow:recap 最近 7 天`，在 Codex 里是 `$devflow:recap 最近 7 天`。只想试用时可先用只读的 `explain`。执行命令时的权限确认按各自客户端的设置来，skill 里的 `allowed-tools` 只对 Claude Code 生效。
 
-### Claude Code
+## 两端的差异
 
-先添加市场（已添加过可跳过），再安装：
+流程都一样，只有这几处不同：
 
-```
-/plugin marketplace add https://github.com/lmk123/cc-plugins.git
-/plugin install devflow@lmk123
-```
-
-## 两端的使用差异
-
-- `move-to-worktree` 在 Codex 里默认建 `codex/<名字>` 和 `.worktrees/codex/<名字>`。桌面端可用时关联新工作树，后续命令指定新目录。需要新开 CLI 会话时用 `codex -C "<路径>"`。
-- `prune-claude` 在两端都默认清理 `claude` 前缀。清理 Codex 分支要明确写 `$devflow:prune-claude codex`。两端都先列清单，等你确认。
-- `recap` 和 `prune-claude` 在 Codex 中通过可用的会话工具检查本项目的 Codex 对话。没有这些工具时会说明缺少的来源。`cleanup` 只关闭本次会话开的资源。
-- `pr-review-loop` 在 Claude Code 里需要桌面应用。Codex 按[审查流程](skills/pr-review-loop/codex.md)在独立工作树里处理 PR，优先用新的审查子代理，也可用 `codex review`，都不可用时由当前会话审查并说明。合并和清理仍需你确认。
+- `move-to-worktree` 默认建的分支和目录：Claude Code 是 `claude/<名字>` 和 `.claude/worktrees/<名字>`，Codex 是 `codex/<名字>` 和 `.worktrees/codex/<名字>`。
+- `prune-claude` 在两端都默认清理 `claude` 前缀，清理 Codex 的分支要在参数里写 `codex`。
+- `recap` 和 `prune-claude` 只看得到当前客户端的会话。没有会话工具时会说明缺少的来源。
+- `pr-review-loop` 在 Claude Code 里需要桌面应用，做任务和每轮审查都开新的子会话。Codex 由当前会话在独立工作树里做任务和修复，每轮审查用新的审查子代理或 `codex review`，都不可用时由当前会话审查并说明。
 
 ## Skills
 
@@ -35,7 +28,7 @@ codex plugin add devflow@lmk123
 | --- | --- | --- |
 | `/devflow:push-pr` | `$devflow:push-pr` | 把当前分支推送到它所属 PR 的远程分支，再检查 PR 标题和描述是否还符合整个 PR 的改动，过时就直接改写 |
 | `/devflow:push-base [分支]` | `$devflow:push-base [分支]` | 不开 PR，把当前改动（含未提交的）提交并直接推到远程的 base 分支，默认取远程默认分支（通常是 `main`）；当前不在 base 分支上就直接停下；远程有新提交时，要推的提交里没有 merge 提交就自动 rebase，否则先问；绝不强推 |
-| `/devflow:move-to-worktree [名字]` | `$devflow:move-to-worktree [名字]` | 从当前提交新建 worktree（Claude Code 默认用 `.claude/worktrees/<名字>` 和 `claude/<名字>`，名字不给就按改动起），把未提交的改动（暂存区、未暂存、未跟踪文件，暂存状态照旧）搬过去，原 checkout 恢复干净，在新 worktree 接着做；按 `.worktreeinclude` 复制 `.env` 这类被忽略的文件；已提交、没推送的提交不搬，新分支本来就带着，原分支不动；当前在默认分支以外的分支上时，不新建分支，把这个分支连同改动一起搬进 worktree（目录名取分支名），原 checkout 切回默认分支 |
+| `/devflow:move-to-worktree [名字]` | `$devflow:move-to-worktree [名字]` | 从当前提交新建 worktree（名字不给就按改动起），把未提交的改动（暂存区、未暂存、未跟踪文件，暂存状态照旧）搬过去，原 checkout 恢复干净，在新 worktree 接着做；按 `.worktreeinclude` 复制 `.env` 这类被忽略的文件；已提交、没推送的提交不搬，新分支本来就带着，原分支不动；当前在默认分支以外的分支上时，不新建分支，把这个分支连同改动一起搬进 worktree（目录名取分支名），原 checkout 切回默认分支 |
 | `/devflow:pr-review-loop <任务 \| issue / PR>` | `$devflow:pr-review-loop <任务 \| issue / PR>` | 按计划做任务并开 PR（支持 issue 编号或链接），或接手同仓库的 open PR。每轮审查后分级、修复、推送并同步标题和描述，最多自动三轮，只有修了会导致错误行为的 bug 且不需要换方案时才继续。总结列出接受的风险、收敛情况和建议，可以加轮或要求修改。确认后合并并清理，默认包括接手的 PR 远程分支，曾当过其他 PR 的 base 或有新提交时保留。最后尝试快进本地 base 分支。详见[完整流程](skills/pr-review-loop/SKILL.md) |
 | `/devflow:release` | `$devflow:release` | 对比 monorepo 的 `main` 和 `production` 分支，列出要发布的 app、顺序和方式；你确认后合并进 `production`、按顺序部署，并确保本地 `production` 与远程一致 |
 | `/devflow:upgrade-deps` | `$devflow:upgrade-deps` | 把 pnpm 项目里 `package.json` 的依赖全部升到最新版本；全局 pnpm（官方安装脚本装的）用 `pnpm self-update` 升级，项目里钉的 pnpm 版本（`packageManager` 等）一起改；依赖要用浏览器的（Playwright、Puppeteer、Extension.js 等），把浏览器也升到最新；最后跑类型检查、lint、测试、构建验证，改动留在工作区不提交 |
@@ -66,4 +59,4 @@ policy:
   allow_implicit_invocation: false
 ```
 
-两处开关分别控制 Claude Code 和 Codex 的自动调用，都要保留。正文中保留 Claude Code 的 `$ARGUMENTS`，同时说明 Codex 取用户调用时附带的文字。加完更新上面的表格，并把 `plugin.json` 和根目录 `marketplace.json` 里的版本号一起升级。
+两处开关分别控制 Claude Code 和 Codex 的自动调用，都要保留。接受参数的，正文里写一句「调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）」。流程只写一套，两端的命令、工具、路径不同时就地标出来。加完更新上面的表格，并把 `plugin.json` 和根目录 `marketplace.json` 里的版本号一起升级。

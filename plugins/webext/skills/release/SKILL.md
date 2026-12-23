@@ -31,20 +31,20 @@ allowed-tools:
 
 整个流程分两段：仓库内（版本号、检查、打包、tag、GitHub release），以及 Chrome 网上应用店开发者后台（上传、更新详情、提交审核、下载签名的 crx）。
 
-调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次主动调用 `$webext:release` 时附带的文字。写了版本号就用它；写了只做其中一段的（例如只提交商店），跳过另一段。说了不打 tag 的，第 2 段第 5 步只提交、推送（开 PR 的照样开 PR），第 6 步的 GitHub release 和后面附 crx、改 release notes 的步骤都跳过：`gh release create` 遇到不存在的 tag 会直接在远程建一个。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。写了版本号就用它；写了只做其中一段的（例如只提交商店），跳过另一段。说了不打 tag 的，第 2 段第 5 步只提交、推送（开 PR 的照样开 PR），第 6 步的 GitHub release 和后面附 crx、改 release notes 的步骤都跳过：`gh release create` 遇到不存在的 tag 会直接在远程建一个。
 
 只做商店那段时也跳过第 1 段，不问版本号：要提交的就是 manifest 里现在的版本。先用 `git describe --exact-match --tags` 确认 HEAD 正是这个版本的 tag、`git status` 确认工作区干净（第 0 段起草、改过或删掉的发布相关文件除外），再照配置重新打包（第 2 段第 3 步），用 `unzip -p <zip> manifest.json | grep '"version"'` 核对是这个版本号。不要直接用已有的 zip：平时开发跑打包命令也会生成同样版本号的 zip，里面可能带着 tag 之后的改动。HEAD 不在这个 tag 上的停下问用户，不要把 tag 之后的改动当成这个版本打包提交。
 
-在 Codex 中，下文的 `/webext:store-assets` 指 `$webext:store-assets`，scratchpad 用仓库外的临时目录。检查命令等到成功退出才继续。按当前权限设置执行，Claude Code 的 `allowed-tools` 不提供授权。推送、发布、上传或提交前，用户尚未明确同意的操作先征求确认。
+下文的「临时目录」用会话的 scratchpad，没有就用仓库外的临时目录。推送、发布、上传、提交审核前要有用户同意：Claude Code 靠执行时弹出的权限确认，不另外问。Codex 按当前权限设置执行，用户还没明确同意的先问。
 
 ## 0. 读项目配置
 
 项目特有的信息（版本号所在文件、检查和打包命令、商品 ID、各语言的说明和截图、隐私权答案……）记在项目根目录的 `.claude/webext-release.md`，以它为准；下文说「照配置」的地方都指它。
 
-- 没有这个文件（第一次在这个项目里用），文件里还留着模板的 `<…>` 占位（`/webext:store-assets` 只填商店材料那几项），或者记了说明文件、隐私权答案却没有「商店材料目录」（旧版模板没有这一项）：照模板起草或补全。Claude Code 读 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md`，Codex 从本 SKILL.md 所在目录读 [同一模板](../../references/release-config.md)。
+- 没有这个文件（第一次在这个项目里用），文件里还留着模板的 `<…>` 占位（`store-assets` 技能只填商店材料那几项），或者记了说明文件、隐私权答案却没有「商店材料目录」（旧版模板没有这一项）：照模板起草或补全。模板是 `${CLAUDE_PLUGIN_ROOT}/references/release-config.md`（变量没被替换成实际路径时，用本 `SKILL.md` 所在目录向上两级的绝对路径代替）。
   - 能从仓库里查到的自己填：`git grep -n '"version"' -- ':!*package-lock.json'` 找版本号所在文件（package-lock.json 里每个依赖都有 version，要排除掉），`package.json` 的 `scripts` 和 AGENTS.md、CLAUDE.md 里的检查、打包命令，`git tag --list` 和 `gh release list` 看过去的 tag 和 release 怎么写，仓库里已有的商店文案、截图和隐私权答案，以及它们所在的目录（商店材料目录）。
   - 项目里已有别的发布说明（项目自己的 release skill、AGENTS.md 或 CLAUDE.md 里的发布一节）：从那里搬，搬完问用户要不要删掉原来那份，避免两份不一致。
-  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `/webext:store-assets` 生成。发布者 ID 和商品 ID 可以先空着，等第 3 段「打开专用 profile」第 6 步打开后台时再定、写回配置。
+  - 查不到的（发版提交直接推到默认分支还是开 PR、隐私权答案在哪）列出来问用户。仓库里没有商店说明、截图或隐私权答案的，告诉用户可以先用 `store-assets` 技能生成。发布者 ID 和商品 ID 可以先空着，等第 3 段「打开专用 profile」第 6 步打开后台时再定、写回配置。
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
 - 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。写的不是共用的那个目录的，告诉用户原来的目录以后不用了，第一次要在共用 profile 里重新登录。
@@ -59,13 +59,13 @@ allowed-tools:
 ## 2. 仓库内
 
 1. **版本号**：照配置把列出的文件一起改（manifest 里有 `version_name` 的也改，下面的 grep 查不到它），再用 `git grep -n '"version"' -- ':!*package-lock.json'` 核对没有漏的。有 package-lock.json 的，根包的版本也跟着改，顶层的 `version` 和 `packages[""].version` 两处都要改。
-2. **检查**：跑配置里的检查命令，要跑两分钟以上的放后台。有失败就停下告诉用户，不带着失败往下发。
+2. **检查**：跑配置里的检查命令，要跑两分钟以上的放后台，等它结束、确认成功退出再继续。有失败就停下告诉用户，不带着失败往下发。
 3. **打包**：先删掉上一次的商店图片输出目录（防止旧截图混进来），再跑配置里的打包命令；商店图片另有生成命令的，接着跑它。
    - `unzip -l <zip>` 确认 `manifest.json` 在 zip 根目录，`unzip -p <zip> manifest.json | grep '"version"'` 确认是新版本号。
-   - 同一份 `unzip -l` 里也不能有配置里「商店材料目录」下的文件。zip 里的路径从被打包的目录算起，例如材料目录 `extension/store/` 在打包 `extension/` 时是 zip 里的 `store/…`。有的话停下告诉用户：它们会随包传到商店，补救办法见 `/webext:store-assets` 第 0 段「材料放哪」（把材料目录挪到被打包的目录外面，或在打包命令里排除它）。照用户定的改好后重新打包，再从这一步查起。
+   - 同一份 `unzip -l` 里也不能有配置里「商店材料目录」下的文件。zip 里的路径从被打包的目录算起，例如材料目录 `extension/store/` 在打包 `extension/` 时是 zip 里的 `store/…`。有的话停下告诉用户：它们会随包传到商店，补救办法见 `store-assets` 技能第 0 段「材料放哪」（把材料目录挪到被打包的目录外面，或在打包命令里排除它）。照用户定的改好后重新打包，再从这一步查起。
 4. **其他浏览器的包**（配置里有的）：照配置打包，作为 release 附件。
 5. **提交、打 tag、推送**：照配置的提交信息和 tag 格式提交，`git tag -a <tag> -m "<tag 说明>"`，再 `git push --atomic <远程> <分支> <tag>`（分支被拒时 tag 也不推上去）；被拒（多半是本地默认分支落后于远程）就停下告诉用户，不要强推：tag 还只在本地，可以 `git tag -d <tag>` 删掉，更新分支后从第 1 段重来。配置写的是开 PR 的，从默认分支切一个新分支提交、推送并开 PR。等用户合并后切回默认分支、`git pull --ff-only`（只 fetch 的话本地默认分支还停在发版前），在合并进来的那个提交上打 tag，再 `git push <远程> <tag>`。合并前默认分支又多了别的提交时，tag 会比已打好的包多出那些改动，自用仓库罕见，有意不再重新打包。
-6. **GitHub release**（项目用 GitHub release 的）：先在 scratchpad 里写好 release notes，再 `gh release create <tag> --title "<标题>" --notes-file <notes> <附件>`。格式照配置，配置没写就照上一个 release（`gh release view <上一个 tag>`）。
+6. **GitHub release**（项目用 GitHub release 的）：先在临时目录里写好 release notes，再 `gh release create <tag> --title "<标题>" --notes-file <notes> <附件>`。格式照配置，配置没写就照上一个 release（`gh release view <上一个 tag>`）。
    - 新增权限要专门说明：更新时浏览器会要求用户确认新权限。
    - 写上商店链接 `https://chromewebstore.google.com/detail/<商品 ID>`。这时还没提交审核，先不写「正在审核」，第 3 段提交成功后在第 4 段补上。
 
@@ -75,10 +75,11 @@ allowed-tools:
 
 后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具。
 
-1. 选定 MCP 服务器。优先用插件自带的 `chrome-webstore`，它连 `http://127.0.0.1:9222`。按客户端找工具，选定后全程只用同一台服务器。
-   - **Codex**：在当前会话的 MCP 工具里按服务器和操作名查找（如 `chrome-webstore` 的 `list_pages`），使用实际暴露的工具名。用 `codex mcp get chrome-webstore --json` 核对启用状态和 `transport.args`。同名配置可能来自项目，仍须核对以下连接条件。插件这份不可用时，用 `codex mcp list --json` 找其他已启用的 chrome-devtools-mcp，确认本会话也能调用。只看服务器名、命令和参数，不输出环境变量。不用 Claude 的 ToolSearch 或 `claude mcp`。
-   - **Claude Code**：在 `/mcp` 里叫 `plugin:webext:chrome-webstore`，工具名是 `mcp__plugin_webext_chrome-webstore__<工具>`。会话刚开始时服务器可能还在连接，先用 ToolSearch 搜 `mcp__plugin_webext_chrome-webstore__list_pages` 等它连上。一直等不到的（关掉了、连不上、被当成重复），用 `claude mcp list`、`claude mcp get <服务器名>` 找其他 chrome-devtools-mcp，工具名是 `mcp__<服务器名>__<工具>`，同样先用 ToolSearch 等它连上。
-   - **两端都要核对连接**：
+1. 选定 MCP 服务器。优先用插件自带的 `chrome-webstore`，它连 `http://127.0.0.1:9222`；它用不了（关掉了、连不上、被当成重复）再找其他已启用的 chrome-devtools-mcp，确认本会话能调用它的工具。选定后全程只用同一台服务器。
+   - 怎么找工具、怎么查服务器的参数：
+     - Claude Code：插件这份在 `/mcp` 里叫 `plugin:webext:chrome-webstore`，工具名是 `mcp__plugin_webext_chrome-webstore__<工具>`；其他服务器用 `claude mcp list`、`claude mcp get <服务器名>` 查，工具名是 `mcp__<服务器名>__<工具>`。会话刚开始时服务器可能还在连接，先用 ToolSearch 搜它的 `list_pages` 工具等它连上，一直等不到才算用不了。
+     - Codex：在当前会话的 MCP 工具里按服务器和操作名查找（如 `chrome-webstore` 的 `list_pages`），用实际暴露的工具名。启用状态和参数（`transport.args`）用 `codex mcp get chrome-webstore --json`、`codex mcp list --json` 查，只看服务器名、命令和参数，不输出环境变量。`chrome-webstore` 这个名字可能来自项目自己的配置，照样核对下面的连接条件。
+   - 核对连接参数：
      - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
      - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
    - 一个能用的都没有：在第 0 段停下，不提交、不打 tag，已起草的配置留到下次。Claude Code 提示在 `/mcp` 里打开 `plugin:webext:chrome-webstore`，Codex 提示检查 webext 插件和 `chrome-webstore` 的启动错误，修好后新开会话再调用。
@@ -107,7 +108,7 @@ allowed-tools:
 - 按钮多数是 `div[role=button]`，不是 `<button>`。用 JS 点击时，先派发 `mousedown`、`mouseup` 再调 `.click()`，否则不起作用。用 `click` 点 snapshot 里的 uid 总是可靠的。
 - 大段文字用 `fill` 填写，再用 `evaluate_script` 读 `textarea.value.length` 和结尾核对。
 - 每改完一页（以及切换语言之前），都点“保存草稿”。看 `[aria-live]` 里出现“已成功保存内容”，或者等“保存草稿”按钮变灰。
-- `take_snapshot`、`evaluate_script` 的 `filePath` 只能写在当前工作目录（仓库）里，写到 scratchpad 等外面的目录会被拒绝。写到被 gitignore 的构建输出目录下，用完删掉。
+- `take_snapshot`、`evaluate_script` 的 `filePath` 只能写在当前工作目录（仓库）里，写到外面的目录（比如临时目录）会被拒绝。写到被 gitignore 的构建输出目录下，用完删掉。
 
 ### 步骤
 

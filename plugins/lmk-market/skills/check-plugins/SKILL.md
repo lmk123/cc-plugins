@@ -1,6 +1,6 @@
 ---
 name: check-plugins
-description: 检查这台电脑上 lmk123 市场的插件装好没有：补装 Claude Code 命令行、添加或更新市场、装好用户级的 devflow、lmk-market 和 cvox，整理当前项目的插件设置，给本机各项目补装设置里启用的本市场插件，并把已装的插件更新到最新版本
+description: 检查这台电脑上 lmk123 市场的插件装好没有：确认命令行可用、添加或更新市场、装好常用的 devflow、lmk-market 和 cvox，补装设置里启用了但没装上的插件，并把已装的插件更新到最新版本
 disable-model-invocation: true
 allowed-tools:
   - Bash(claude --version)
@@ -33,73 +33,63 @@ allowed-tools:
 
 # 换环境后检查插件
 
-换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。无论用户主动调用还是在新电脑上让你直接读原文，都只走当前客户端对应的一节。用户要求只检查时只读并列出待办。
+换了电脑或重装后，在项目目录里检查 lmk123 市场（lmk123/cc-plugins）的插件装好没有。用户主动调用本技能，或者在新电脑上让你直接读本文件，都按下面七步做，没标客户端的两端都做。
 
-## Codex
+- 只管当前客户端：不运行另一个客户端的命令，也不读写它的配置和缓存。
+- 写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 7 步一起汇报。
+- 单个插件安装或更新失败的，记下报错，继续做其余的，最后告诉用户。
+- 用户要求只检查时只运行查询命令，列出待办，不安装、不更新、不改设置。
 
-在 Codex 中调用 `$lmk-market:check-plugins` 或直接读取本文件时，只管理 Codex，不运行 `claude`，不读写 Claude 的配置和缓存。
+两端的命令对应如下，下文提到这些用途时照这张表运行：
 
-1. 用 `codex --version`、`codex plugin --help` 确认 CLI 有 `add`、`list`、`marketplace`。找不到时先检查桌面端是否带有可用的 CLI。仍不可用就说明缺少的能力和安装或升级方法，停下。
-2. 用 `codex plugin marketplace list --json` 查 `marketplaces` 中的 `lmk123`。已存在时先运行 `codex plugin list --marketplace lmk123 --available --json`，记下 `installed` 的插件名、版本和启用状态。以市场的 `marketplaceSource` 判定来源：
-   - 没有 lmk123 市场时运行 `codex plugin marketplace add lmk123/cc-plugins`。
-   - Git 来源指向 lmk123/cc-plugins 时运行 `codex plugin marketplace upgrade lmk123 --json`，保留原来的 ref。检查返回的 `errors`。
-   - 本地目录直接用当前 checkout，不 pull、不改源码。来源不明、指向其他仓库或本地清单的插件仓库对不上时，先告诉用户并确认来源，不删市场重加。
-   - 添加或刷新失败就汇报，别用过期快照继续安装。只检查时不添加、不刷新。
-3. 再查市场和插件列表。市场 `root` 下的 `.claude-plugin/marketplace.json` 是共用清单，按它的版本和 `installed` 的实际版本比对。列表的 `enabled` 已经算上当前项目的配置。`available` 是未安装项：`enabled: true` 的是启用了但没装上，`enabled: false` 不代表用户禁用了插件。
-   - 常用的 `devflow`、`lmk-market`、`cvox` 缺失就补装。其他插件只处理已装的、启用了但没装上的和用户点名的。不要照搬 Claude 的 scope，不改项目配置。
-   - 保留用户或项目显式设置的 `enabled = false`。配置文件里只看相关的 `[plugins."<插件>@lmk123"]` 项，用户配置在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）。已装但禁用、被策略限制的只汇报，别用 add 重新启用。
-   - 对缺失项和已启用但落后于市场的插件逐个运行 `codex plugin add <插件>@lmk123 --json`。它会把用户配置里该插件的 `enabled` 写成 `true`，对所有项目启用，所以运行前先记下用户配置里的这一项。列表里 `enabled: true`、用户配置里却没有 `enabled = true` 的，是只在当前项目启用的插件：装完立刻把这一项恢复原样，原来没有的删掉，原来是 `false` 的改回 `false`。不先卸载，不把更高版本降回去。单项失败记下原因，继续其余项。
-4. 用 `codex plugin list --marketplace lmk123 --json` 核对结果。汇报来源、版本变化、禁用和失败项。安装或更新后提醒新开会话。其中有带 hook 的插件（cvox、lean-context）时，提醒用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任，更新改了脚本也要重新信任，信任前 hook 不会运行。不要替用户信任 hook。**到此结束**。
+| 用途 | Claude Code | Codex |
+| --- | --- | --- |
+| 查市场 | `claude plugin marketplace list --json` | `codex plugin marketplace list --json` |
+| 添加市场 | `claude plugin marketplace add https://github.com/lmk123/cc-plugins.git` | `codex plugin marketplace add lmk123/cc-plugins` |
+| 更新市场 | `claude plugin marketplace update lmk123` | `codex plugin marketplace upgrade lmk123 --json` |
+| 查插件 | `claude plugin list --json` | `codex plugin list --marketplace lmk123 --available --json` |
+| 安装插件 | `claude plugin install <插件>@lmk123 --scope <scope>` | `codex plugin add <插件>@lmk123 --json` |
+| 更新插件 | `claude plugin update <插件>@lmk123 --scope <scope>` | 同「安装插件」 |
 
-## Claude Code
+## 1. 确认命令行可用
 
-在 Claude Code 中用 `/lmk-market:check-plugins` 或直接读取本文件时，按下面七步执行。
+桌面应用里用时可能还没装命令行，先看有没有、支不支持 `plugin` 子命令：
 
-下面写了「不用问」的操作直接做；写了「先问用户」的，问了得到同意再做；写了「最后告诉用户」的，不要自己处理，留到第 7 步一起汇报。
+- Claude Code：`claude --version`。没装就用官方安装方式装上，不用问用户：
 
-## 1. 确认装了 Claude Code 命令行
+  ```bash
+  curl -fsSL https://claude.ai/install.sh | bash
+  ```
 
-```bash
-claude --version
-```
-
-在 Claude Desktop 里用时可能还没装命令行。没装就用官方安装方式装上，不用问用户：
-
-```bash
-curl -fsSL https://claude.ai/install.sh | bash
-```
-
-装完当前终端找不到 `claude` 的话，后面的命令改用安装输出里给的完整路径（一般是 `~/.local/bin/claude`）。
-
-已经装了但版本太旧的话，后面的 `claude plugin` 命令会报不认识子命令或参数（比如 `--json`）：先运行 `claude update` 升到最新，再继续，不用问用户。
+  装完当前终端找不到 `claude` 的话，后面的命令改用安装输出里给的完整路径（一般是 `~/.local/bin/claude`）。已经装了但版本太旧的话，后面的 `claude plugin` 命令会报不认识子命令或参数（比如 `--json`）：先运行 `claude update` 升到最新，再继续，不用问用户。
+- Codex：`codex --version`、`codex plugin --help`，要有 `add`、`list`、`marketplace`。找不到时先检查桌面端是否带有可用的命令行。仍不可用就说明缺少的能力和安装或升级方法，停下。
 
 ## 2. 添加或更新市场
 
-```bash
-claude plugin marketplace list --json
-```
+查市场。没有 lmk123 就添加；已经有的，先查一次插件，记下本市场各插件的版本和启用状态（Codex 更新市场时会连带更新插件，之后就看不到原来的版本了），再按来源处理：
 
-- 没有 lmk123：
+- 来源是 lmk123/cc-plugins 的 Git 仓库：更新市场。Codex 保留原来的 ref，并检查返回的 `errors`。
+- Claude Code 里来源不是上表那个 git URL（比如 github 源）：照样更新，最后告诉用户。
+- Codex 以市场的 `marketplaceSource` 判定来源。是本地目录的，直接用当前 checkout，不更新、不 pull、不改源码；来源不明、指向其他仓库、或本地清单的插件仓库对不上的，先告诉用户并确认来源。
 
-  ```bash
-  claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
-  ```
+不管哪种都不要自己删了重加：Claude Code 删市场会连带卸载它的插件。
 
-- 有 lmk123：
+添加或更新失败的，最后连同报错告诉用户。Claude Code 照常往下做，只跳过第 6 步；Codex 到此停下汇报，不用过期的快照继续安装。
 
-  ```bash
-  claude plugin marketplace update lmk123
-  ```
+## 3. 装好常用的 devflow、lmk-market 和 cvox
 
-- 已有的 lmk123 来源不是这个 git URL（比如 github 源）：照样运行上面的 `update`，最后告诉用户，不要自己删了重加（删市场会连带卸载它的插件）。
+这三个没装的不用问用户，直接装上。先重新查一次插件，再按客户端做。
 
-## 3. 用户级装好 devflow、lmk-market 和 cvox
+### Codex
 
-```bash
-claude plugin list --json
-```
+Codex 没有安装 scope，不改项目配置。列表的 `enabled` 已经算上当前项目的配置；`available` 是未安装项，其中 `enabled: true` 的是启用了但没装上，`enabled: false` 不代表用户禁用了插件。
 
-再确定当前项目的根目录，记作 `<项目根>`：
+- 缺哪个装哪个，配置里显式写了 `enabled = false` 的不装，只汇报。已装但禁用、被策略限制的只汇报：保留用户或项目显式设置的 `enabled = false`，不要用安装命令重新启用。
+- **安装命令会把用户配置里该插件的 `enabled` 写成 `true`，对所有项目启用**，第 5、6 步也一样。所以每次运行前，先记下用户配置（`$CODEX_HOME/config.toml`，默认 `~/.codex/config.toml`）里的 `[plugins."<插件>@lmk123"]` 这一项，只看相关的项。列表里 `enabled: true`、用户配置里却没有 `enabled = true` 的，是只在当前项目启用的插件：装完立刻把这一项恢复原样，原来没有的删掉，原来是 `false` 的改回 `false`。
+
+### Claude Code
+
+先确定当前项目的根目录，记作 `<项目根>`：
 
 ```bash
 git rev-parse --path-format=absolute --git-common-dir
@@ -125,7 +115,7 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
 
 当前目录是用户主目录（`~`）的话不卸，最后告诉用户这些 project / local 级记录没卸：这里的 `.claude/settings.json` 就是用户级设置，卸 project 级会把用户级的启用条目一起删掉。用户级没装好或没启用的插件，先不卸它的项目级、local 级记录；卸载失败的连同报错最后告诉用户。
 
-## 4. 整理当前项目的插件设置
+## 4. 整理当前项目的插件设置（仅 Claude Code）
 
 当前目录是用户主目录（`~`）的话，这里的 `.claude/settings.json` 就是用户级设置，不是项目设置：跳过这一步，最后告诉用户到项目目录里再运行一次。
 
@@ -141,11 +131,17 @@ claude plugin uninstall <插件>@lmk123 --scope <scope>
   - 处理完上面几条后 `.claude/settings.json` 的 enabledPlugins 里还有值为 true 的 `@lmk123` 插件（比如 lean-context、webext）但没有这一项，就补上，不然别的电脑打开项目不会提示安装。
   - 处理完上面几条后 `.claude/settings.json` 的 enabledPlugins 里已经没有值为 true 的 `@lmk123` 插件的话，问用户要不要删掉 extraKnownMarketplaces.lmk123（留着的话别的电脑打开项目仍会提示添加市场，却没有插件可装）。当前目录不是 `<项目根>` 的先不问，最后告诉用户到 `<项目根>` 里再运行一次本 skill 时再决定。
 
-## 5. 给本机各项目补装设置里启用的插件
+## 5. 补装启用了但没装上的插件
 
-项目设置里启用了、本机还没装的 `@lmk123` 插件都装上，不用问用户；设置里没写的插件不管，也不要问要不要装。
+设置里启用了、本机还没装的 `@lmk123` 插件都装上，不用问用户；设置里没启用的插件不管，也不要问要不要装。
 
-先列出要看的项目：`<项目根>`，加上 Claude Code 在本机打开过的目录：
+### Codex
+
+第 3 步的列表里未安装、`enabled: true` 的就是，用户点名要装的也算，照第 3 步的办法装上并恢复用户配置。列表只反映当前项目，其他项目要到那个项目里再运行一次。
+
+### Claude Code
+
+看本机各个项目，不只是当前项目。先列出要看的项目：`<项目根>`，加上 Claude Code 在本机打开过的目录：
 
 ```bash
 jq -r '.projects | keys[]' ~/.claude.json
@@ -169,32 +165,42 @@ cd "<项目>" && claude plugin install <插件>@lmk123 --scope <scope>
 
 ## 6. 把已装的插件更新到最新版本
 
-第 2 步市场没能添加或更新成功的话，跳过这一步，最后告诉用户（`claude plugin update` 从本机的市场副本取最新版，市场没更新就取不到新版本）。
+更新从本机的市场副本取最新版：第 2 步市场没能添加或更新成功的话，跳过这一步，最后告诉用户。
 
-重新运行一次：
-
-```bash
-claude plugin list --json
-```
-
-从中挑出下面这些 `@lmk123` 插件这次没有新装的记录：
+重新查一次插件，挑出这次没有新装的 `@lmk123` 插件来更新，不用问用户：
 
 - devflow、lmk-market、cvox
-- 其他 `@lmk123` 插件（比如 lean-context、webext）：不是每台电脑、每个项目都装，有符合下面条件的记录才更新；没有就不管，汇报里也不要提（第 5 步补装失败的除外）
+- 其他 `@lmk123` 插件（比如 lean-context、webext）：不是每台电脑、每个项目都装，装了的才更新；没有就不管，汇报里也不要提（第 5 步补装失败的除外）
 
-两类都只挑：
+### Codex
+
+拿列表里 `installed` 的实际版本，和市场 `root` 下 `.claude-plugin/marketplace.json` 里的版本比。只更新已启用、版本落后的，照第 3 步的办法运行安装命令并恢复用户配置。不先卸载，不把更高的版本降回去。
+
+### Claude Code
+
+只挑下面两种记录：
 
 - scope 为 user 的
 - 当前项目的记录（见第 3 步）；其他项目的记录不管
 
-每条运行下面的命令，`--scope` 填这条记录自己的 scope，不用问用户，当前目录不是 `<项目根>` 也照常运行；已经是最新版的会直接提示不用更新。project、local 级更新成功的输出里写着更新的是哪个目录的记录，不是 `<项目根>` 的（当前目录自己也有这个插件的记录时会这样），最后告诉用户到 `<项目根>` 里再运行一次本 skill：
+每条运行下面的命令，`--scope` 填这条记录自己的 scope，当前目录不是 `<项目根>` 也照常运行；已经是最新版的会直接提示不用更新。project、local 级更新成功的输出里写着更新的是哪个目录的记录，不是 `<项目根>` 的（当前目录自己也有这个插件的记录时会这样），最后告诉用户到 `<项目根>` 里再运行一次本 skill：
 
 ```bash
 claude plugin update <插件>@lmk123 --scope <scope>
 ```
 
-更新前的版本号取这次 list 里的 `version`，全部更新完再运行一次 `claude plugin list --json` 取更新后的版本号，留给第 7 步汇报。更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认（scope 为 project 或 local 的，要先 `cd` 到 `<项目根>` 再运行，汇报里写出这个目录）；其他原因更新失败的，最后连同报错告诉用户。
+更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认（scope 为 project 或 local 的，要先 `cd` 到 `<项目根>` 再运行，汇报里写出这个目录）。
 
 ## 7. 汇报
 
-列出 devflow、lmk-market、cvox 各自的状态和版本号（更新了的写出从哪个版本升到哪个版本），第 6 步挑出来的其他插件也同样列出（第 6 步跳过了的，照它的条件从第 3 步的 list 里挑；没装的其他插件不要提），第 5 步给哪些项目补装了哪些插件、什么 scope（补装失败的连同项目路径和报错汇报），再写卸掉了当前项目哪些 scope 的 devflow / lmk-market / cvox、你改了什么，以及前面说要最后告诉用户的情况。装了、启用了或更新了插件的话，提醒用户运行 `/reload-plugins` 或重启 Claude Code 才会生效。
+再查一次插件，核对结果并取最后的版本号，然后列出：
+
+- devflow、lmk-market、cvox 各自的状态和版本号，更新了的写出从哪个版本升到哪个版本（和第 2 步记下的比；第 2 步没记的，和第 3 步查到的比）
+- 第 6 步挑出来的其他插件也同样列出（第 6 步跳过了的，照它的条件从第 3 步查到的里面挑；没装的其他插件不要提）
+- 第 5 步补装了哪些插件，补装失败的连同报错。Claude Code 还要写给哪个项目装的、什么 scope
+- 市场的来源、禁用的插件、你改了什么（Claude Code 包括卸掉了当前项目哪些 scope 的 devflow / lmk-market / cvox），以及前面说要最后告诉用户的情况
+
+装了、启用了或更新了插件的话，提醒用户怎么生效：
+
+- Claude Code：运行 `/reload-plugins` 或重启。
+- Codex：新开会话。其中有带 hook 的插件（cvox、lean-context）时，提醒用户在 `/hooks` 或桌面端的 Hooks 设置中检查并信任，更新改了脚本也要重新信任，信任前 hook 不会运行。不要替用户信任 hook。

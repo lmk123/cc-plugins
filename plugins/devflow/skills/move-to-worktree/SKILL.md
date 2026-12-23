@@ -25,7 +25,7 @@ allowed-tools:
 
 用户主动调用本技能就是同意新建 worktree 和分支（分支模式下是把原 checkout 切回默认分支）、搬走改动、切换会话，这些都不用再问。
 
-调用参数可以为空。Claude Code 取 `$ARGUMENTS`，Codex 取用户本次调用 `$devflow:move-to-worktree` 时附带的文字。写了名字的，带 `/` 的当完整分支名，目录名用把 `/` 换成 `-` 的结果；不带 `/` 的当 `<name>`；分支模式下名字只用作目录名，分支不变。写了要新建分支的，不走分支模式。写了只搬哪些文件的，第 1 步的清单、第 4 步的 stash、第 7 步的对照都只算这些路径，其余改动留在原处（分支模式下它们会跟着原 checkout 切到默认分支，切不过去时 `git switch` 会拒绝）。写了别的要求，照着做。
+调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。写了名字的，带 `/` 的当完整分支名，目录名用把 `/` 换成 `-` 的结果；不带 `/` 的当 `<name>`；分支模式下名字只用作目录名，分支不变。写了要新建分支的，不走分支模式。写了只搬哪些文件的，第 1 步的清单、第 4 步的 stash、第 7 步的对照都只算这些路径，其余改动留在原处（分支模式下它们会跟着原 checkout 切到默认分支，切不过去时 `git switch` 会拒绝）。写了别的要求，照着做。
 
 ## 1. 摸清现状
 
@@ -48,19 +48,25 @@ git worktree list --porcelain
 
 ## 2. 定名字，建 worktree
 
-参数没给名字时，看 `git diff --stat`、`git diff --cached --stat` 和未跟踪文件，按改动的内容起一个简短的英文 kebab-case 名字（比如 `fix-login-redirect`），记作 `<name>`。分支模式下改用分支名：去掉开头的 `claude/`（Codex 中去掉 `codex/`），其余的 `/` 换成 `-`（`claude/fix-login` 是 `fix-login`，`feat/a` 是 `feat-a`）。
+参数没给名字时，看 `git diff --stat`、`git diff --cached --stat` 和未跟踪文件，按改动的内容起一个简短的英文 kebab-case 名字（比如 `fix-login-redirect`），记作 `<name>`。分支模式下改用分支名：去掉开头的 `<前缀>`，其余的 `/` 换成 `-`（`<前缀>fix-login` 是 `fix-login`，`feat/a` 是 `feat-a`）。
 
-- 分支 `<branch>`：分支模式下就是当前分支；否则参数给了完整分支名就用它，没给时 Claude Code 用 `claude/<name>`，Codex 用 `codex/<name>`
-- 路径 `<path>`：Claude Code 用 `<main>/.claude/worktrees/<name>`，Codex 用 `<main>/.worktrees/codex/<name>`。下面的忽略检查和写入都用对应的相对目录
+默认的分支前缀和目录跟着当前客户端走：
 
-在主 checkout 根目录检查（只跑当前平台那条）：
+| | `<前缀>` | `<目录>` |
+| --- | --- | --- |
+| Claude Code | `claude/` | `.claude/worktrees/` |
+| Codex | `codex/` | `.worktrees/codex/` |
+
+- 分支 `<branch>`：分支模式下就是当前分支；否则参数给了完整分支名就用它，没给就用 `<前缀><name>`
+- 路径 `<path>`：`<main>/<目录><name>`
+
+在主 checkout 根目录检查：
 
 ```bash
-git check-ignore -q .claude/worktrees/  # Claude Code
-git check-ignore -q .worktrees/codex/   # Codex
+git check-ignore -q <目录>
 ```
 
-退出码不是 0（没被忽略）时，把上面检查的目录（含末尾的 `/`）作为单独一行追加到 `$(git rev-parse --git-common-dir)/info/exclude` 末尾，不改 `.gitignore`。不加的话，主 checkout 的 `git status` 会一直显示这个目录，原 checkout 就不算干净。
+退出码不是 0（没被忽略）时，把 `<目录>`（含末尾的 `/`）作为单独一行追加到 `$(git rev-parse --git-common-dir)/info/exclude` 末尾，不改 `.gitignore`。不加的话，主 checkout 的 `git status` 会一直显示这个目录，原 checkout 就不算干净。
 
 回到原 checkout 建 worktree（第 3、4 步仍在原 checkout 执行）：
 
@@ -78,7 +84,7 @@ git worktree add --detach "<path>" <base-sha>
 
 ## 3. 复制 `.worktreeinclude` 列出的被忽略文件
 
-当前 checkout 根目录没有 `.worktreeinclude` 就跳过。Claude Code 自己建 worktree 时会把同时匹配 `.worktreeinclude`（gitignore 语法）、又被 git 忽略的文件（`.env` 之类）复制过去，手动 `git worktree add` 不会，这里补上：
+当前 checkout 根目录没有 `.worktreeinclude` 就跳过。它（gitignore 语法）列出的、又被 git 忽略的文件（`.env` 之类）应该跟着进新 worktree，手动 `git worktree add` 不会复制，这里补上：
 
 ```bash
 git ls-files -z --others --ignored --exclude-from=.worktreeinclude | git check-ignore -z --stdin | tar -cf - --null -T - | tar -xvf - -C "<path>"
@@ -109,11 +115,12 @@ git switch <default>
 
 ## 5. 切换会话
 
-**Codex**：从这一步起把每条命令的工作目录显式设为 `<path>`，编辑时也用新目录下的路径。桌面端提供 `attach_worktree` 时用绝对路径关联当前对话，返回 pending 就用 `get_worktree_creation_status` 查看结果。关联失败也要在新目录完成恢复和核对。关联本身不代表默认目录切换成功，第 8 步按实际情况说明，必要时给出 `codex -C "<path>"`。跳到第 6 步。
+把当前会话切进新 worktree，之后的命令和编辑都在 `<path>` 里做：
 
-**Claude Code**：用 EnterWorktree 工具，`path` 填 `<path>`，把当前会话切进新 worktree（只以名字列在延迟工具里时先用 ToolSearch 加载）。之后的命令都在新 worktree 里跑。
+- Claude Code：用 EnterWorktree 工具，`path` 填 `<path>`（只以名字列在延迟工具里时先用 ToolSearch 加载）。
+- Codex：把每条命令的工作目录显式设为 `<path>`，编辑时也用新目录下的路径。桌面端提供 `attach_worktree` 时再用绝对路径关联当前对话，返回 pending 就用 `get_worktree_creation_status` 查看结果。没有这个工具或关联失败，照样按显式的工作目录做完并接着用。关联成功也不代表默认目录已经切换，第 8 步按实际情况说明，必要时给出 `codex -C "<path>"`。
 
-没有这个工具，或者调用被拒、报错：不切换，第 6、7 步的 git 命令改成 `git -C "<path>" …`，第 8 步汇报时请用户到 `<path>` 开新会话接着做（命令行里是 `cd "<path>" && claude`）。
+Claude Code 没有 EnterWorktree，或者调用被拒、报错：不切换，第 6、7 步的 git 命令改成 `git -C "<path>" …`，第 8 步汇报时请用户到 `<path>` 开新会话接着做（命令行里是 `cd "<path>" && claude`）。
 
 ## 6. 恢复改动
 

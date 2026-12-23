@@ -13,40 +13,17 @@ Claude Code 和 Codex 的语音提醒。出现权限确认框、或者任务做�
 
 ## 安装与生效范围
 
-### Codex
+先添加市场（已添加过可跳过），再安装，然后新开会话：
 
-```bash
-codex plugin marketplace add lmk123/cc-plugins
-codex plugin add cvox@lmk123
-```
+| | Claude Code | Codex |
+| --- | --- | --- |
+| 添加市场 | `claude plugin marketplace add https://github.com/lmk123/cc-plugins.git` | `codex plugin marketplace add lmk123/cc-plugins` |
+| 安装 | `claude plugin install cvox@lmk123` | `codex plugin add cvox@lmk123` |
+| 信任 hook | 不用 | 在 CLI 的 `/hooks` 或桌面端「设置 → Hooks」里检查并信任 cvox 的三个 hook。初次安装或脚本更新后，未经信任的 hook 不会运行 |
 
-新开本地会话，在 CLI 的 `/hooks` 或桌面端「设置 → Hooks」里检查并信任 cvox 的三个 hook。初次安装或脚本更新后，未经信任的 hook 不会运行。需要给某个项目静音时，在该受信任项目的 `.codex/config.toml` 里设置：
+这样装对本机的所有项目生效。
 
-```toml
-[plugins."cvox@lmk123"]
-enabled = false
-```
-
-用 `$cvox:name 我的应用` 设置名称。Codex 先读当前检出根目录的 `.cvox.yml`，再看会话工作目录，和 Claude Code 共用文件格式。运行时和日志在 `$CODEX_HOME/plugins/data/cvox-lmk123/`（默认 `~/.codex/plugins/data/cvox-lmk123/`）。
-
-Codex 的个人选项写在 `$CODEX_HOME/cvox.conf`（默认 `~/.codex/cvox.conf`）。每行写一个 `键=值`，等号两侧不加空格，不加引号。支持下方选项表的六个键，未写的用默认值，下次触发即生效。例如：
-
-```ini
-language=zh-cn
-permission_enabled=true
-stop_message=Codex 已完成 {project} 的任务
-debug=false
-```
-
-Codex 只在收到 `PermissionRequest` 和 `Stop` 时播报。建议在本地交互会话里使用。单次运行的 `codex exec` 在退出时会取消尚未完成的后台 hook，可能听不到结束提醒。下文的安装级别、`/plugin configure` 和 Claude Desktop 会话静音规则只适用于 Claude Code。
-
-### Claude Code
-
-先添加市场（已添加过可跳过）：
-
-```bash
-claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
-```
+### 只在某个仓库里装（Claude Code）
 
 **装在哪一级，就在哪个范围响**（在仓库的主检出里运行命令）：
 
@@ -60,9 +37,11 @@ claude plugin marketplace add https://github.com/lmk123/cc-plugins.git
 
 worktree 的细节：Claude Desktop 开的 worktree 会话一律读主检出根目录的项目设置，跟主检出一致；终端里在 worktree 中运行的 `claude` 读的是这个 worktree 自己检出的 `.claude/settings.json`，所以 project 级要提交后才带得过去。Windows 上 local 级的文件按 worktree 各存一份，新 worktree 里要另外装。
 
-#### 让某个项目静音
+### 让某个项目静音
 
-装在 user 级、但某个项目不想听：在那个项目里关掉，更高的级别会盖过 user 级的启用。
+对所有项目装了、但某个项目不想听：在那个项目里关掉。
+
+Claude Code（更高的级别会盖过 user 级的启用）：
 
 ```bash
 # 只对你：这个仓库的主检出和所有 worktree 都不响
@@ -74,10 +53,17 @@ claude plugin disable cvox@lmk123 --scope local
 claude plugin disable cvox@lmk123 --scope project
 ```
 
+Codex 在该受信任项目的 `.codex/config.toml` 里设置：
+
+```toml
+[plugins."cvox@lmk123"]
+enabled = false
+```
+
 ## 第一次使用
 
-- 每次会话开始时插件会检查运行时，没有就从 `github.com` 下载到客户端数据目录的 `bin/<版本>/`（Claude Code 在 `~/.claude/plugins/data/cvox-lmk123/`），校验 SHA256 后才使用。所以第一次会话需要能访问 GitHub。
-- 断网、GitHub 访问不了、校验不通过时都**静默不响**，不会报错，也不会阻塞 Claude；下一次触发时再试。想知道原因就打开 `debug` 选项看[日志](#调试)。
+- 每次会话开始时插件会检查运行时，没有就从 `github.com` 下载到客户端数据目录的 `bin/<版本>/`（Claude Code 在 `~/.claude/plugins/data/cvox-lmk123/`，Codex 在 `$CODEX_HOME/plugins/data/cvox-lmk123/`，默认 `~/.codex/plugins/data/cvox-lmk123/`），校验 SHA256 后才使用。所以第一次会话需要能访问 GitHub。
+- 断网、GitHub 访问不了、校验不通过时都**静默不响**，不会报错，也不会阻塞会话；下一次触发时再试。想知道原因就打开 `debug` 选项看[日志](#调试)。
 - 插件升级到新的 cvox-core 版本时会自动下载新版，并删掉旧版本的目录。
 
 ## 选项
@@ -91,7 +77,11 @@ claude plugin disable cvox@lmk123 --scope project
 | `stop_message` | 空 | 自定义任务完成的内容，规则同上 |
 | `debug` | 关 | 把每个收到的事件和出错原因记进日志，见[调试](#调试) |
 
-Claude Code 的修改方式（任选一种）：
+这些都是个人设置，**不能按项目设置**；按项目能改的只有下面的播报名。
+
+### 在 Claude Code 里改
+
+任选一种：
 
 - 在会话里运行 `/plugin configure cvox@lmk123`，或者在 `/config` 里找到 cvox 的几行
 - 在终端里：
@@ -102,7 +92,18 @@ Claude Code 的修改方式（任选一种）：
 
   值都要写成字符串，开关写 `"true"` / `"false"`。
 
-改完要新开会话才生效。这些值只存在用户级设置（`~/.claude/settings.json` 的 `pluginConfigs`）里，**不能按项目设置**；按项目能改的只有下面的播报名。
+改完要新开会话才生效。这些值只存在用户级设置（`~/.claude/settings.json` 的 `pluginConfigs`）里。
+
+### 在 Codex 里改
+
+写在 `$CODEX_HOME/cvox.conf`（默认 `~/.codex/cvox.conf`）。每行写一个 `键=值`，等号两侧不加空格，不加引号。支持上表的六个键，未写的用默认值，下次触发即生效。例如：
+
+```ini
+language=zh-cn
+permission_enabled=true
+stop_message=Codex 已完成 {project} 的任务
+debug=false
+```
 
 ## 项目名
 
@@ -112,24 +113,22 @@ Claude Code 的修改方式（任选一种）：
 2. git 主仓库的目录名：在 Claude Desktop 开的 worktree（目录名形如 `frosty-burnell-ed71e8`）里念的也是主仓库的名字
 3. 项目目录名
 
-想换个更好念的名字，在项目里运行：
-
-```text
-/cvox:name 我的应用
-```
+想换个更好念的名字，在项目里运行 `/cvox:name 我的应用`（Codex 是 `$cvox:name 我的应用`）。
 
 它会在项目根写出（或只改其中的 `project` 一行）：
 
 ```yaml
-# cvox: the project name spoken in Claude Code voice notifications.
+# cvox: the project name spoken in voice notifications.
 project: 我的应用
 ```
 
-下一次播报就生效，不用重启。这个文件是给项目提交的，提交后所有检出和 worktree 都用这个名字。Claude Desktop 的 worktree 会话先读主检出根目录的 `.cvox.yml`，在那里运行 `/cvox:name` 也会写到主检出。
+下一次播报就生效，不用重启。这个文件是给项目提交的，提交后所有检出和 worktree 都用这个名字。在 worktree 里，Claude Desktop 的会话先读、也写主检出根目录的 `.cvox.yml`，Codex 读写的是当前检出根目录的那份（找不到时再看会话工作目录）。
 
-## Claude Code 不会响的情况
+## 不会响的情况
 
-这些规则内置在 cvox-core 里，不能配置：
+Codex 只在收到 `PermissionRequest` 和 `Stop` 时播报，建议在本地交互会话里使用：单次运行的 `codex exec` 在退出时会取消尚未完成的后台 hook，可能听不到结束提醒。
+
+下面这些规则针对 Claude Code，内置在 cvox-core 里，不能配置：
 
 - Claude Desktop 的 Preview / 浏览器工具大多会被自动批准、不弹确认框，所以不响（真的会弹框的 `preview_start` 照常响）
 - 后台还有 subagent 在跑时，会话只是暂停，不算任务完成，不响；等它们都跑完、会话真正停下来才响
@@ -157,13 +156,7 @@ cvox 只发声，不弹系统通知。需要横幅通知时：
 
 ## 调试
 
-打开 `debug` 选项后，每个收到的事件和出错原因会追加到：
-
-```text
-~/.claude/plugins/data/cvox-lmk123/debug.log
-```
-
-Windows 上是 `%USERPROFILE%\.claude\plugins\data\cvox-lmk123\debug.log`。超过 1 MiB 时转存为 `debug.log.1`。
+打开 `debug` 选项后，每个收到的事件和出错原因会追加到客户端数据目录（见[第一次使用](#第一次使用)）下的 `debug.log`，Claude Code 是 `~/.claude/plugins/data/cvox-lmk123/debug.log`，Windows 上是 `%USERPROFILE%\.claude\plugins\data\cvox-lmk123\debug.log`。超过 1 MiB 时转存为 `debug.log.1`。
 
 ```text
 2026-12-06T11:30:00+08:00 event=PermissionRequest tool=Bash cwd=/work/app
