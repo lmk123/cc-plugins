@@ -58,6 +58,12 @@ test('核对：代码、行尾注释、文档注释、license、功能性注释�
   changed('/* global chrome */\na();\n', 'a();\n');
   changed('// swift-tools-version:5.9\nimport X\n', 'import X\n', 'Package.swift');
   changed('# hadolint ignore=DL3008\nRUN x\n', 'RUN x\n', 'Dockerfile');
+  changed('a();\n//# sourceMappingURL=a.js.map\n', 'a();\n');
+  changed('a {}\n/*# sourceMappingURL=a.css.map */\n', 'a {}\n', 'a.css');
+  changed('# encoding: utf-8\nx\n', 'x\n', 'a.rb');
+  changed('// clang-format off\nx;\n', 'x;\n', 'a.c');
+  changed('-- +goose Up\nx;\n', 'x;\n', 'a.sql');
+  changed('a;\n--> statement-breakpoint\nb;\n', 'a;\nb;\n', 'a.sql');
   changed('import(\n  /* webpackChunkName: "x" */\n  "./x");\n', 'import(\n  "./x");\n');
   changed('/* 说明 */ a();\n', '');
   changed('const s = `\n// 不是注释\n\n`;\n', 'const s = `\n`;\n');

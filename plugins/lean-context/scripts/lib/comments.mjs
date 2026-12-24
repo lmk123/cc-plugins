@@ -303,7 +303,7 @@ export function commentSegments(text, file) {
 }
 
 // 有实际功能的注释，删了、改了会影响构建、检查或测试。比 isDirective 认得宽，只用来核对改动
-const FUNCTIONAL_RE = /^(@|#__PURE__|webpack|turbopack|go:|nolint|\+build|v8 |oxlint|stylelint|markdownlint|jshint|tslint|deno-|dprint|swiftlint|shellcheck|rubocop|syntax=|escape=|mypy|ruff|flake8|pragma|coding[:=]|frozen_string_literal|yaml-language-server|language=|sourceMappingURL|<reference|globals? +[\w$]+ *([:,]|\*\/|$)|exported |swift-tools-version|hadolint|renovate:|cspell|pyright:|isort:|nosec|nosonar|noinspection|ktlint)/i;
+const FUNCTIONAL_RE = /^(@|#__PURE__|webpack|turbopack|go:|nolint|\+build|v8 |oxlint|stylelint|markdownlint|jshint|tslint|deno-|dprint|swiftlint|shellcheck|rubocop|syntax=|escape=|mypy|ruff|flake8|pragma|(en)?coding[:=]|frozen_string_literal|yaml-language-server|language=|# ?source(MappingURL|URL)=|clang-format|\+goose|> statement-breakpoint|<reference|globals? +[\w$]+ *([:,]|\*\/|$)|exported |swift-tools-version|hadolint|renovate:|cspell|pyright:|isort:|nosec|nosonar|noinspection|ktlint)/i;
 const isFunctional = (body) => isDirective(body) || FUNCTIONAL_RE.test(body.trim());
 const SHELL_RE = /(^|\/)(Dockerfile|[^/]+\.(sh|bash|zsh|fish))$/;
 
