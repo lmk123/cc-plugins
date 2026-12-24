@@ -4,7 +4,8 @@
 //
 // 用法：node check.mjs [路径] [--comments] [--json] [--sync-index]
 //       node check.mjs [路径] --comment-groups
-//       node check.mjs [路径…] --comment-excerpts | --verify-comments
+//       node check.mjs [路径…] --comment-excerpts
+//       node check.mjs [路径…] --verify-comments [--base=<提交>]
 //   路径        只报告该路径下文件的问题（默认整个仓库）。相对当前目录找不到时，按仓库根起的路径再找一次；
 //               路径在别的 git 仓库里、或在当前仓库外面的普通目录里时，检查那个仓库或目录
 //   --comments  额外扫描源码里的长注释块和带信号词的注释，作为整理候选（认得出是生成物的文件不扫）
@@ -14,6 +15,7 @@
 //   --comment-groups    把整理候选按路径分组，列出每组的路径、段数和摘录字符数
 //   --comment-excerpts  输出候选注释的全文和前后几行代码，可以给多个路径
 //   --verify-comments   核对改动过的源码和 HEAD 相比只动了可以整理的注释和空行，动了别的时退出码为 1
+//   --base=<提交>       --verify-comments 改成和这个提交比，比如 git stash create 给出的快照
 // 有「错误」级问题时退出码为 1。
 
 import fs from 'node:fs';
@@ -29,7 +31,7 @@ import {
 
 const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
-  console.log('用法：node check.mjs [路径] [--comments] [--json] [--sync-index]\n      node check.mjs [路径] --comment-groups\n      node check.mjs [路径…] --comment-excerpts | --verify-comments');
+  console.log('用法：node check.mjs [路径] [--comments] [--json] [--sync-index]\n      node check.mjs [路径] --comment-groups\n      node check.mjs [路径…] --comment-excerpts\n      node check.mjs [路径…] --verify-comments [--base=<提交>]');
   process.exit(0);
 }
 const SYNC_INDEX = argv.includes('--sync-index');
@@ -38,6 +40,8 @@ const WANT_JSON = argv.includes('--json');
 const WANT_GROUPS = argv.includes('--comment-groups');
 const WANT_EXCERPTS = argv.includes('--comment-excerpts');
 const WANT_VERIFY = argv.includes('--verify-comments');
+const baseArg = argv.find((a) => /^--base(=|$)/.test(a));
+const BASE = baseArg === undefined ? 'HEAD' : baseArg.slice('--base='.length);
 // --comment-excerpts 和 --verify-comments 接受多个路径，其余的只看第一个
 const targets = argv.filter((a) => !a.startsWith('--')).slice(0, WANT_EXCERPTS || WANT_VERIFY ? undefined : 1);
 const [target] = targets;
@@ -448,8 +452,12 @@ function commentExcerpts() {
 }
 
 function verifyComments() {
-  const r = git(['diff', '--name-only', '--no-renames', '-z', 'HEAD']);
-  if (r.status !== 0) { console.error(r.stderr || '读不到 HEAD'); process.exit(2); }
+  // 空值不当成 HEAD：多半是快照的提交号没填上，悄悄换了基线会把别人的改动算进来
+  if (!BASE) { console.error('--base 要写成 --base=<提交>'); process.exit(2); }
+  const base = git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${BASE}^{commit}`]).stdout.trim();
+  if (!base) { console.error(`读不到提交：${BASE}`); process.exit(2); }
+  const r = git(['diff', '--name-only', '--no-renames', '-z', base]);
+  if (r.status !== 0) { console.error(r.stderr || 'git diff 失败'); process.exit(2); }
   const changed = r.stdout.split('\0').filter((f) => f && inScope(f) && !NOT_CODE_DIR_RE.test(f));
   const sources = changed.filter((f) => langFor(f));
   const others = changed.filter((f) => !langFor(f));
@@ -457,15 +465,15 @@ function verifyComments() {
   const show = (x) => (x ? `第 ${x.line} 行「${x.text.trim().slice(0, 100)}」` : '（已到文件末尾）');
   for (const f of sources) {
     if (!fs.existsSync(path.join(ROOT, f))) { problems.push(`${f}  文件被删除`); continue; }
-    const before = git(['show', `HEAD:${f}`]);
+    const before = git(['show', `${base}:${f}`]);
     const after = readRaw(f);
-    if (before.status !== 0 || after === null) { problems.push(`${f}  读不出改动前后的内容，用 git diff 人工核对`); continue; }
+    if (before.status !== 0 || after === null) { problems.push(`${f}  读不出改动前后的内容，用 git diff ${BASE} 人工核对`); continue; }
     const diff = firstCodeChange(before.stdout, after, f);
     if (diff) problems.push(`${f}  原${show(diff.before)} → 现${show(diff.after)}`);
   }
   process.exitCode = problems.length ? 1 : 0;
   return [
-    `改动的源码 ${sources.length} 个，其中 ${problems.length} 个动了可整理注释以外的内容（每个文件只列第一处）`,
+    `和 ${BASE} 相比，改动的源码 ${sources.length} 个，其中 ${problems.length} 个动了可整理注释以外的内容（每个文件只列第一处）`,
     ...problems.map((p) => `[错误] ${p}`),
     ...(others.length ? [`认不出注释语法、没有核对的改动文件：${others.join('、')}`] : []),
     '',

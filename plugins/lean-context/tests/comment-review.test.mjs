@@ -92,3 +92,34 @@ test('--verify-comments：只动注释时退出码 0，动了代码或删了源�
   assert.match(r.stdout, /a\.ts {2}原第 5 行「const a = 1;」 → 现第 2 行「const a = 2;」/);
   assert.match(r.stdout, /b\.ts {2}文件被删除/);
 });
+
+test('--verify-comments --base：和快照比时只看快照之后的改动，提交读不到或没填时退出码 2', () => {
+  const t = makeRepo({ 'a.ts': `/** 文档 */\n${LONG}const a = 1;\n`, 'b.ts': 'const b = 1;\n' });
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: t.repo, encoding: 'utf8' });
+  git('add', '-A');
+  assert.equal(git('commit', '-qm', 'x').status, 0);
+  const write = (f, text) => fs.writeFileSync(path.join(t.repo, f), text);
+
+  // 快照之前：结论搬进文档注释
+  write('a.ts', `/** 文档。搬进来的结论 */\n${LONG}const a = 1;\n`);
+  const base = `--base=${git('stash', 'create').stdout.trim()}`;
+  assert.match(base, /=[0-9a-f]{40,}$/);
+  assert.equal(run(t, '--verify-comments').status, 1);
+  let r = run(t, '--verify-comments', base);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /改动的源码 0 个/);
+
+  // 快照之后：只动普通注释时通过，丢了搬进来的结论或动了代码要报
+  write('a.ts', '/** 文档。搬进来的结论 */\n// 结论\nconst a = 1;\n');
+  r = run(t, 'a.ts', '--verify-comments', base);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /改动的源码 1 个，其中 0 个/);
+  write('a.ts', '/** 文档 */\n// 结论\nconst a = 1;\n');
+  write('b.ts', 'const b = 2;\n');
+  r = run(t, '--verify-comments', base);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /a\.ts {2}原第 1 行「\/\*\* 文档。搬进来的结论 \*\/」 → 现第 1 行「\/\*\* 文档 \*\/」/);
+  assert.match(r.stdout, /b\.ts {2}原第 1 行/);
+
+  for (const bad of ['--base=nope', '--base=', '--base']) assert.equal(run(t, '--verify-comments', bad).status, 2, bad);
+});

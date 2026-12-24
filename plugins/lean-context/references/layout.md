@@ -220,7 +220,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [路径] [--comments]
 
 - `[路径] --comment-groups`：把 `--comments` 会列出的候选按路径分组，每组摘录不超过 8 万字符（单个文件超过时自成一组），各组的文件不重叠。给出的路径相对仓库根，要在仓库根交给下面两个参数。
 - `[路径…] --comment-excerpts`：给出候选注释全文和前后几行代码，命中信号词的给出它所在的整段注释。
-- `[路径…] --verify-comments`：核对改动过的源码，和 `HEAD` 相比只能差在独立成行的普通注释和空行上。文档注释、license、功能性注释、行尾注释、字符串和 shell heredoc 里的行按代码算。动了别的退出码为 1。
+- `[路径…] --verify-comments [--base=<提交>]`：核对改动过的源码，和 `HEAD` 相比只能差在独立成行的普通注释和空行上。文档注释、license、功能性注释、行尾注释、字符串和 shell heredoc 里的行按代码算。动了别的退出码为 1。工作区里先有了别的改动时，用 `git stash create` 记一个快照，`--base` 传它给出的提交号，就只核对快照之后的改动。
 
 在 Codex 里、或者仓库根已有共享入口或索引的，执行 rule 改动后从仓库根运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" --sync-index`。这个参数只同步全仓索引，不跑体检。首次追加到根 `AGENTS.md`，之后只更新生成区。没有规则时不新建文件，删除最后一条保留空标记。
 
