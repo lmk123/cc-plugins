@@ -12,7 +12,7 @@
 //   --sync-index  只同步仓库根 AGENTS.md 的规则索引（始终包含所有包）
 //   --json      输出 JSON
 // 下面三个给整理注释用，只读，不跑体检：
-//   --comment-groups    把整理候选按路径分组，列出每组的路径、段数和摘录字符数
+//   --comment-groups    把整理候选按路径分组，列出每组的路径、段数和摘录字符数。没进 git 的文件不分组、不摘录，只列出名字
 //   --comment-excerpts  输出候选注释的全文和前后几行代码，可以给多个路径
 //   --verify-comments   核对改动过的源码和 HEAD 相比只动了可以整理的注释和空行，动了别的时退出码为 1
 //   --base=<提交>       --verify-comments 改成和这个提交比，比如 git stash create 给出的快照
@@ -422,22 +422,29 @@ function* commentSources() {
   }
 }
 
+// 没进 git 的源码不交给子 agent 改：git diff 和快照里都没有它，改错了看不到也找不回来
+const isUntracked = (f) => IS_GIT && !TRACKED.has(f);
+
 // 每组摘录的字符上限：约合 5 万 token，一个子 agent 读完还有余量补读源码
 const GROUP_MAX_CHARS = 80000;
 const shellQuote = (s) => (/^[\w./@+-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 
 function commentGroups() {
   const files = [];
+  const untracked = [];
   for (const [file, text] of commentSources()) {
     const e = excerpt(text, file);
-    if (e) files.push({ file, chars: e.text.length, segments: e.segments });
+    if (!e) continue;
+    if (isUntracked(file)) untracked.push(file);
+    else files.push({ file, chars: e.text.length, segments: e.segments });
   }
   const groups = groupByPath(files, FILTER, GROUP_MAX_CHARS);
-  if (WANT_JSON) return `${JSON.stringify({ root: ROOT, files: files.length, groups }, null, 2)}\n`;
+  if (WANT_JSON) return `${JSON.stringify({ root: ROOT, files: files.length, groups, untracked }, null, 2)}\n`;
   const total = (key) => files.reduce((n, f) => n + f[key], 0);
   return [
     `候选注释 ${total('segments')} 段，${files.length} 个文件，摘录 ${total('chars')} 字符，分成 ${groups.length} 组`,
     ...groups.map((g, i) => `第 ${i + 1} 组：${g.segments} 段，${g.chars} 字符\n  ${g.paths.map(shellQuote).join(' ')}`),
+    ...(untracked.length ? [`有候选但没进 git、不整理的文件：${untracked.join('、')}`] : []),
     '',
   ].join('\n');
 }
@@ -445,7 +452,7 @@ function commentGroups() {
 function commentExcerpts() {
   const out = [];
   for (const [file, text] of commentSources()) {
-    const e = excerpt(text, file);
+    const e = isUntracked(file) ? null : excerpt(text, file);
     if (e) out.push(e.text);
   }
   return out.join('\n') || '没有候选注释\n';

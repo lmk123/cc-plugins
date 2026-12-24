@@ -29,6 +29,7 @@ test('分组：不超过上限、不重叠、不遗漏；装得下的目录整�
 
 test('--comment-groups 给出的路径能直接交给 --comment-excerpts，特殊字符加引号，不带上同名前缀的文件', () => {
   const t = makeRepo({ 'src/[id]/a.ts': LONG, 'src/[id]/a.tsx': LONG, 'src/gen.ts': `// @generated\n${LONG}`, 'src/plain.ts': 'const a = 1;\n' });
+  spawnSync('git', ['add', '-A'], { cwd: t.repo });
   const { files, groups } = JSON.parse(run(t, '--comment-groups', '--json').stdout);
   assert.equal(files, 2);
   assert.deepEqual(groups.map((g) => g.paths), [['.']]);
@@ -40,6 +41,20 @@ test('--comment-groups 给出的路径能直接交给 --comment-excerpts，特�
   assert.deepEqual(heads('src/[id]/a.ts', 'src/[id]/a.tsx'), ['## src/[id]/a.ts', '## src/[id]/a.tsx']);
   assert.equal(run(t, '--comment-excerpts', 'src/plain.ts').stdout, '没有候选注释\n');
   assert.equal(run(t, '--comment-excerpts', 'src', 'nope').status, 2);
+});
+
+test('没进 git 的源码不分组、不摘录，只列出名字；不是 git 仓库时照常处理', () => {
+  const t = makeRepo({ 'a.ts': LONG });
+  spawnSync('git', ['add', '-A'], { cwd: t.repo });
+  fs.writeFileSync(path.join(t.repo, 'new.ts'), LONG);
+  const { files, untracked } = JSON.parse(run(t, '--comment-groups', '--json').stdout);
+  assert.equal(files, 1);
+  assert.deepEqual(untracked, ['new.ts']);
+  assert.match(run(t, '--comment-groups').stdout, /不整理的文件：new\.ts/);
+  assert.doesNotMatch(run(t, '--comment-excerpts').stdout, /new\.ts/);
+
+  fs.rmSync(path.join(t.repo, '.git'), { recursive: true });
+  assert.match(run(t, '--comment-excerpts').stdout, /## new\.ts/);
 });
 
 test('核对：增删改普通独立注释和空行不算改动', () => {

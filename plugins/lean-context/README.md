@@ -116,7 +116,7 @@ Claude Code 原生加载规则。Codex 按生成的索引读取，实际效果�
 
   默认只读。检查共享入口、已启用的规则索引是否过期、`AGENTS.md` 和 `.agents/skills/` 下的内容。也检查 rule 的 `paths` 是否生效、rule 是否过长、单文件 rule、`@` import、CLAUDE.md 里带原因的行、`.claude/rules/` 和 `.claude/skills/` 有没有被 `.gitignore` 忽略、`CLAUDE.local.md` 有没有漏忽略或已经提交进仓库、`.claude/` 下有没有不会被加载的文档；另列一块「修剪候选」（过宽的 rule、强调泛滥、带日期和状态的叙述），开头给出每个作用域的规模。有错误时退出码为 1。
 
-  整理注释时，`--comment-groups` 把候选分组，`--comment-excerpts` 取出候选注释和前后几行代码，`--verify-comments` 核对改动过的源码是不是只动了注释（默认和 `HEAD` 比，`--base=<提交>` 换成别的提交）。
+  整理注释时，`--comment-groups` 把候选分组（没进 git 的文件不收，只列出名字），`--comment-excerpts` 取出候选注释和前后几行代码，`--verify-comments` 核对改动过的源码是不是只动了注释（默认和 `HEAD` 比，`--base=<提交>` 换成别的提交）。
 
   没有依赖，接 CI 时把 `check.mjs` 连同 `lib/` 目录一起复制进项目。
 
