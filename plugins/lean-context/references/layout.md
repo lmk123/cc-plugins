@@ -216,6 +216,12 @@ PostToolUse 处理编辑文件的工具（Claude Code 的 Write、Edit、MultiEd
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [路径] [--comments]
 ```
 
+整理注释时另有三个只读参数，单独使用，不跑下面的检查：
+
+- `[路径] --comment-groups`：把 `--comments` 会列出的候选按路径分组，每组摘录不超过 8 万字符（单个文件超过时自成一组），各组的文件不重叠。
+- `[路径…] --comment-excerpts`：给出候选注释全文和前后几行代码，命中信号词的给出它所在的整段注释。
+- `[路径…] --verify-comments`：核对改动过的源码，和 `HEAD` 相比只能差在独立成行的普通注释和空行上。文档注释、license、功能性注释、行尾注释、字符串和 shell heredoc 里的行按代码算。动了别的退出码为 1。
+
 在 Codex 里、或者仓库根已有共享入口或索引的，执行 rule 改动后从仓库根运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" --sync-index`。这个参数只同步全仓索引，不跑体检。首次追加到根 `AGENTS.md`，之后只更新生成区。没有规则时不新建文件，删除最后一条保留空标记。
 
 检查：rule 的 frontmatter 位置、缺 `paths`、glob 匹配不到文件 / 基准错位 / 过宽、正文超过 10 行（没有 `paths`、常驻加载的 rule 也查）、只匹配一个能写注释的文件（认得出是生成物或 lockfile 的不报）；skill 缺 description；CLAUDE.md 和 rule 里的其他 `@` import；CLAUDE.md 疑似带原因的行（`CLAUDE.local.md` 不查，里面是只留本机的内容）；`CLAUDE.local.md` 没被 `.gitignore` 忽略（警告）或已经提交进仓库（错误）；`.claude/rules/`、`.claude/skills/` 或 Codex 项目的 `.agents/skills/` 被 `.gitignore` 忽略；放在 `.claude/` 下、又不在 rules、skills、agents、commands 这类 Claude Code 自己的目录里的文档（提示：Claude Code 不会加载它）。`node_modules/`、`vendor/` 下的第三方文件不查。`--comments` 额外列出长注释块（4 行以上）和带信号词的注释作为整理候选，认得出是生成物的文件不扫。带路径时只报告该路径下文件的问题；路径相对当前目录找不到时，按仓库根起的路径再找一次；路径在别的 git 仓库里时，检查那个仓库；在当前仓库外面、又不在 git 仓库里时，把那个目录当作不是 git 仓库的项目查。

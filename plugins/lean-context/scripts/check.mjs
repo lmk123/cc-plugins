@@ -3,11 +3,17 @@
 // 无第三方依赖。复制进项目接 CI 时连同 lib/ 目录一起复制。
 //
 // 用法：node check.mjs [路径] [--comments] [--json] [--sync-index]
+//       node check.mjs [路径] --comment-groups
+//       node check.mjs [路径…] --comment-excerpts | --verify-comments
 //   路径        只报告该路径下文件的问题（默认整个仓库）。相对当前目录找不到时，按仓库根起的路径再找一次；
 //               路径在别的 git 仓库里、或在当前仓库外面的普通目录里时，检查那个仓库或目录
 //   --comments  额外扫描源码里的长注释块和带信号词的注释，作为整理候选（认得出是生成物的文件不扫）
 //   --sync-index  只同步仓库根 AGENTS.md 的规则索引（始终包含所有包）
 //   --json      输出 JSON
+// 下面三个给整理注释用，只读，不跑体检：
+//   --comment-groups    把整理候选按路径分组，列出每组的路径、段数和摘录字符数
+//   --comment-excerpts  输出候选注释的全文和前后几行代码，可以给多个路径
+//   --verify-comments   核对改动过的源码和 HEAD 相比只动了可以整理的注释和空行，动了别的时退出码为 1
 // 有「错误」级问题时退出码为 1。
 
 import fs from 'node:fs';
@@ -16,19 +22,25 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { syncIndex } from './lib/rule-index.mjs';
 import { analyzeComments, langFor } from './lib/comments.mjs';
+import { excerpt, firstCodeChange, groupByPath } from './lib/comment-review.mjs';
 import {
   CLAUDE_MD_RE, LOCAL_MD_RE, NOT_CODE_DIR_RE, RULE_RE, SKILL_MD_RE, SKILL_RE, proseLines, segmentIndex,
 } from './lib/markdown.mjs';
 
 const argv = process.argv.slice(2);
 if (argv.includes('-h') || argv.includes('--help')) {
-  console.log('用法：node check.mjs [路径] [--comments] [--json] [--sync-index]');
+  console.log('用法：node check.mjs [路径] [--comments] [--json] [--sync-index]\n      node check.mjs [路径] --comment-groups\n      node check.mjs [路径…] --comment-excerpts | --verify-comments');
   process.exit(0);
 }
 const SYNC_INDEX = argv.includes('--sync-index');
 const WANT_COMMENTS = argv.includes('--comments');
 const WANT_JSON = argv.includes('--json');
-const target = argv.find((a) => !a.startsWith('--'));
+const WANT_GROUPS = argv.includes('--comment-groups');
+const WANT_EXCERPTS = argv.includes('--comment-excerpts');
+const WANT_VERIFY = argv.includes('--verify-comments');
+// --comment-excerpts 和 --verify-comments 接受多个路径，其余的只看第一个
+const targets = argv.filter((a) => !a.startsWith('--')).slice(0, WANT_EXCERPTS || WANT_VERIFY ? undefined : 1);
+const [target] = targets;
 
 // ---------- 仓库与文件列表 ----------
 
@@ -102,11 +114,10 @@ const FILES = LISTED.sort();
 // 这个仓库自己的文件：所有检查都只看它们。FILES 只在算 rule 的 glob 匹配到哪些文件时用（rule 可以指向第三方目录里的文件）
 const OWN = FILES.filter((f) => !isThirdParty(f));
 
-let FILTER = '';
-if (target) {
-  let abs = path.resolve(process.cwd(), target);
+function filterOf(arg) {
+  let abs = path.resolve(process.cwd(), arg);
   // 规范里的路径都从仓库根写起：在子目录里跑（比如在包目录里启动的会话）、按当前目录找不到时，再按仓库根解析一次
-  if (!fs.existsSync(abs) && !path.isAbsolute(target) && fs.existsSync(path.join(ROOT, target))) abs = path.join(ROOT, target);
+  if (!fs.existsSync(abs) && !path.isAbsolute(arg) && fs.existsSync(path.join(ROOT, arg))) abs = path.join(ROOT, arg);
   // git 给的仓库根是解析过符号链接的（macOS 的 /tmp → /private/tmp），路径也要解析，否则算出来的相对路径以 .. 开头
   // 先只解析所在目录：路径本身是仓库里的软链接时按链接所在的位置算，不跟到链接指向的地方；
   // 这样算出来在仓库外（路径是指向仓库或仓库里某处的软链接）时，再整条解析
@@ -114,12 +125,14 @@ if (target) {
     const lexical = lexicalOf(abs);
     abs = isOutside(ROOT, lexical) ? fs.realpathSync(abs) : lexical;
   }
-  FILTER = path.relative(ROOT, abs).split(path.sep).join('/');
-  if (FILTER.startsWith('..')) { console.error(`路径不在仓库内：${target}`); process.exit(2); }
-  if (!fs.existsSync(path.join(ROOT, FILTER))) { console.error(`路径不存在：${target}`); process.exit(2); }
-  if (FILTER && !FILTER.endsWith('/') && fs.statSync(path.join(ROOT, FILTER)).isDirectory()) FILTER += '/';
+  const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+  if (rel.startsWith('..')) { console.error(`路径不在仓库内：${arg}`); process.exit(2); }
+  if (!fs.existsSync(path.join(ROOT, rel))) { console.error(`路径不存在：${arg}`); process.exit(2); }
+  return rel && fs.statSync(path.join(ROOT, rel)).isDirectory() ? `${rel}/` : rel;
 }
-const inScope = (f) => !FILTER || f === FILTER || f.startsWith(FILTER);
+const FILTERS = targets.map(filterOf);
+const FILTER = FILTERS[0] ?? '';
+const inScope = (f) => !FILTERS.length || FILTERS.some((x) => !x || f === x || (x.endsWith('/') && f.startsWith(x)));
 
 // 读文本文件；超过 1MB 或是二进制的返回 null
 function readRaw(f) {
@@ -394,6 +407,78 @@ function isGenerated(f, text) {
   return !!head && GENERATED_HEAD_RE.test(head.split(/\r?\n/, 5).join('\n'));
 }
 
+// ---------- 整理注释 ----------
+
+// 能整理注释的源码。生成物里的注释改了也会被工具覆盖，不算
+function* commentSources() {
+  for (const f of OWN) {
+    if (!inScope(f) || !langFor(f) || NOT_CODE_DIR_RE.test(f)) continue;
+    const text = readRaw(f);
+    if (text && !isGenerated(f, text)) yield [f, text];
+  }
+}
+
+// 每组摘录的字符上限：约合 5 万 token，一个子 agent 读完还有余量补读源码
+const GROUP_MAX_CHARS = 80000;
+const shellQuote = (s) => (/^[\w./@+-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
+
+function commentGroups() {
+  const files = [];
+  for (const [file, text] of commentSources()) {
+    const e = excerpt(text, file);
+    if (e) files.push({ file, chars: e.text.length, segments: e.segments });
+  }
+  const groups = groupByPath(files, FILTER, GROUP_MAX_CHARS);
+  if (WANT_JSON) return `${JSON.stringify({ root: ROOT, files: files.length, groups }, null, 2)}\n`;
+  const total = (key) => files.reduce((n, f) => n + f[key], 0);
+  return [
+    `候选注释 ${total('segments')} 段，${files.length} 个文件，摘录 ${total('chars')} 字符，分成 ${groups.length} 组`,
+    ...groups.map((g, i) => `第 ${i + 1} 组：${g.segments} 段，${g.chars} 字符\n  ${g.paths.map(shellQuote).join(' ')}`),
+    '',
+  ].join('\n');
+}
+
+function commentExcerpts() {
+  const out = [];
+  for (const [file, text] of commentSources()) {
+    const e = excerpt(text, file);
+    if (e) out.push(e.text);
+  }
+  return out.join('\n') || '没有候选注释\n';
+}
+
+function verifyComments() {
+  const r = git(['diff', '--name-only', '--no-renames', '-z', 'HEAD']);
+  if (r.status !== 0) { console.error(r.stderr || '读不到 HEAD'); process.exit(2); }
+  const changed = r.stdout.split('\0').filter((f) => f && inScope(f) && !NOT_CODE_DIR_RE.test(f));
+  const sources = changed.filter((f) => langFor(f));
+  const others = changed.filter((f) => !langFor(f));
+  const problems = [];
+  const show = (x) => (x ? `第 ${x.line} 行「${x.text.trim().slice(0, 100)}」` : '（已到文件末尾）');
+  for (const f of sources) {
+    if (!fs.existsSync(path.join(ROOT, f))) { problems.push(`${f}  文件被删除`); continue; }
+    const before = git(['show', `HEAD:${f}`]);
+    const after = readRaw(f);
+    if (before.status !== 0 || after === null) { problems.push(`${f}  读不出改动前后的内容，用 git diff 人工核对`); continue; }
+    const diff = firstCodeChange(before.stdout, after, f);
+    if (diff) problems.push(`${f}  原${show(diff.before)} → 现${show(diff.after)}`);
+  }
+  process.exitCode = problems.length ? 1 : 0;
+  return [
+    `改动的源码 ${sources.length} 个，其中 ${problems.length} 个动了可整理注释以外的内容（每个文件只列第一处）`,
+    ...problems.map((p) => `[错误] ${p}`),
+    ...(others.length ? [`认不出注释语法、没有核对的改动文件：${others.join('、')}`] : []),
+    '',
+  ].join('\n');
+}
+
+if (WANT_GROUPS || WANT_EXCERPTS || WANT_VERIFY) {
+  const out = WANT_GROUPS ? commentGroups() : WANT_EXCERPTS ? commentExcerpts() : verifyComments();
+  // 等写完再退出，理由同文件末尾
+  await new Promise((done) => { process.stdout.write(out, done); });
+  process.exit();
+}
+
 // ---------- rules ----------
 
 const unmatched = []; // 匹配不到文件、要问 git 是否指向被忽略路径的 glob，最后一次性查
@@ -631,11 +716,7 @@ for (const { dir, probe, msg } of PROBES) {
 // ---------- 注释候选 ----------
 
 if (WANT_COMMENTS) {
-  for (const f of OWN) {
-    if (!inScope(f) || !langFor(f) || NOT_CODE_DIR_RE.test(f)) continue;
-    const text = readRaw(f);
-    // 生成物里的注释改了也会被工具覆盖，不当整理候选
-    if (!text || isGenerated(f, text)) continue;
+  for (const [f, text] of commentSources()) {
     const { blocks, signals } = analyzeComments(text, f);
     for (const b of blocks) {
       add('info', 'comment-block', f, `${b.lines} 行的注释块（第 ${b.start}–${b.end} 行）`, b.start);
