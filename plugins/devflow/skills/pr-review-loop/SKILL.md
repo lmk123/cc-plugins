@@ -224,9 +224,9 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 
 ### 合并条件
 
-1. `gh pr view <pr-url> --json headRefOid,isDraft,mergeable`：`headRefOid` 等于 `<reviewed-oid>`，不是草稿，`mergeable` 是 `MERGEABLE`（`UNKNOWN` 是 GitHub 还没算完，过几秒再查）。
+1. `gh pr view <pr-url> --json state,headRefOid,isDraft,mergeable`：`headRefOid` 等于 `<reviewed-oid>`，不是草稿，`mergeable` 是 `MERGEABLE`（`UNKNOWN` 是 GitHub 还没算完，过几秒再查）。`state` 已经是 `MERGED`（用户自己合并了）的，`mergeable` 会一直是 `UNKNOWN`，不再查，直接做第 5 步，跳过其中的合并命令。
 2. `gh pr checks <pr-url>` 全部通过或跳过。
-   - 还在跑：等它跑完（调用本技能就包含了等 CI 的要求），再从第 1 条查起。Claude Code 用后台命令跑 `gh pr checks <pr-url> --watch`，结束这一轮，等命令退出后被唤醒；Codex 在当前会话里等。等的时候用户提了修改的，这次等待作废，CI 跑完也不合并：修改推送、下一轮 review 完再重新判断。
+   - 还在跑：等它跑完（调用本技能就包含了等 CI 的要求），再从第 1 条查起。Claude Code 用后台命令跑 `gh pr checks <pr-url> --watch`，结束这一轮，等命令退出后被唤醒；Codex 在当前会话里等。等的时候用户提了修改或要求再来一轮的，这次等待作废，CI 跑完也不合并：下一轮 review 完再重新判断。
    - 报 `no checks reported`：没有这个 PR 会触发的 CI（项目没配，或者被 workflow 的 `paths` 等条件过滤掉了）就算通过；有的话多半是刚推送、还没登记，过一会儿再查。
 
 ### 停下找用户
