@@ -1,5 +1,5 @@
 interface:
   display_name: "循环审查 PR"
-  short_description: "从任务、issue 或 PR 开始，逐轮审查和修复，确认后合并"
+  short_description: "从任务、issue 或 PR 开始，逐轮审查和修复，收敛后自动合并清理"
 policy:
   allow_implicit_invocation: false
