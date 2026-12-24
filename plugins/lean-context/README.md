@@ -14,6 +14,8 @@ Claude Code 和 Codex 共用项目知识。单个文件的约束写成短注释�
 
 organize 先给计划，获批后才改文件。Claude Code 用 plan mode 提交计划，还可以选择整理自动记忆（Codex 没有这部分）；Codex 在对话里提交计划。
 
+大项目里注释多（候选摘录超过两组，每组约 8 万字符）时，计划只列注释的范围、判断标准和几个样例，批准后每组派一个子 agent 直接改，逐处结果在未提交的 `git diff` 里看，拿不准的不动、最后列出来。这样每段注释只读一遍，一轮就能做完。
+
 Codex CLI 0.176.0 起，技能列表默认只给模型名字和位置，不带描述（见[官方说明](https://learn.chatgpt.com/docs/build-skills#skill-descriptions-in-codex-cli)），`record` 自动触发的机会会变少。可以直接输入 `$lean-context:record`，或者在 `~/.codex/config.toml` 里恢复描述，再重启 Codex：
 
 ```toml
@@ -112,7 +114,11 @@ Claude Code 原生加载规则。Codex 按生成的索引读取，实际效果�
   node <插件目录>/scripts/check.mjs [路径] [--comments]
   ```
 
-  默认只读。检查共享入口、已启用的规则索引是否过期、`AGENTS.md` 和 `.agents/skills/` 下的内容。也检查 rule 的 `paths` 是否生效、rule 是否过长、单文件 rule、`@` import、CLAUDE.md 里带原因的行、`.claude/rules/` 和 `.claude/skills/` 有没有被 `.gitignore` 忽略、`CLAUDE.local.md` 有没有漏忽略或已经提交进仓库、`.claude/` 下有没有不会被加载的文档；另列一块「修剪候选」（过宽的 rule、强调泛滥、带日期和状态的叙述），开头给出每个作用域的规模。有错误时退出码为 1。没有依赖，接 CI 时把 `check.mjs` 连同 `lib/` 目录一起复制进项目。
+  默认只读。检查共享入口、已启用的规则索引是否过期、`AGENTS.md` 和 `.agents/skills/` 下的内容。也检查 rule 的 `paths` 是否生效、rule 是否过长、单文件 rule、`@` import、CLAUDE.md 里带原因的行、`.claude/rules/` 和 `.claude/skills/` 有没有被 `.gitignore` 忽略、`CLAUDE.local.md` 有没有漏忽略或已经提交进仓库、`.claude/` 下有没有不会被加载的文档；另列一块「修剪候选」（过宽的 rule、强调泛滥、带日期和状态的叙述），开头给出每个作用域的规模。有错误时退出码为 1。
+
+  整理注释时，`--comment-groups` 把候选分组（没进 git 的文件不收，只列出名字），`--comment-excerpts` 取出候选注释和前后几行代码，`--verify-comments` 核对改动过的源码是不是只动了注释（默认和 `HEAD` 比，`--base=<提交>` 换成别的提交）。
+
+  没有依赖，接 CI 时把 `check.mjs` 连同 `lib/` 目录一起复制进项目。
 
 ## 改造前后
 

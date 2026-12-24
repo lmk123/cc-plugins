@@ -80,7 +80,8 @@ function commentBody(t, prefixes, idx) {
 // 一份源码只扫一遍，哪里是注释、哪里是字符串都从这里取：长注释块、信号词用的是同一份结果。
 //   spans[k]  第 k 行里的注释区间 [[from, to), …]：行注释（独立成行或行尾）、块注释、HTML 注释、docstring
 //   str       开头落在跨行字符串（Python 三引号、JS 模板字符串、Go 原始字符串等）里的行下标
-//   blocks    收了尾的块注释和 HTML 注释 [{ mark, start, end, col }]：start、end 是 0 起的行下标，col 是开头在 start 行里的位置
+//   blocks    收了尾的块注释和 HTML 注释 [{ mark, start, end, col, endCol }]：start、end 是 0 起的行下标，
+//             col 是开头在 start 行里的位置，endCol 是收尾之后在 end 行里的位置
 // 按 lang（langFor 的结果）的注释语法认：`--exclude x`、`**/x` 这类行在不拿 `--`、`*` 当注释符的语言里不是注释。
 // 扩展名表里没有的文件（.env.example、Caddyfile、各种 ignore 文件）只认 `#` 和 `//`。
 // 只按分隔符粗略配对：
@@ -126,7 +127,7 @@ export function scanSource(lines, lang) {
         if (!l.startsWith(open.close, i)) continue;
         i += open.close.length - 1;
         if (open.comment) spans[k].push([from, i + 1]);
-        if (open.block) open.block.end = k;
+        if (open.block) Object.assign(open.block, { end: k, endCol: i + 1 });
         open = null;
         continue;
       }
@@ -282,4 +283,66 @@ function signalsOf({ lang, lines, str, blocks, runs }) {
     if (body !== null) hit(idx, t, body);
   });
   return out;
+}
+
+// 整理候选：含长注释块或信号词的整段注释。返回 [{ start, end }]，1 起的行号，互不重叠
+export function commentSegments(text, file) {
+  const ctx = prepare(text, file);
+  if (!ctx) return [];
+  const hits = [...blocksOf(ctx, MIN_BLOCK_LINES).map((b) => b.start), ...signalsOf(ctx).map((s) => s.line)];
+  const all = [
+    ...ctx.runs.filter((r) => !r.doc).map((r) => ({ start: r.items[0].k + 1, end: r.items[r.items.length - 1].k + 1 })),
+    ...ctx.blocks.filter((b) => !b.doc).map((b) => ({ start: b.start + 1, end: b.end + 1 })),
+  ];
+  const segs = new Map();
+  for (const line of hits) {
+    const seg = all.find((x) => line >= x.start && line <= x.end) ?? { start: line, end: line };
+    segs.set(seg.start, seg);
+  }
+  return [...segs.values()].sort((a, b) => a.start - b.start);
+}
+
+// 有实际功能的注释，删了、改了会影响构建、检查或测试。比 isDirective 认得宽，只用来核对改动。
+// 工具名后面要跟着指令的写法，`webpack 以前会…`、`@types/chrome 没有…` 这类以工具名、包名开头的说明不算
+const FUNCTIONAL_RE = /^(@(?![\w.-]+\/)|#__PURE__|(webpack|turbopack)\w+:|go:|nolint|\+build|v8 |(oxlint|stylelint|markdownlint|tslint|dprint|swiftlint|rubocop)[-:]|jshint|deno-|shellcheck [\w-]+=|syntax=|escape=|(mypy|ruff|flake8):|pragma|(en)?coding[:=]|frozen_string_literal|yaml-language-server|language=|# ?source(MappingURL|URL)=|clang-format|\+goose|> statement-breakpoint|<reference|globals? +[\w$]+ *([:,]|\*\/|$)|exported |swift-tools-version|hadolint|renovate:|cspell|pyright:|isort:|nosec|nosonar|noinspection|ktlint)/i;
+const ESLINT_PROSE_RE = /^eslint\s+[^a-z"'@]/i;
+const isFunctional = (body) => (isDirective(body) && !ESLINT_PROSE_RE.test(body.trim())) || FUNCTIONAL_RE.test(body.trim());
+const SHELL_RE = /(^|\/)(Dockerfile|[^/]+\.(sh|bash|zsh|fish))$/;
+
+// shell heredoc 里的行下标：里面 `#` 开头的行是写给别的程序的内容，不是注释
+function heredocLines(lines) {
+  const out = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s*#/.test(lines[i]) ? null : lines[i].match(/(?<!<)<<-?\s*(['"]?)([A-Za-z_]\w*)\1/);
+    if (!m) continue;
+    const end = lines.findIndex((l, k) => k > i && l.trim() === m[2]);
+    if (end === -1) continue;
+    for (let k = i + 1; k < end; k++) out.add(k);
+    i = end;
+  }
+  return out;
+}
+
+// 去掉可以整理的注释和空行，剩下的就是整理注释时一个字符都不该变的内容。返回 [{ line, text }]，line 为 1 起的行号。
+// 文档注释、license、有实际功能的注释、行尾注释、字符串里的行都留着。
+// YAML、TOML 多行字符串里的 # 行不认，是有意接受的风险：工作流 `run: |` 里的 # 行确实是注释
+export function codeLines(text, file) {
+  const ctx = prepare(text, file);
+  if (!ctx) return null;
+  const { lines, str, blocks, runs } = ctx;
+  const literal = SHELL_RE.test(file) ? new Set([...str, ...heredocLines(lines)]) : str;
+  const free = new Set();
+  for (const { items, doc } of runs) {
+    if (doc || (items[0].k <= 2 && isLicense(items.map((x) => x.body).join('\n')))) continue;
+    for (const { k, body } of items) if (!isFunctional(body)) free.add(k);
+  }
+  for (const b of blocks) {
+    const body = lines.slice(b.start, b.end + 1).join('\n').trim().slice(b.mark.length);
+    if (b.doc || isLicense(body) || isFunctional(body) || lines[b.end].slice(b.endCol).trim()) continue;
+    for (let k = b.start; k <= b.end; k++) free.add(k);
+  }
+  return lines
+    .map((l, k) => ({ line: k + 1, text: l, keep: literal.has(k) || !(free.has(k) || !l.trim()) }))
+    .filter((x) => x.keep)
+    .map(({ line, text: t }) => ({ line, text: t }));
 }
