@@ -62,6 +62,12 @@ test('核对：增删改普通独立注释和空行不算改动', () => {
   assert.equal(firstCodeChange(before, '// 一句结论\nconst a = 1;\nconst b = 2;\n', 'x.ts'), null);
 });
 
+test('核对：以工具名、包名开头的普通说明可以整理，同名的指令要报', () => {
+  const changed = (body) => firstCodeChange(`// ${body}\na();\n`, 'a();\n', 'x.ts') !== null;
+  for (const body of ['webpack 5 以前会打进主包', 'eslint 会误报', 'eslint 9 的配置', 'ruff 会误报', 'shellcheck 误报', 'stylelint 不认', '@types/chrome 没有这个类型']) assert.equal(changed(body), false, body);
+  for (const body of ['webpackIgnore: true', 'eslint semi: 2', 'eslint-disable-line', 'ruff: noqa', 'shellcheck disable=SC2034', 'stylelint-disable', 'tslint:disable', 'dprint-ignore', 'rubocop:disable all', '@vitest-environment jsdom', '@ts-ignore']) assert.equal(changed(body), true, body);
+});
+
 test('核对：代码、行尾注释、文档注释、license、功能性注释、字符串里的行变了都要报', () => {
   const changed = (before, after, file = 'x.ts') => assert.ok(firstCodeChange(before, after, file), before);
   changed('const a = 1;\n', 'const a = 2;\n');
