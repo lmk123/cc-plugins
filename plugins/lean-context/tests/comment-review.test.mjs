@@ -55,6 +55,9 @@ test('核对：代码、行尾注释、文档注释、license、功能性注释�
   changed('/** 文档 */\na();\n', 'a();\n');
   changed('/* Copyright 2026 */\na();\n', 'a();\n');
   changed('// eslint-disable-next-line\na();\n', 'a();\n');
+  changed('/* global chrome */\na();\n', 'a();\n');
+  changed('// swift-tools-version:5.9\nimport X\n', 'import X\n', 'Package.swift');
+  changed('# hadolint ignore=DL3008\nRUN x\n', 'RUN x\n', 'Dockerfile');
   changed('import(\n  /* webpackChunkName: "x" */\n  "./x");\n', 'import(\n  "./x");\n');
   changed('/* 说明 */ a();\n', '');
   changed('const s = `\n// 不是注释\n\n`;\n', 'const s = `\n`;\n');

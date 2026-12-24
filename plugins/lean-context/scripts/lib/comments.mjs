@@ -303,7 +303,7 @@ export function commentSegments(text, file) {
 }
 
 // 有实际功能的注释，删了、改了会影响构建、检查或测试。比 isDirective 认得宽，只用来核对改动
-const FUNCTIONAL_RE = /^(@|#__PURE__|webpack|turbopack|go:|nolint|\+build|v8 |oxlint|stylelint|markdownlint|jshint|tslint|deno-|dprint|swiftlint|shellcheck|rubocop|syntax=|escape=|mypy|ruff|flake8|pragma|coding[:=]|frozen_string_literal|yaml-language-server|language=|sourceMappingURL|<reference)/i;
+const FUNCTIONAL_RE = /^(@|#__PURE__|webpack|turbopack|go:|nolint|\+build|v8 |oxlint|stylelint|markdownlint|jshint|tslint|deno-|dprint|swiftlint|shellcheck|rubocop|syntax=|escape=|mypy|ruff|flake8|pragma|coding[:=]|frozen_string_literal|yaml-language-server|language=|sourceMappingURL|<reference|globals? +[\w$]+ *([:,]|\*\/|$)|exported |swift-tools-version|hadolint|renovate:|cspell|pyright:|isort:|nosec|nosonar|noinspection|ktlint)/i;
 const isFunctional = (body) => isDirective(body) || FUNCTIONAL_RE.test(body.trim());
 const SHELL_RE = /(^|\/)(Dockerfile|[^/]+\.(sh|bash|zsh|fish))$/;
 
@@ -322,7 +322,8 @@ function heredocLines(lines) {
 }
 
 // 去掉可以整理的注释和空行，剩下的就是整理注释时一个字符都不该变的内容。返回 [{ line, text }]，line 为 1 起的行号。
-// 文档注释、license、有实际功能的注释、行尾注释、字符串里的行都留着
+// 文档注释、license、有实际功能的注释、行尾注释、字符串里的行都留着。
+// YAML、TOML 多行字符串里的 # 行不认，是有意接受的风险：工作流 `run: |` 里的 # 行确实是注释
 export function codeLines(text, file) {
   const ctx = prepare(text, file);
   if (!ctx) return null;
