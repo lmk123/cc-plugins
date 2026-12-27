@@ -159,7 +159,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 ### 每轮做什么
 
 1. 先同步到 PR 远程分支的最新提交，在独立的 worktree 里 review：
-   - Claude Code（子会话自己的 worktree）：确认 `git status --porcelain` 为空（新 worktree 应该是空的，不空就停下汇报），然后 `git fetch <remote> refs/heads/<headRefName>`、`git reset --hard FETCH_HEAD`。
+   - Claude Code（子会话自己的 worktree）：确认 `git status --porcelain` 为空（新 worktree 应该是空的，不空就停下汇报），然后 `git fetch <remote> refs/heads/<headRefName>`，用 `git rev-parse HEAD FETCH_HEAD` 比较：两行相同就已经是最新的，不用再同步（多数情况是这样）；不同才 `git switch --detach FETCH_HEAD`。不要用 `git reset --hard`，自动模式会拦。
    - Codex（审查目录）：用 `gh pr view <pr-url> --json state,headRefOid,headRefName,baseRefName` 取当前信息，只处理 `OPEN` 的。分别 `git fetch <remote> refs/heads/<baseRefName>`、`git fetch <remote> refs/heads/<headRefName>`，每次立即用 `git rev-parse FETCH_HEAD` 记下 SHA（`<base-sha>`、`<head-sha>`），`<head-sha>` 和 PR 的 `headRefOid` 对不上就重新核对。第 1 轮用 `git worktree add --detach "<新目录>" <head-sha>` 建审查目录，后面的轮次在这个目录里 `git switch --detach <head-sha>`，有未提交的改动就先停下说明。
 2. review 这个 PR，不要往 PR 上发评论：
    - Claude Code：用 Skill 工具调用 `code-review`，参数填 PR 号，不要带 `--comment`。
@@ -296,8 +296,8 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 2. 归档子会话（仅 Claude Code）：对名单里的会话逐个调用 `mcp__ccd_session_mgmt__archive_session`，`reason` 写「PR #<number> 已合并」。合并后已经被应用自动归档的会话（`get_session` 显示已归档，或归档调用说它已归档）也算归档成功。某个会话还在运行、被固定或正开着而归档失败的，记下来，最后告诉用户，它的 worktree 和分支都不动。分支和 worktree 路径用第 0 小步记下的。
 3. 处理 worktree：
    - Codex：只处理本流程手动新建、已不再使用的（任务的 worktree 和审查目录）。HEAD 在 `<reviewed-oid>` 里（`git merge-base --is-ancestor`）、`git -C "<路径>" status --porcelain --ignored --untracked-files=normal` 没有输出，才从原 checkout 执行 `git worktree remove "<路径>"`。有改动、有被忽略的文件或仍有会话在用的，保留并列进汇报。不强删，不动桌面应用管理的目录。
-   - Claude Code：残留的 worktree 由应用管理，不手动删：删了找不回来，也可能删掉应用已经分给别的会话的目录，**不要**用 `git worktree remove`。用 `git worktree list --porcelain` 看归档成功的会话的 worktree 还在不在：还在原分支上的，或者 `git -C <path> status --short` 有输出的，把路径和输出列进汇报，请用户先在应用里确认没有会话在用它，再自己处理；已经切成 `detached`、又没有改动的，多半进了应用的复用池，不用管。
-4. 删本地分支：只处理本流程新建的，Claude Code 是归档成功的会话的分支，Codex 是任务的 `codex/<任务名>`、并且它的 worktree 已经移除。接手已有 PR 时用户本地原有的 PR 分支不删。`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <reviewed-oid>` 成立（提交都已在 PR 里）才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
+   - Claude Code：残留的 worktree 由应用管理，不手动删：删了找不回来，也可能删掉应用已经分给别的会话的目录，**不要**用 `git worktree remove`。用 `git worktree list --porcelain` 看归档成功的会话的 worktree 还在不在：还在原分支上的，或者 `git -C <path> status --short` 有输出的，把路径和输出列进汇报，请用户先在应用里确认没有会话在用它，再自己处理；已经是 `detached`、又没有改动的，不用管：多半进了应用的复用池，也可能是子会话同步时自己切的。
+4. 删本地分支：只处理本流程新建的，Claude Code 是归档成功的会话的分支，Codex 是任务的 `codex/<任务名>`、并且它的 worktree 已经移除。接手已有 PR 时用户本地原有的 PR 分支不删。`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <reviewed-oid>` 成立（提交都已在 PR 里），或者换成和 `refs/remotes/<remote>/<baseRefName>` 比成立（review 子会话从 base 开出来、用 detached HEAD 同步的，分支还停在 base 上），才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；都不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
 5. 删远程分支：两种模式一样，不单独问（用户说过不删的除外）。下面任一条成立，或者查它的命令报错、查不清，就跳过这一小步，在汇报里写明原因：
    1. `git ls-remote --heads <remote> refs/heads/<headRefName>` 没有输出：仓库开了合并后自动删分支，已经删了。
    2. `gh pr list --repo <owner>/<repo> --base <headRefName> --state all --json number` 有结果（`<owner>/<repo>` 取 PR `url` 里的）：它当过别的 PR 的 base（叠起来的 PR，或 `develop` 这类集成分支），删掉后 GitHub 会改掉或者关掉那些 PR。
