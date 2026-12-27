@@ -192,7 +192,7 @@ cd "<项目>" && claude plugin install <插件>@lmk123 --scope <scope>
   cd "<projectPath>" && claude plugin update <插件>@lmk123 --scope <scope>
   ```
 
-`cd` 到工作目录以外会弹权限确认，是预期的。`projectPath` 目录已经不存在的跳过，最后告诉用户。
+`cd` 到工作目录以外会弹权限确认，是预期的。`projectPath` 目录已经不存在的跳过，最后告诉用户。在 worktree 或子目录里装出来的记录，主检出也有同插件同 scope 的记录时，`cd` 过去更新的仍是主检出那条，照样报成功（`claude` 2.1.352 实测）：少见，有意不处理。
 
 更新被拒、输出里要求确认市场声明的命令的（在 Bash 工具里不是终端，不会弹确认，而是直接拒绝），不要加 `-y` 或 `--accept-command` 重试，最后告诉用户在自己的终端里运行这条命令、看过要执行的命令再确认（scope 为 project 或 local 的，要先 `cd` 到这条记录的 `projectPath` 再运行，汇报里写出这个目录）。
 
@@ -201,7 +201,7 @@ cd "<项目>" && claude plugin install <插件>@lmk123 --scope <scope>
 再查一次插件，核对结果并取最后的版本号，然后列出：
 
 - devflow、lmk-market、cvox 各自的状态和版本号，更新了的写出从哪个版本升到哪个版本（和第 2 步记下的比；第 2 步没记的，和第 3 步查到的比）
-- 第 6 步挑出来的其他插件也同样列出（第 6 步跳过了的，照它的条件从第 3 步查到的里面挑；没装的其他插件不要提）。Claude Code 里 project、local 级的还要写是哪个项目的
+- 第 6 步挑出来的其他插件也同样列出（第 6 步跳过了的，照它的条件从第 3 步查到的里面挑；没装的其他插件不要提）。Claude Code 里 project、local 级的还要写是哪个项目的；其他项目的只报版本，不按 list 的 `enabled` 说它启用或禁用（原因见第 6 步）
 - 第 5 步补装了哪些插件，补装失败的连同报错。Claude Code 还要写给哪个项目装的、什么 scope
 - 市场的来源、禁用的插件、你改了什么（Claude Code 包括卸掉了当前项目哪些 scope 的 devflow / lmk-market / cvox），以及前面说要最后告诉用户的情况
 
