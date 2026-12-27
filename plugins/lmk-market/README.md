@@ -26,8 +26,8 @@
 
 两端的插件机制不同，处理的范围也不一样：
 
-- **Claude Code**：没装命令行时会补装。常用的三个装在用户级，并卸掉当前项目里和它重复的项目级、local 级安装；整理当前项目的插件设置（删掉重复的启用条目，把市场来源改成 git 源）；给本机 Claude Code 打开过的各项目补装 `.claude/settings.json` / `.claude/settings.local.json` 里启用了的插件。更新只管用户级和当前项目的安装。
-  - 在 worktree 里（比如 Claude Desktop 的 worktree 会话）运行时，按主检出判断当前项目装了哪些插件，照常更新；补装插件会 `cd` 到主检出去装；要在项目级、local 级卸的、要问你删不删市场来源的，都不在 worktree 里做，汇报里会让你到主检出目录再运行一次。
+- **Claude Code**：没装命令行时会补装。常用的三个装在用户级，并卸掉当前项目里和它重复的项目级、local 级安装；整理当前项目的插件设置（删掉重复的启用条目，把市场来源改成 git 源）；给本机 Claude Code 打开过的各项目补装 `.claude/settings.json` / `.claude/settings.local.json` 里启用了的插件，并更新用户级和本机所有项目里已装的插件。
+  - 在 worktree 里（比如 Claude Desktop 的 worktree 会话）运行时，按主检出判断当前项目装了哪些插件，补装和更新都会 `cd` 到主检出去做；要在项目级、local 级卸的、要问你删不删市场来源的，都不在 worktree 里做，汇报里会让你到主检出目录再运行一次。
 - **Codex**：补装和更新只看当前项目启用的插件，别的项目要到那个项目里运行。显式禁用的保持禁用，只在当前项目启用的不会变成对所有项目启用。不会替你信任 hook。
 
 ## improve-plugin
