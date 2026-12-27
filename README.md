@@ -22,7 +22,7 @@ lmk123 自用的 [Claude Code](https://docs.claude.com/en/docs/claude-code) 和 
 
 ### 换环境后检查插件
 
-换了电脑或重装后，在项目目录里打开 Claude Code 或 Codex（命令行、桌面应用都行），用 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有。它只管当前客户端：确认命令行可用，添加或更新市场，装好常用的 devflow、lmk-market 和 cvox，补装设置里启用了但没装上的插件，再把已装的插件更新到最新版本。在 Claude Code 里还会整理当前项目的插件设置，并检查本机打开过的其他项目。
+换了电脑或重装后，在项目目录里打开 Claude Code 或 Codex（命令行、桌面应用都行），用 lmk-market 的 [`check-plugins`](plugins/lmk-market/skills/check-plugins/SKILL.md) skill 检查插件装好没有。它只管当前客户端：确认命令行可用，添加或更新市场，装好常用的 devflow、lmk-market 和 cvox，补装设置里启用了但没装上的插件，再把已装的插件更新到最新版本。在 Claude Code 里还会整理当前项目的插件设置，并给本机的其他项目补装、更新插件。
 
 - 已经装了 lmk-market：在 Claude Code 输入 `/lmk-market:check-plugins`，在 Codex 输入 `$lmk-market:check-plugins`。
 - 还没装 lmk-market（新电脑）：把下面这句发给 Claude Code 或 Codex：
