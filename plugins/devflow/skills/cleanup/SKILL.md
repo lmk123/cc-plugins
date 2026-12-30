@@ -36,6 +36,8 @@ allowed-tools:
 | 内置浏览器里本会话开的标签页：`tabs_create`、`preview_start` 传 `url`、面板没开时 `navigate` 打开的 | tabId | `tabs_close` |
 | `run_in_terminal`、`open_terminal_tab` 开的终端标签页 | tab_id | `stop_terminal_tab` 传 `close: true`：不传只发 Ctrl-C，标签页还留着，忽略 Ctrl-C 的程序也还在跑。用户在里面打过字的标签页工具会拒绝，归到「保留了」 |
 | 浏览器类工具或 MCP（Playwright MCP、Chrome DevTools MCP 等）开过的浏览器、标签页 | 用的是哪个工具，本会话新建的标签页 ID | Claude Code：它自己的关闭工具，如 `mcp__<server>__browser_close`。Codex：只按 ID 关本会话新建的标签页 |
+| 命令行 `playwright-cli` 的 `open`、`attach` | 会话名（`-s=`、`--session=`；都没写时，`open` 的是 `default`，`attach` 的看它输出的 ``Session `<会话名>` created``，常常是 `chrome` 这样的浏览器名）、`open` 还是 `attach`、完整命令前缀（`pnpm exec`、`npx` 等）、运行目录 | `open` 的用 `close`，`attach` 的用 `detach`，见第 3 步 |
+| 命令行 `chrome-devtools`（没有 `start` 也算，其他命令会自动拉起后台进程） | `--sessionId`、`start` 的参数、完整命令前缀、运行目录 | `stop --sessionId=<ID>`，见第 3 步 |
 | Claude in Chrome 里本会话 `tabs_create_mcp` 开的标签页 | tabId | `tabs_close_mcp`，用户原有的标签页不动 |
 
 表里的关闭工具（`stop_terminal_tab`、`tabs_close`、`tabs_close_mcp`、浏览器 MCP 的关闭工具等）在 Claude Code 里常常是 deferred 的，只列了名字没加载：先用 ToolSearch 按名字加载，不要当成不可用而跳过。
@@ -82,13 +84,32 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 对第 1 步记下的端口找到对应的 PID。端口以当时命令输出里实际监听的为准：端口被占时，开发服务可能启动失败，或者像 Vite 那样自动换到下一个端口，原先那个端口上跑的是用户自己的进程，命令行还可能一模一样。所以按端口找到的 PID 还要核对确实是本会话的：在上面查到的后台任务进程组里（查过进程树的），或者运行时长（`ps -o etime= -p <pid>`）和本会话启动它的时间对得上；对不上的按下一段问用户。`&`、`nohup` 放到后台、外层 shell 已经退出的进程，父进程会变成 1，上面的进程树里找不到，只能靠对话记录里的端口或命令行来认。
 
-进程树或端口里找到、但对话记录里对不上的：列出来（PID、命令、端口、运行时长，运行时长用 `ps -o etime= -p <pid>` 查）问用户要不要关，不要自己判断后直接关。
+**浏览器 CLI**：`playwright-cli` 和 `chrome-devtools` 的后台进程父进程是 1，也不监听 TCP 端口，上面两种查法都找不到。对话记录里用过它们、但会话名或 ID 不全时才查：
+
+- `playwright-cli`：在当初的运行目录、用当初的命令前缀执行 `playwright-cli list`。`browser-type` 带 `(attached)` 的是 `attach` 来的，其余是 `open` 的。列出的不一定都是本会话的：同一目录下的其他会话也在里面，目录和上级都没有 `.playwright/` 时，还会混进其他项目的。
+- `chrome-devtools`：没有列出全部会话的命令，从运行目录 `/tmp/chrome-devtools-mcp-<ID>-<uid>` 反查。还在跑的才有 `daemon.pid`，下面打印每个的启动时间和启动时所在的目录：
+
+  ```bash
+  find /tmp/ -maxdepth 2 -path '*/chrome-devtools-mcp-*' -name daemon.pid 2>/dev/null | while read -r f; do p=$(cat "$f"); echo "$f"; ps -o pid=,lstart= -p "$p"; lsof -a -p "$p" -d cwd -Fn | grep '^n'; done
+  ```
+
+会话名、ID 或启动时间能和对话记录对上的才算本会话的，只有目录对得上不算。
+
+进程树、端口或浏览器 CLI 里找到、但对话记录里对不上的：列出来（PID、命令、端口、运行时长，运行时长用 `ps -o etime= -p <pid>` 查）问用户要不要关，不要自己判断后直接关。
 
 ## 3. 关闭
 
 先用工具关，再处理剩下的进程。
 
 **用工具关**：用第 1 步表里的关闭方式。`TaskStop`、Ctrl-C 不一定会连带关掉任务拉起的子进程，第 4 步要核对。
+
+**浏览器 CLI**：都在当初的运行目录、用当初的命令前缀执行，只关第 1、2 步确认过的会话名和 ID。项目规则里写了收尾命令的，照它来。
+
+- `playwright-cli` 用 `open` 开的：`playwright-cli -s=<会话名> close`。
+- `playwright-cli` 用 `attach` 连的是用户的浏览器，只断开、不关浏览器：`attach --extension` 的用 `playwright-cli -s=<会话名> detach --close-tabs`，会连带关掉会话里的所有标签页。会话里有用户选进来的标签页，或者是 `attach --cdp` 连的，先用 `tab-close <编号>` 只关本会话新建的（`tab-list` 里看编号；每关一个，后面的编号会前移，要关多个时从大到小关，否则会关到用户的标签页），再单独 `detach`。
+- `chrome-devtools`：`chrome-devtools stop --sessionId=<ID>`。`start` 带了 `--browserUrl`、`--wsEndpoint`、`--autoConnect` 的，连的是现成的浏览器，`stop` 后标签页会留下：先用 `close_page <编号>` 关掉本会话新建的（`list_pages` 里看编号）。
+- 不要用 `playwright-cli` 的 `close-all`、`kill-all`，会断掉别的会话。
+- 本会话用 `chrome-devtools` 时没带 `--sessionId` 的，用的是全机共用的后台进程，别的会话可能也在用：不要直接 `stop`，先问用户。
 
 **进程**：拿要关的进程的 pgid 和第 2 步记下的 Claude 进程的 pgid 比：
 
@@ -113,6 +134,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 - 关过的进程组：`pgrep -lf -g <pgid>`，确认没有剩下的进程
 - 第 1 步记下的端口：`lsof -nP -iTCP:<port> -sTCP:LISTEN`，确认已经释放
+- 浏览器 CLI：会话名或 ID 写错、目录不对时，关闭命令什么也没关，退出码还是 0，要重新查：`playwright-cli list` 里没有这个会话名了，`chrome-devtools status --sessionId=<ID>` 显示 `not running`。这两条也要在当初的运行目录执行，并先核对会话名、ID 和对话记录里的一致，否则没关掉也会显示成这样
 - 开发服务拉起的浏览器（Extension.js、web-ext、Electron 等）可能脱离进程组留下来，它们的命令行通常带着项目目录下的 profile 路径：用本会话的工作目录（在 worktree 里就用 worktree 路径，不要用主仓库路径，其他会话的 worktree 就在它下面）`pgrep -lf '<工作目录>'` 找残留进程。路径要加单引号，否则带空格的路径会被拆开；pgrep 把它当正则，路径里有 `+`、`(`、`[` 等字符的要用反斜杠转义。会话就在主仓库里时，命令行里带 `<主仓库>/.claude/worktrees/` 或 `<主仓库>/.worktrees/codex/` 的进程是其他会话的，排除掉。这是子串匹配，`/a/proj` 也会命中 `/a/proj-old` 下的进程：路径后面紧跟的不是 `/`、空格或结尾的排除掉。Linux 的 pgrep 不排除祖先进程，正在跑这条命令的 shell 也会被列出来，跳过。命令行或 profile 路径能和第 1 步记下的命令对上的才关；对不上的（编辑器、其他会话的服务等）列出来问用户
 - 端口被不是本会话开的进程占着：只汇报，不关
 
