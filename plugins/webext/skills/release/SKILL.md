@@ -94,6 +94,8 @@ allowed-tools:
    ```
 
    前面的环境变量不能省：命令会自动存页面快照，默认存在仓库的 `.playwright-cli/` 里，打包仓库根目录的扩展会把后台页面的内容一起打进 zip 发布出去。只有 `attach` 要带它。
+
+   连着的时候 Playwright 会接管文件选择框，用户自己在窗口里点上传不会有反应。所以连上以后要中途停下的（第 0 段停下、第 6 步请用户新建商品等），先 `pw detach` 再告诉用户，继续时重新 `attach`；只是等用户登录、切换账号的不用断开。
 5. 用 `pw tab-list` 列出页面、`pw tab-select <序号>` 选中后台那一页（没有就用 `pw tab-new <网址>` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 6. **确认账号和商品**。后台有没有这个商品只在这一步判断，下文不再另判。profile 是各项目共用的，登录着的可能是别的项目的 Google 账号。
    - 打开商品列表：配置里有发布者 ID 的打开 `https://chrome.google.com/webstore/devconsole/<发布者 ID>`，还没有的就看第 5 步那一页。在列表里找配置里的商品 ID；商品 ID 空着的，按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找，找到后给用户确认是它。配置里空着的 ID，点进这个商品后从地址栏读出来写回配置（列表页的地址里只有发布者 ID）。
@@ -108,7 +110,7 @@ allowed-tools:
 
 - 后台的文字跟着账号语言走。下面引号里写的是中文界面的文字，其他语言的照 `pw snapshot` 里对应的 role 和 aria-label 找。
 - 按钮多数是 `div[role=button]`，不是 `<button>`。用 JS 点击时，先派发 `mousedown`、`mouseup` 再调 `.click()`，否则不起作用。用 `pw click <ref>` 点 snapshot 里的元素总是可靠的；页面变了 ref 会失效，重新 `pw snapshot` 再取。
-- 大段文字直接从文件填：`pw fill <ref> "$(cat <文件>)"`，不要自己重抄一遍。再用 `pw --raw eval "el => el.value.length + ' ' + el.value.slice(-20)" <ref>` 核对长度和结尾（文件末尾的换行不会填进去）。
+- 大段文字直接从文件填：`pw fill <ref> "$(cat <文件>)"`，不要自己重抄一遍。要填的只是文件里一部分的（例如 Markdown 里某一节、某个代码块、表格里的一格），先用命令把那部分原样提取到临时目录的文件里，看过内容没错，再从提取出的文件填，不要把整份文件填进去。再用 `pw --raw eval "el => el.value.length + ' ' + el.value.slice(-20)" <ref>` 核对长度和结尾（文件末尾的换行不会填进去）。
 - 上传文件分两步：先 `pw click <ref>` 点开文件选择框，再 `pw upload <文件的绝对路径>`。
 - 每改完一页（以及切换语言之前），都点“保存草稿”。看 `[aria-live]` 里出现“已成功保存内容”，或者等“保存草稿”按钮变灰。
 - `pw eval`、`pw snapshot` 的结果很长时，用 `--filename=<临时目录里的绝对路径>` 存成文件再看，不要写进仓库。
