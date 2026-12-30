@@ -1,0 +1,5 @@
+interface:
+  display_name: "配置浏览器 CLI"
+  short_description: "给项目装好 playwright-cli 或 chrome-devtools CLI，替换对应的浏览器 MCP"
+policy:
+  allow_implicit_invocation: false
