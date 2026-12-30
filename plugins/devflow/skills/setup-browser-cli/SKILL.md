@@ -78,6 +78,8 @@ allowed-tools:
 | 没写 `--headless` / `--isolated` | `start --headless=false` / `start --userDataDir=<目录>` |
 | `--categoryExtensions` | 默认已开，不用写 |
 
+`--userDataDir` 的目录：原来的 MCP 写了就照用，没写（也没写 `--isolated`）就用它的默认目录 `$HOME/.cache/chrome-devtools-mcp/chrome-profile`（`--channel` 不是 stable 的，末尾加 `-<channel>`），原来的登录还在。两种 CLI 的目录参数都不要写成 `=~/…`：shell 不展开，会在仓库里建一个名叫 `~` 的目录存登录信息，不报错。
+
 - 表里没有的参数查 `open --help`、`attach --help`、`start --help` 和包的 README。`env` 里的变量 CLI 大多照样读；其中的令牌、密码不要写进仓库文件，告诉用户要自己放进环境变量。
 - 找不到对应写法的，汇报时列给用户，不要悄悄丢掉。
 
@@ -111,7 +113,7 @@ allowed-tools:
 
 ## 6. 写使用约定，改掉旧引用
 
-约定写进项目规则的正文：根目录 `CLAUDE.md` 只有一行 `@AGENTS.md` 的写进 `AGENTS.md`，否则写进 `CLAUDE.md`；两份都有正文的，两边都要能看到。已经写过的就地更新，不要再加一节。照项目文档的语言和风格写，替换掉 `<前缀>`，只留选中的和以前配过的 CLI。标了「二选一」的两条按第 4 步定的默认连接方式留一条，去掉标记：
+约定写进项目规则的正文：根目录 `CLAUDE.md` 只有一行 `@AGENTS.md` 的写进 `AGENTS.md`，否则写进 `CLAUDE.md`；两份都有正文的，两边都要能看到。已经写过的就地更新，不要再加一节。照项目文档的语言和风格写，替换掉 `<前缀>`，只留选中的和以前配过的 CLI。标了「二选一」的两条按第 4 步定的默认连接方式留一条，去掉标记。独立浏览器那条的 `--headed --persistent` 只是 MCP 没写参数时的对应，写了的换成第 4 步对应出的参数，不保留登录的也不用固定会话名；原来用 `--cdp-endpoint` 的，写成 `attach --cdp=<地址> --session=<任务名>`，用 `detach` 收尾：
 
 ```markdown
 ## 浏览器自动化
