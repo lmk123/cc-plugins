@@ -24,7 +24,7 @@ allowed-tools:
 - **未提交的改动**：`git status --short`。后面要改的文件（`package.json`、锁文件、`.mcp.json`、`.gitignore`、项目文档等）已有未提交改动的，告诉用户会混在一起，问要不要继续。
 - **包管理器**：看锁文件和 `packageManager`，以及是不是 workspace。
 - **浏览器 MCP**：项目里的 `.mcp.json` 和 `.codex/config.toml`，找运行 `@playwright/mcp` 或 `chrome-devtools-mcp` 的条目，记下名字、全部参数和 `env`。按运行的包认，不要只看条目名。
-- **已经配好的 CLI**：看项目规则里有没有用 `playwright-cli` 或 `chrome-devtools` 命令的约定，有就是配过，记下里面的连接方式、会话名和启动参数。不要只看依赖，`chrome-devtools-mcp` 可能是给 MCP 装的。
+- **已经配好的 CLI**：看项目规则里有没有用 `playwright-cli` 或 `chrome-devtools` 命令的约定，有就是配过，记下里面的启动命令、会话名和收尾命令。不要只看依赖，`chrome-devtools-mcp` 可能是给 MCP 装的。
 - **引用**：用 `git grep -n -i -E` 找 `mcp__<条目名>__`、`browser_[a-z_]+`、`playwright.?mcp`、`chrome.?devtools`，分清哪些是在教助手用 MCP，哪些和这次无关（例如业务代码、历史记录）。
 - **自己找 `playwright-core` 的脚本**：搜 `playwright-core`。`@playwright/cli` 带的是 alpha 版，从 `node_modules/.pnpm` 里挑最高版本的脚本装完后会选错，要改成从真正依赖它的那个包解析。
 
@@ -58,36 +58,43 @@ allowed-tools:
 
 ## 4. 配置
 
-已经配过的 CLI，连接方式、会话名和启动参数沿用现有约定，不要按默认值重定：MCP 已经删了，从现状里推不出当初的选择。
+先给每个选中的 CLI 定一份**启动方式**：完整的启动命令（含参数）、会话名（每个任务不同，还是固定一个）、收尾命令。后面写约定、验证都照它来。取第一个有的，用户调用时另有说明的以用户为准：
 
-第一次配的，先把原来 MCP 的参数对应过去。**两种 CLI 的默认值都和 MCP 不同**：MCP 默认开有界面的浏览器并保存登录，CLI 默认无界面、关掉就清空。原来的 MCP 没写参数，也要把这个差别考虑进去；它本来就是连现成浏览器的（`--extension`、`--cdp-endpoint`、`--browser-url` 等），「没写」的那两行不用管。
+1. **项目规则里已有的约定**：照抄，不要按 MCP 或默认值重定。MCP 已经删了，从现状里推不出当初的选择。
+2. **原来 MCP 的参数**：按下面的表对应。**两种 CLI 的默认值都和 MCP 相反**：MCP 默认开有界面的浏览器并保存登录，CLI 默认无界面、关掉就清空。所以 MCP 没写的参数也要对应。
+3. **默认值**：`playwright-cli` 连用户日常的 Chrome；`chrome-devtools` 不带启动参数，每次开一个全新的无界面浏览器。
 
-| Playwright MCP | `playwright-cli` |
-| --- | --- |
-| `--extension` | `attach --extension=chrome --session=<任务名>` |
-| `--background` | 配置文件的 `"background": true` |
-| 没写 `--headless` / `--isolated` | `open --headed` / `open --persistent`，会话名要固定，见下 |
-| `--user-data-dir=<目录>` | `open --profile=<目录>` |
-| `--cdp-endpoint=<地址>` | `attach --cdp=<地址>` |
-| `--browser`、`--device`、`--mobile` | `open` 的同名参数 |
-
-| Chrome DevTools MCP | `chrome-devtools` |
-| --- | --- |
-| `--browser-url`、`--autoConnect`、`--channel` 等 | `start` 的同名参数 |
-| `--viewport` | `start` 不支持，开页面后用 `resize_page` |
-| 没写 `--headless` / `--isolated` | `start --headless=false` / `start --userDataDir=<目录>` |
-| `--categoryExtensions` | 默认已开，不用写 |
-
-`--userDataDir` 的目录：原来的 MCP 写了就照用，没写（也没写 `--isolated`）就用它的默认目录 `$HOME/.cache/chrome-devtools-mcp/chrome-profile`（`--channel` 不是 stable 的，末尾加 `-<channel>`），原来的登录还在。两种 CLI 的目录参数都不要写成 `=~/…`：shell 不展开，会在仓库里建一个名叫 `~` 的目录存登录信息，不报错。
+对应参数时：
 
 - 表里没有的参数查 `open --help`、`attach --help`、`start --help` 和包的 README。`env` 里的变量 CLI 大多照样读；其中的令牌、密码不要写进仓库文件，告诉用户要自己放进环境变量。
 - 找不到对应写法的，汇报时列给用户，不要悄悄丢掉。
+- 两种 CLI 的目录参数都不要写成 `=~/…`：shell 不展开，会在仓库里建一个名叫 `~` 的目录存登录信息，不报错。
 
-**playwright-cli**：
+### playwright-cli
 
-- 默认连接方式照原来的 MCP；原来既没有 Playwright MCP、也没配过 `playwright-cli` 的，默认连用户日常的 Chrome。
-- `--persistent` 的登录按项目目录和会话名分开存，换个会话名就没有了。所以要保留登录的，约定里写死一个会话名，不能用每个任务不同的名字。新 profile 是空的，用户要重新登录一次。
-- 写 `.playwright/cli.config.json`，已有的只补缺的字段。它只对 `attach --extension` 起作用，默认用 `open` 的项目也写上，临时改连日常 Chrome 时标签页才不会弹到前面：
+| 启动方式 | 原来的 MCP 参数 | 启动命令 | 会话名 | 收尾 |
+| --- | --- | --- | --- | --- |
+| 连日常 Chrome | `--extension` | `attach --extension=chrome --session=<会话名>` | 任务名 | `detach --close-tabs` |
+| 连现成浏览器 | `--cdp-endpoint=<地址>` | `attach --cdp=<地址> --session=<会话名>` | 任务名 | `detach` |
+| 独立浏览器，保留登录 | 这一列的其他参数都没写 | `-s=<会话名> open --persistent <网址>` | 固定一个 | `close` |
+| 独立浏览器，用指定目录 | `--user-data-dir=<目录>` | `-s=<会话名> open --profile=<目录> <网址>` | 任务名 | `close` |
+| 独立浏览器，不保留登录 | `--isolated` | `-s=<会话名> open <网址>` | 任务名 | `close` |
+
+用 `open` 的三种，再叠加这些参数：MCP 没写 `--headless` 的加 `--headed`，写了的不加；`--browser`、`--device`、`--mobile` 照搬。
+
+每种启动方式有自己的提醒，第 6 步只把定下的那种写进约定：
+
+- **连日常 Chrome**：
+  - 让标签页留在后台的 `.playwright/cli.config.json` 只从当前目录读，换个目录 attach 标签页会弹到前面。
+  - 用户选进会话的标签页也会被 `detach --close-tabs` 关掉，有的话只用 `detach`。
+  - 需要干净环境或手机尺寸时改用 `open`，用 `close` 收尾。
+- **连现成浏览器**：连上时的当前标签页是浏览器里原有的，先用 `tab-new` 开自己的，收尾前用 `tab-close` 关掉。
+- **独立浏览器，保留登录**：登录按项目目录和会话名分开存，别换会话名，换了就没有了。没登录时请用户在浏览器窗口里登录；没带 `--headed` 的没有窗口，写成先收尾、加 `--headed` 重开再登录。
+- **独立浏览器，用指定目录**：登录存在目录里，和会话名无关；同一时间只能有一个会话用它，后开的会报错。没登录时的写法同上一条。
+
+另外两处配置，不管哪种启动方式都要：
+
+- 写 `.playwright/cli.config.json`，已有的只补缺的字段。它只对 `attach --extension` 起作用（对应 MCP 的 `--background`），用其他启动方式的项目也写上，临时改连日常 Chrome 时标签页才不会弹到前面：
 
   ```json
   {
@@ -98,7 +105,20 @@ allowed-tools:
   不要在里面写 `extension` 或 `cdpEndpoint`：`open` 也会读这个文件，会从开独立浏览器变成连到用户的 Chrome。
 - `.gitignore` 加 `.playwright-cli/`（快照和日志，可能含登录信息）。第 5 步的安装命令会在有 `.git` 的目录里自动加，跑完核对一下。
 
-**chrome-devtools**：没有项目级配置文件，参数只能写在 `start` 命令里，由第 6 步的约定带上。
+### chrome-devtools
+
+启动命令固定是 `start --sessionId=<ID> <启动参数>`，ID 每个任务不同，收尾是 `stop --sessionId=<ID>`，要定的只有启动参数。它没有项目级配置文件，参数只能由第 6 步的约定带上。
+
+| 原来的 MCP 参数 | 启动参数 |
+| --- | --- |
+| `--browser-url`、`--autoConnect`、`--channel` 等 | 同名参数 |
+| 没写 `--headless` | `--headless=false` |
+| 没写 `--isolated` | `--userDataDir=<目录>` |
+| `--viewport` | `start` 不支持，在约定里写明开页面后用 `resize_page` |
+| `--categoryExtensions` | 默认已开，不用写 |
+
+- 原来就是连现成浏览器的（`--browser-url`、`--ws-endpoint`、`--autoConnect`），「没写」的那两行不用管。
+- `--userDataDir` 的目录：原来的 MCP 写了就照用，没写就用它的默认目录 `$HOME/.cache/chrome-devtools-mcp/chrome-profile`（`--channel` 不是 stable 的，末尾加 `-<channel>`），原来的登录还在。
 
 ## 5. 装官方 skill
 
@@ -113,7 +133,11 @@ allowed-tools:
 
 ## 6. 写使用约定，改掉旧引用
 
-约定写进项目规则的正文：根目录 `CLAUDE.md` 只有一行 `@AGENTS.md` 的写进 `AGENTS.md`，否则写进 `CLAUDE.md`；两份都有正文的，两边都要能看到。已经写过的就地更新，不要再加一节。照项目文档的语言和风格写，替换掉 `<前缀>`，只留选中的和以前配过的 CLI。标了「二选一」的两条按第 4 步定的默认连接方式留一条，去掉标记。独立浏览器那条的 `--headed --persistent` 只是 MCP 没写参数时的对应，写了的换成第 4 步对应出的参数，不保留登录的也不用固定会话名；原来用 `--cdp-endpoint` 的，写成 `attach --cdp=<地址> --session=<任务名>`，用 `detach` 收尾：
+约定写进项目规则的正文：根目录 `CLAUDE.md` 只有一行 `@AGENTS.md` 的写进 `AGENTS.md`，否则写进 `CLAUDE.md`；两份都有正文的，两边都要能看到。已经写过的就地更新，不要再加一节。照项目文档的语言和风格写，只留选中的和以前配过的 CLI。`<前缀>` 用第 3 步的，其余 `<…>` 按第 4 步定的启动方式填：
+
+- 会话名每个任务不同的，约定里保留 `<任务名>` 这样的占位；固定的写死一个具体名字。`chrome-devtools` 的 `<ID>` 始终保留。
+- `<启动命令>` 里的参数要写全，不要只写启动方式的名字。
+- `<提醒>` 只写定下的那种启动方式的。没有提醒、没有启动参数的，把对应的占位删掉。
 
 ```markdown
 ## 浏览器自动化
@@ -122,9 +146,9 @@ allowed-tools:
 
 `<前缀> playwright-cli …`：
 
-- （二选一：连日常 Chrome）默认连用户日常的 Chrome：`attach --extension=chrome --session=<任务名>`，之后每条命令带 `-s=<任务名>`。让标签页留在后台的 `.playwright/cli.config.json` 只从当前目录读，换个目录 attach 标签页会弹到前面。需要干净环境或手机尺寸时改用 `open`。
-- （二选一：独立浏览器）默认开独立的浏览器：`-s=<固定会话名> open --headed --persistent <网址>`，之后每条命令带 `-s=<固定会话名>`。登录按会话名保存，别换名字；没登录时请用户在那个窗口里登录。
-- 用完只收自己的会话：`attach` 的用 `detach --close-tabs`（用户选进会话的标签页也会被关，有的话只用 `detach`），`open` 的用 `close`。别用 `close-all` / `kill-all`，会断掉别的会话。
+- 默认<启动方式>：`<启动命令>`，之后每条命令带 `-s=<会话名>`。
+- <提醒>
+- 用完只收自己的会话：`<收尾命令>`。别用 `close-all` / `kill-all`，会断掉别的会话。
 
 `<前缀> chrome-devtools …`：
 
@@ -152,7 +176,7 @@ allowed-tools:
 
 - `git grep` 再搜一遍，没有残留的 MCP 引用；改过的 JSON、TOML 能正常解析。
 - 照刚写的约定实际跑一遍，用 `https://example.com`：
-  - `playwright-cli`：`attach`（或 `open`）、`goto`、`snapshot`、收尾。连日常 Chrome 时先告诉用户会开一个标签页，可能要在 Chrome 里点允许。报 `Playwright Extension not found` 的，把报错里的安装地址给用户，先用 `open` 验证其余部分。
+  - `playwright-cli`：启动、`goto`（连现成浏览器的用 `tab-new`，免得占掉原有的标签页）、`snapshot`、收尾。连日常 Chrome 时先告诉用户会开一个标签页，可能要在 Chrome 里点允许。报 `Playwright Extension not found` 的，把报错里的安装地址给用户，先用 `open` 验证其余部分。
   - `chrome-devtools`：`start`、`new_page`、`take_snapshot`、`stop`。要连现成浏览器（`--browserUrl` 等）而它没开着的，改用默认参数验证，并说明没验证连接。
 - 改了脚本或 `package.json` 的，跑项目的 lint 和类型检查。
 
@@ -160,11 +184,11 @@ allowed-tools:
 
 不提交。说清：
 
-- 装了哪个 CLI、什么版本，原来的 MCP 参数各对应成什么，哪些没有对应。
+- 装了哪个 CLI、什么版本，定了什么启动方式、依据是什么；原来的 MCP 参数各对应成什么，哪些没有对应。
 - 改了哪些文件。官方 skill 占大部分 diff，不用逐行看。
 - 验证了什么，没验证什么。
 - 要用户做的：
   - 其他检出和 worktree 要重新装依赖，删掉的 MCP 要新开会话才会消失。
-  - 改用独立 profile 的，要重新登录。
+  - 从 MCP 换成 `open --persistent` 的，新 profile 是空的，要重新登录一次。
   - 删过 MCP 权限规则的，CLI 命令会重新弹确认，告诉用户可以放行哪个前缀。
   - 用户级配置里还有同类 MCP 的，由用户决定删不删。
