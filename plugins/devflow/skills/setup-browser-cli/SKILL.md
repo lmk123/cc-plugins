@@ -24,12 +24,13 @@ allowed-tools:
 - **未提交的改动**：`git status --short`。后面要改的文件（`package.json`、锁文件、`.mcp.json`、`.gitignore`、项目文档等）已有未提交改动的，告诉用户会混在一起，问要不要继续。
 - **包管理器**：看锁文件和 `packageManager`，以及是不是 workspace。
 - **浏览器 MCP**：项目里的 `.mcp.json` 和 `.codex/config.toml`，找运行 `@playwright/mcp` 或 `chrome-devtools-mcp` 的条目，记下名字、全部参数和 `env`。按运行的包认，不要只看条目名。
+- **已经配好的 CLI**：看项目规则里有没有用 `playwright-cli` 或 `chrome-devtools` 命令的约定，有就是配过，记下里面的连接方式、会话名和启动参数。不要只看依赖，`chrome-devtools-mcp` 可能是给 MCP 装的。
 - **引用**：用 `git grep -n -i -E` 找 `mcp__<条目名>__`、`browser_[a-z_]+`、`playwright.?mcp`、`chrome.?devtools`，分清哪些是在教助手用 MCP，哪些和这次无关（例如业务代码、历史记录）。
 - **自己找 `playwright-core` 的脚本**：搜 `playwright-core`。`@playwright/cli` 带的是 alpha 版，从 `node_modules/.pnpm` 里挑最高版本的脚本装完后会选错，要改成从真正依赖它的那个包解析。
 
 ## 2. 选 CLI
 
-参数指定了就照做。没指定：项目里有哪种 MCP 就换成对应的 CLI，两种都有就都换，都没有就装 `playwright-cli`。
+参数指定了就照做。没指定：已经配好的 CLI 都升级，项目里还有的 MCP 也换成对应的 CLI；两样都没有才装 `playwright-cli`。
 
 | | `playwright-cli` | `chrome-devtools` |
 | --- | --- | --- |
@@ -57,7 +58,9 @@ allowed-tools:
 
 ## 4. 配置
 
-先把原来 MCP 的参数对应过去。**两种 CLI 的默认值都和 MCP 不同**：MCP 默认开有界面的浏览器并保存登录，CLI 默认无界面、关掉就清空。原来的 MCP 没写参数，也要把这个差别考虑进去；它本来就是连现成浏览器的（`--extension`、`--cdp-endpoint`、`--browser-url` 等），「没写」的那两行不用管。
+已经配过的 CLI，连接方式、会话名和启动参数沿用现有约定，不要按默认值重定：MCP 已经删了，从现状里推不出当初的选择。
+
+第一次配的，先把原来 MCP 的参数对应过去。**两种 CLI 的默认值都和 MCP 不同**：MCP 默认开有界面的浏览器并保存登录，CLI 默认无界面、关掉就清空。原来的 MCP 没写参数，也要把这个差别考虑进去；它本来就是连现成浏览器的（`--extension`、`--cdp-endpoint`、`--browser-url` 等），「没写」的那两行不用管。
 
 | Playwright MCP | `playwright-cli` |
 | --- | --- |
@@ -80,7 +83,7 @@ allowed-tools:
 
 **playwright-cli**：
 
-- 默认连接方式照原来的 MCP；项目原来没有 Playwright MCP 的，默认连用户日常的 Chrome。
+- 默认连接方式照原来的 MCP；原来既没有 Playwright MCP、也没配过 `playwright-cli` 的，默认连用户日常的 Chrome。
 - `--persistent` 的登录按项目目录和会话名分开存，换个会话名就没有了。所以要保留登录的，约定里写死一个会话名，不能用每个任务不同的名字。新 profile 是空的，用户要重新登录一次。
 - 写 `.playwright/cli.config.json`，已有的只补缺的字段。它只对 `attach --extension` 起作用，默认用 `open` 的项目也写上，临时改连日常 Chrome 时标签页才不会弹到前面：
 
@@ -108,7 +111,7 @@ allowed-tools:
 
 ## 6. 写使用约定，改掉旧引用
 
-约定写进项目规则的正文：根目录 `CLAUDE.md` 只有一行 `@AGENTS.md` 的写进 `AGENTS.md`，否则写进 `CLAUDE.md`；两份都有正文的，两边都要能看到。已经写过的就地更新，不要再加一节。照项目文档的语言和风格写，替换掉 `<前缀>`，只留选中的 CLI。标了「二选一」的两条按第 4 步定的默认连接方式留一条，去掉标记：
+约定写进项目规则的正文：根目录 `CLAUDE.md` 只有一行 `@AGENTS.md` 的写进 `AGENTS.md`，否则写进 `CLAUDE.md`；两份都有正文的，两边都要能看到。已经写过的就地更新，不要再加一节。照项目文档的语言和风格写，替换掉 `<前缀>`，只留选中的和以前配过的 CLI。标了「二选一」的两条按第 4 步定的默认连接方式留一条，去掉标记：
 
 ```markdown
 ## 浏览器自动化
@@ -131,7 +134,7 @@ allowed-tools:
 再改第 1 步找到的旧引用：
 
 - **Playwright**：`browser_navigate` → `goto`，`browser_snapshot` → `snapshot`，`browser_type` → `fill`，`browser_evaluate` → `eval`，`browser_take_screenshot` → `screenshot`，`browser_network_requests` → `requests`（默认不列页面本身和静态资源，要看这些加 `--static`），`browser_network_request` → `request`、`request-headers`、`request-body`、`response-headers`、`response-body`，`browser_close` → 上面的收尾命令。其余的查 `playwright-cli --help`。
-- **Chrome DevTools**：命令和工具同名，去掉 `mcp__<条目名>__` 前缀；针对页面的命令第一个参数是页面编号（`list_pages` 里看）。`fill_form` 没有对应命令，逐个用 `fill`。
+- **Chrome DevTools**：命令和工具同名，去掉 `mcp__<条目名>__` 前缀；针对页面的命令第一个参数是页面编号（`list_pages` 里看）。例外：`evaluate_script` 的第一个参数是函数，页面编号用 `--pageId` 传；`fill_form` 没有对应命令，逐个用 `fill`；`wait_for` 也没有，用 `evaluate_script` 传异步函数轮询，写上超时。
 - 流程里依赖 MCP 特性的（例如先用 ToolSearch 加载工具、登录状态留在专用 profile 里）要连步骤一起改，不能只换名字。
 
 ## 7. 删掉被替换的 MCP
