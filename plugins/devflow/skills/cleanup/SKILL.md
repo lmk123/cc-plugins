@@ -36,7 +36,7 @@ allowed-tools:
 | 内置浏览器里本会话开的标签页：`tabs_create`、`preview_start` 传 `url`、面板没开时 `navigate` 打开的 | tabId | `tabs_close` |
 | `run_in_terminal`、`open_terminal_tab` 开的终端标签页 | tab_id | `stop_terminal_tab` 传 `close: true`：不传只发 Ctrl-C，标签页还留着，忽略 Ctrl-C 的程序也还在跑。用户在里面打过字的标签页工具会拒绝，归到「保留了」 |
 | 浏览器类工具或 MCP（Playwright MCP、Chrome DevTools MCP 等）开过的浏览器、标签页 | 用的是哪个工具，本会话新建的标签页 ID | Claude Code：它自己的关闭工具，如 `mcp__<server>__browser_close`。Codex：只按 ID 关本会话新建的标签页 |
-| 命令行 `playwright-cli` 的 `open`、`attach` | 会话名（`-s=`、`--session=`，都没写就是 `default`）、`open` 还是 `attach`、完整命令前缀（`pnpm exec`、`npx` 等）、运行目录 | `open` 的用 `close`，`attach` 的用 `detach`，见第 3 步 |
+| 命令行 `playwright-cli` 的 `open`、`attach` | 会话名（`-s=`、`--session=`；都没写时，`open` 的是 `default`，`attach` 的看它输出的 ``Session `<会话名>` created``，常常是 `chrome` 这样的浏览器名）、`open` 还是 `attach`、完整命令前缀（`pnpm exec`、`npx` 等）、运行目录 | `open` 的用 `close`，`attach` 的用 `detach`，见第 3 步 |
 | 命令行 `chrome-devtools`（没有 `start` 也算，其他命令会自动拉起后台进程） | `--sessionId`、`start` 的参数、完整命令前缀、运行目录 | `stop --sessionId=<ID>`，见第 3 步 |
 | Claude in Chrome 里本会话 `tabs_create_mcp` 开的标签页 | tabId | `tabs_close_mcp`，用户原有的标签页不动 |
 
@@ -106,7 +106,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 **浏览器 CLI**：都在当初的运行目录、用当初的命令前缀执行，只关第 1、2 步确认过的会话名和 ID。项目规则里写了收尾命令的，照它来。
 
 - `playwright-cli` 用 `open` 开的：`playwright-cli -s=<会话名> close`。
-- `playwright-cli` 用 `attach` 连的是用户的浏览器，只断开、不关浏览器：`attach --extension` 的用 `playwright-cli -s=<会话名> detach --close-tabs`，会连带关掉会话里的所有标签页。会话里有用户选进来的标签页，或者是 `attach --cdp` 连的，先用 `tab-close <编号>` 只关本会话新建的（`tab-list` 里看编号），再单独 `detach`。
+- `playwright-cli` 用 `attach` 连的是用户的浏览器，只断开、不关浏览器：`attach --extension` 的用 `playwright-cli -s=<会话名> detach --close-tabs`，会连带关掉会话里的所有标签页。会话里有用户选进来的标签页，或者是 `attach --cdp` 连的，先用 `tab-close <编号>` 只关本会话新建的（`tab-list` 里看编号；每关一个，后面的编号会前移，要关多个时从大到小关，否则会关到用户的标签页），再单独 `detach`。
 - `chrome-devtools`：`chrome-devtools stop --sessionId=<ID>`。`start` 带了 `--browserUrl`、`--wsEndpoint`、`--autoConnect` 的，连的是现成的浏览器，`stop` 后标签页会留下：先用 `close_page <编号>` 关掉本会话新建的（`list_pages` 里看编号）。
 - 不要用 `playwright-cli` 的 `close-all`、`kill-all`，会断掉别的会话。
 - 本会话用 `chrome-devtools` 时没带 `--sessionId` 的，用的是全机共用的后台进程，别的会话可能也在用：不要直接 `stop`，先问用户。
