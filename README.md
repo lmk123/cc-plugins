@@ -79,7 +79,7 @@ enabled = true
 | [devflow](plugins/devflow) | 开发流程技能合集，仅在用户主动调用时执行，支持 Claude Code 和 Codex |
 | [lmk-market](plugins/lmk-market) | 针对 lmk123 市场本身的 skill 合集：换环境后检查本市场的插件装好没有；在用插件卡壳、绕路的对话里复盘问题，把通用的改进写回 cc-plugins 仓库并开 PR |
 | [cvox](plugins/cvox) | 语音提醒：出现权限确认框和任务完成时用系统语音播报，带上项目名；运行时 cvox-core 首次使用时从 GitHub 下载并校验 |
-| [webext](plugins/webext) | 浏览器扩展开发相关的 skill 合集：生成 Chrome 网上应用店的上架材料，发布新版本并提交审核；自带发版用的 chrome-devtools MCP 服务器 |
+| [webext](plugins/webext) | 浏览器扩展开发相关的 skill 合集：生成 Chrome 网上应用店的上架材料，发布新版本并提交审核 |
 
 ## 目录结构
 
