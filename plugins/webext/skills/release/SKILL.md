@@ -18,13 +18,11 @@ allowed-tools:
   - Bash(file:*)
   - Bash(curl -s http://127.0.0.1:9222/json/version)
   - Bash(pgrep -f:*)
-  - Bash(claude mcp list)
-  - Bash(claude mcp get:*)
-  - mcp__plugin_webext_chrome-webstore__list_pages
-  - mcp__plugin_webext_chrome-webstore__select_page
-  - mcp__plugin_webext_chrome-webstore__take_snapshot
-  - mcp__plugin_webext_chrome-webstore__take_screenshot
-  - mcp__plugin_webext_chrome-webstore__wait_for
+  - Bash(npx -y @playwright/cli@latest -s=webstore tab-list:*)
+  - Bash(npx -y @playwright/cli@latest -s=webstore tab-select:*)
+  - Bash(npx -y @playwright/cli@latest -s=webstore snapshot:*)
+  - Bash(npx -y @playwright/cli@latest -s=webstore find:*)
+  - Bash(npx -y @playwright/cli@latest -s=webstore screenshot:*)
 ---
 
 # 发布浏览器扩展
@@ -48,7 +46,7 @@ allowed-tools:
   - 起草好给用户过目，随这次的发版提交一起提交。
 - 配置里有、仓库里已经对不上的（文件改了名、多了语言），先改配置再往下走。
 - 配置里写了「Chrome profile 目录」的（旧版模板有这一项），删掉这一行：所有项目共用同一个 profile，见第 3 段。写的不是共用的那个目录的，告诉用户原来的目录以后不用了，第一次要在共用 profile 里重新登录。
-- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 6 步选定 chrome-devtools-mcp 服务器、打开后台、确认账号和商品，再照第 6 步的地址模板打开 `edit/status` 看状态（见那一节最后一段）。MCP 不可用、第 6 步停下的、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
+- 这次要做第 3 段的，读完配置就先把后台打开、查一遍，再动仓库：照第 3 段「打开专用 profile」的 1 到 6 步打开后台、连上 `playwright-cli`、确认账号和商品，再照第 6 步的地址模板打开 `edit/status` 看状态（见那一节最后一段）。`playwright-cli` 连不上、第 6 步停下的、上一版还在待审核或通过了还没发布的，都在这里停下（仓库还没动），不要等打完 tag、建完 release 才发现。顺便记下商店里现在的版本号，第 1 段选的版本号要比它大。
 
 ## 1. 检查仓库、问版本号
 
@@ -73,26 +71,30 @@ allowed-tools:
 
 ### 打开专用 profile
 
-后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再通过 chrome-devtools-mcp 操作。下文的 `list_pages`、`select_page`、`new_page`、`click`、`fill`、`upload_file`、`evaluate_script`、`take_snapshot` 都是第 1 步选定的那个服务器的工具。
+后台要登录 Google 账号，内置浏览器里打不开；Chrome 也不允许用启动参数给默认 profile 开远程调试端口。所以用一个专用 profile 开远程调试，再用 Playwright 的命令行版 `playwright-cli` 连上去操作，不需要任何 MCP 服务器。
 
-1. 选定 MCP 服务器。优先用插件自带的 `chrome-webstore`，它连 `http://127.0.0.1:9222`；它用不了（关掉了、连不上、被当成重复）再找其他已启用的 chrome-devtools-mcp，确认本会话能调用它的工具。选定后全程只用同一台服务器。
-   - 怎么找工具、怎么查服务器的参数：
-     - Claude Code：插件这份在 `/mcp` 里叫 `plugin:webext:chrome-webstore`，工具名是 `mcp__plugin_webext_chrome-webstore__<工具>`；其他服务器用 `claude mcp list`、`claude mcp get <服务器名>` 查，工具名是 `mcp__<服务器名>__<工具>`。会话刚开始时服务器可能还在连接，先用 ToolSearch 搜它的 `list_pages` 工具等它连上，一直等不到才算用不了。
-     - Codex：在当前会话的 MCP 工具里按服务器和操作名查找（如 `chrome-webstore` 的 `list_pages`），用实际暴露的工具名。启用状态和参数（`transport.args`）用 `codex mcp get chrome-webstore --json`、`codex mcp list --json` 查，只看服务器名、命令和参数，不输出环境变量。`chrome-webstore` 这个名字可能来自项目自己的配置，照样核对下面的连接条件。
-   - 核对连接参数：
-     - 只有带 `--browser-url`（也写作 `--browserUrl`、`-u`）、地址是本机（`127.0.0.1` 或 `localhost`）的能用：它连本机已经开着调试端口的 Chrome。从地址里读出端口，下文的 `<端口>` 都指它。这样的有多个，优先端口上已经跑着共用 profile 的（第 3 步的第一条 pgrep），否则问用户用哪个。
-     - 没带 `--browser-url` 的不能用，`--userDataDir` 指向共用 profile 的也不行：它自己启动的 Chrome 带 puppeteer 的默认参数 `--use-mock-keychain`，读不出共用 profile 里的登录，还会把它清掉，各项目都得重新登录。
-   - 一个能用的都没有：在第 0 段停下，不提交、不打 tag，已起草的配置留到下次。Claude Code 提示在 `/mcp` 里打开 `plugin:webext:chrome-webstore`，Codex 提示检查 webext 插件和 `chrome-webstore` 的启动错误，修好后新开会话再调用。
+命令一律写成 `npx -y @playwright/cli@latest -s=webstore <命令>`（`webstore` 是会话名），下文简写成 `pw <命令>`，执行时要写全。会话按工作目录区分，都在仓库根目录运行。不要换成下面两种连法：
 
-2. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
-3. 看端口有没有被占：`curl -s http://127.0.0.1:<端口>/json/version` 有输出，再用 `pgrep -f -- "--remote-debugging-port=<端口> --user-data-dir=<profile 目录>"`（参数顺序和第 4 步的启动命令一致；不要用 `ps | grep`，grep 会匹配到它自己）看是不是之前照本 skill 启动的专用 profile：是就跳过第 4 步直接用；不是就请用户关掉占着端口的那个 Chrome，再往下走。
-4. 用这个 profile 目录启动 Chrome：
+- `--extension`（通过 Playwright 浏览器扩展连接）：Chrome 不让扩展操作 `chrome.google.com`，后台就在这个域名上，报 `The extensions gallery cannot be scripted`。
+- `pw open`（让 Playwright 自己启动 Chrome）：默认开的是没有登录的空 profile；用 `--profile` 指向专用 profile 也不行，Playwright 的默认参数 `--use-mock-keychain` 会读不出里面的登录，还会把它清掉。连接断开后，命令会报 `is not open, please run open first`，这时也不要照它说的做，重新执行第 4 步的 `attach`。
+
+1. profile 目录固定用 `$HOME/.cache/chrome-web-store-profile`，所有项目共用，用户登录一次各项目都能用，不要按项目另开。下面的命令都把它放在双引号里，写成 `$HOME` 不要写成 `~`：引号里的 `~` 不会展开，Chrome 会拿到字面上的 `~` 路径。
+2. 看端口有没有被占：`curl -s http://127.0.0.1:9222/json/version` 有输出，再用 `pgrep -f -- "--remote-debugging-port=9222 --user-data-dir=<profile 目录>"`（参数顺序和第 3 步的启动命令一致；不要用 `ps | grep`，grep 会匹配到它自己）看是不是之前照本 skill 启动的专用 profile：是就跳过第 3 步直接用；不是就请用户关掉占着端口的那个 Chrome，再往下走。
+3. 用这个 profile 目录启动 Chrome：
 
    ```bash
-   open -na "Google Chrome" --args --remote-debugging-port=<端口> --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
+   open -na "Google Chrome" --args --remote-debugging-port=9222 --user-data-dir="<profile 目录>" https://chrome.google.com/webstore/devconsole
    ```
 
-5. 用 `curl -s http://127.0.0.1:<端口>/json/version` 等它起来（一直起不来，多半是这个 profile 已经被一个没开这个端口的 Chrome 窗口打开着，新进程把参数交给它就退出了：请用户关掉那个窗口再启动一次），再用 `list_pages` 列出页面、`select_page` 选中后台那一页（没有就用 `new_page` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
+   用 `curl -s http://127.0.0.1:9222/json/version` 等它起来。一直起不来，多半是这个 profile 已经被一个没开这个端口的 Chrome 窗口打开着，新进程把参数交给它就退出了：请用户关掉那个窗口再启动一次。
+4. 连上去：
+
+   ```bash
+   PLAYWRIGHT_MCP_OUTPUT_DIR="<临时目录>" npx -y @playwright/cli@latest -s=webstore attach --cdp=http://127.0.0.1:9222
+   ```
+
+   前面的环境变量不能省：命令会自动存页面快照，默认存在仓库的 `.playwright-cli/` 里，打包仓库根目录的扩展会把后台页面的内容一起打进 zip 发布出去。只有 `attach` 要带它。
+5. 用 `pw tab-list` 列出页面、`pw tab-select <序号>` 选中后台那一页（没有就用 `pw tab-new <网址>` 打开）。页面跳到了 `accounts.google.com` 的，**让用户自己在那个窗口里登录**，绝不代填账号、密码或验证码，用户说登录好了再继续。profile 会记住登录状态。
 6. **确认账号和商品**。后台有没有这个商品只在这一步判断，下文不再另判。profile 是各项目共用的，登录着的可能是别的项目的 Google 账号。
    - 打开商品列表：配置里有发布者 ID 的打开 `https://chrome.google.com/webstore/devconsole/<发布者 ID>`，还没有的就看第 5 步那一页。在列表里找配置里的商品 ID；商品 ID 空着的，按扩展的名称（manifest 的 `name`；写成 `__MSG_xxx__` 的，到 `_locales/<default_locale>/messages.json` 里查）找，找到后给用户确认是它。配置里空着的 ID，点进这个商品后从地址栏读出来写回配置（列表页的地址里只有发布者 ID）。
    - 列表里没有的（提示没有权限、跳到了别的发布者也算），一律先当成账号不对：把当前登录的账号告诉用户，请用户**自己在那个窗口里**切换或添加账号（同一个账号下有多个发布者的，也可能要在后台切换发布者）。切好后就在用户切过去的那一页上再找一次；要重新打开列表的，带上这时地址栏里标识账号的参数（见下一条），不然又按默认账号打开。用户确认账号和发布者都没错、还是没有的（从没上架过），停下请用户先在后台新建商品：本 skill 只发布已有商品的新版本。
@@ -104,24 +106,25 @@ allowed-tools:
 
 ### 操作要点
 
-- 后台的文字跟着账号语言走。下面引号里写的是中文界面的文字，其他语言的照 `take_snapshot` 里对应的 role 和 aria-label 找。
-- 按钮多数是 `div[role=button]`，不是 `<button>`。用 JS 点击时，先派发 `mousedown`、`mouseup` 再调 `.click()`，否则不起作用。用 `click` 点 snapshot 里的 uid 总是可靠的。
-- 大段文字用 `fill` 填写，再用 `evaluate_script` 读 `textarea.value.length` 和结尾核对。
+- 后台的文字跟着账号语言走。下面引号里写的是中文界面的文字，其他语言的照 `pw snapshot` 里对应的 role 和 aria-label 找。
+- 按钮多数是 `div[role=button]`，不是 `<button>`。用 JS 点击时，先派发 `mousedown`、`mouseup` 再调 `.click()`，否则不起作用。用 `pw click <ref>` 点 snapshot 里的元素总是可靠的；页面变了 ref 会失效，重新 `pw snapshot` 再取。
+- 大段文字直接从文件填：`pw fill <ref> "$(cat <文件>)"`，不要自己重抄一遍。再用 `pw --raw eval "el => el.value.length + ' ' + el.value.slice(-20)" <ref>` 核对长度和结尾（文件末尾的换行不会填进去）。
+- 上传文件分两步：先 `pw click <ref>` 点开文件选择框，再 `pw upload <文件的绝对路径>`。
 - 每改完一页（以及切换语言之前），都点“保存草稿”。看 `[aria-live]` 里出现“已成功保存内容”，或者等“保存草稿”按钮变灰。
-- `take_snapshot`、`evaluate_script` 的 `filePath` 只能写在当前工作目录（仓库）里，写到外面的目录（比如临时目录）会被拒绝。写到被 gitignore 的构建输出目录下，用完删掉。
+- `pw eval`、`pw snapshot` 的结果很长时，用 `--filename=<临时目录里的绝对路径>` 存成文件再看，不要写进仓库。
 
 ### 步骤
 
-1. **文件包**（`edit/package`）：点“上传新的软件包”，对弹窗里“选择文件”的 uid 调用 `upload_file`，传入给 Chrome 的 zip。处理完成后会自动跳到商品详情页。回到这页确认草稿的版本号已经是新版本。
+1. **文件包**（`edit/package`）：点“上传新的软件包”，在弹窗里点“选择文件”，上传给 Chrome 的 zip。处理完成后会自动跳到商品详情页。回到这页确认草稿的版本号已经是新版本。
 2. **商品详情**（`edit/listing`）：照配置里的语言逐个处理。语言下拉框默认显示默认语言。
-   - 说明：填配置里该语言的说明文件，原样粘贴（商店不渲染 Markdown），然后保存草稿，再切下一个语言。配置里有、下拉框里还没有的语言，先在下拉框里添加。
+   - 说明：填配置里该语言的说明文件，原样填入（商店不渲染 Markdown），然后保存草稿，再切下一个语言。配置里有、下拉框里还没有的语言，先在下拉框里添加。
    - 截图：默认语言的截图放“全球通用的屏幕截图”，其他语言的放该语言下的“以当地语言显示的屏幕截图”。
      - 删除截图：点 `[role=button][aria-label^="移除图片 屏幕截图"]`，会弹出确认框，点框里的“移除”。全球通用的截图在 `[data-is-global="true"]` 里，本地化的没有这个标记；只删要换的那一组。
-     - 上传截图：对“全球通用的屏幕截图 * 将图片拖放到此处”或“以当地语言显示的屏幕截图 * 将图片拖放到此处”的 uid 调用 `upload_file`，**每次一张**，按编号顺序传。报 “could not accept the file” 通常是上一张还在处理：等这一组的“移除图片 屏幕截图”按钮数量到位再重传。
+     - 上传截图：在“全球通用的屏幕截图 * 将图片拖放到此处”或“以当地语言显示的屏幕截图 * 将图片拖放到此处”上传，**每次一张**，按编号顺序传。报 “could not accept the file” 通常是上一张还在处理：等这一组的“移除图片 屏幕截图”按钮数量到位再重传。
      - 传完截屏核对一遍顺序，然后保存草稿。
    - 宣传图块是全球通用的，只有图上的内容变了才需要换。
    - 隐私权答案文件里记了类别、官方网址、首页网址、支持网址的，和这页上的对不上就照着改，再保存草稿。
-3. **隐私权**（`edit/privacy`）：对照配置里的隐私权答案逐项核对：单一用途、每个权限的理由、主机权限的理由、是否使用远程代码、数据使用的勾选和三条声明、隐私权政策网址。可以把页面上所有 textarea 的值用 `evaluate_script` 存成 json，再在本地逐条比对。
+3. **隐私权**（`edit/privacy`）：对照配置里的隐私权答案逐项核对：单一用途、每个权限的理由、主机权限的理由、是否使用远程代码、数据使用的勾选和三条声明、隐私权政策网址。可以把页面上所有 textarea 的值用 `pw eval` 存成 json，再在本地逐条比对。
    - 这次 manifest 新增了权限的，后台会多出对应的理由栏：起草理由给用户确认，填好后写回项目里的答案文件。
    - 数据使用的勾选和声明是对商店的承诺，以项目里记的为准；没记的问用户，不要自己判断。
    - 改完保存草稿。
@@ -130,7 +133,7 @@ allowed-tools:
    - 又弹出“发布将被推迟……深入审核”的（宽泛的主机权限等会触发）：配置里写明了这是预期的，就直接点“提请审核”；没写的把提示原文给用户看，问要不要继续。
    - 最后状态应显示“待审核”。
 5. **下载商店签名的 crx**（提交后马上就能下，不用等审核通过）：
-   - “文件包”页“草稿”一栏的“CRX 文件 → main.crx”链接（路径是 `download/<商品 ID>/revision/<修订号>/package/main/crx/3`，修订号从这个链接读）就是商店为这次提交签好的安装包，比上传的 zip 多出 `_metadata/`。链接要登录，所以照「打开专用 profile」第 6 步的模板拼出地址，在后台页里用 `evaluate_script` 带 `credentials: 'include'` 去 `fetch`，用 `FileReader.readAsDataURL` 把字节转成 base64（`String.fromCharCode(...bytes)` 遇到几百 KB 以上的文件会栈溢出），去掉结果开头到逗号为止的 `data:…;base64,` 前缀再返回，`filePath` 写到构建输出目录下的临时 json，再在本地解码成配置里写的 crx 文件名（没写就把 zip 文件名的 `.zip` 换成 `-chromewebstore.crx`，放在 zip 旁边），删掉临时 json。
+   - “文件包”页“草稿”一栏的“CRX 文件 → main.crx”链接（路径是 `download/<商品 ID>/revision/<修订号>/package/main/crx/3`，修订号从这个链接读）就是商店为这次提交签好的安装包，比上传的 zip 多出 `_metadata/`。链接要登录，所以照「打开专用 profile」第 6 步的模板拼出地址，在后台页里用 `pw eval` 带 `credentials: 'include'` 去 `fetch`，用 `FileReader.readAsDataURL` 把字节转成 base64（`String.fromCharCode(...bytes)` 遇到几百 KB 以上的文件会栈溢出），去掉结果开头到逗号为止的 `data:…;base64,` 前缀再返回，加 `--format=string --filename=<临时目录>/crx.b64` 存成文件，再在本地解码成配置里写的 crx 文件名（没写就把 zip 文件名的 `.zip` 换成 `-chromewebstore.crx`，放在 zip 旁边）。
    - 核对：文件头是 `Cr24`，`unzip -p <crx> manifest.json | grep '"version"'` 是新版本号（unzip 会警告开头有多余字节，不影响）。
    - 不要用公开下载地址 `clients2.google.com/service/update2/crx?...`：它不用登录，但只给已发布的版本，审核通过前拿到的还是旧版。
    - 项目用 GitHub release 的，`gh release upload <tag> <crx>` 附到 release；第 4 段改 release notes 时在安装一节加一句：这是经 Chrome 网上应用店签名的安装包。
@@ -141,6 +144,7 @@ allowed-tools:
 
 ## 4. 收尾
 
+- 做了第 3 段的，用 `pw detach` 断开连接，Chrome 窗口留着不关。
 - 项目用 GitHub release 的，更新 release notes：`--notes-file` 会整段替换，所以先用 `gh release view <tag> --json body --jq .body` 取出现在的内容写进 notes 文件，在它上面改，再 `gh release edit <tag> --notes-file <notes>`。提交审核成功的，注明这个版本正在 Chrome 网上应用店审核；附了商店签名 crx 的，在安装一节说明；还没有商店链接的一起补上。
 - 过程中改了仓库文件（截图脚本、隐私权答案、`.claude/webext-release.md`），按项目规范检查后提交，再照配置推送（直接推到默认分支，或切分支开 PR）。这次发现配置缺了或过时的（新的深入审核原因、新加的语言），同一次提交里改掉。
 - 告诉用户：商店状态（待审核、是否走深入审核）、release 地址和附件，以及这次没做的事（其他浏览器的商店没有自动上架，要手动上传）。
