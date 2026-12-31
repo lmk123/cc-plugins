@@ -165,10 +165,10 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
    同步后看和 base 有没有冲突，有就先解决再 review，不用问用户：
    - `git fetch <remote> refs/heads/<baseRefName>`，`git merge-tree --write-tree --name-only HEAD FETCH_HEAD`：退出码 0 是没有冲突，不合并 base，直接做第 2 小步；1 是有冲突，输出里列出冲突的文件；其他是命令出错，照实汇报。
    - 有冲突就 `git merge --no-edit FETCH_HEAD`（不用 rebase：改写历史后要强推，前几轮记下的提交 SHA 也会对不上）。逐个文件看两边各改了什么、为什么改（`git log -p HEAD...MERGE_HEAD -- <文件>`），两边的意图都保留，不要整个文件取一边；lockfile 和生成的文件用项目的命令重新生成。没报冲突、但用到了对方改过的函数、字段、文案的地方也要看，合起来不对的一并改好。
-   - 没有剩下的冲突标记，项目的测试或校验命令跑过，再 `git add <改过的文件>`、`git commit --no-edit`，照第 4 小步的命令推送，然后才 review：`code-review` 看的是远程的 PR。Codex 推送后把 `<base-sha>`、`<head-sha>` 换成合并用的 base 提交和推送的提交。
+   - 没有剩下的冲突标记，项目的测试或校验命令跑过，再 `git add <改过的文件>`、`git commit --no-edit`，照第 4 小步的命令推送，推送成功再 review，被拒就不用白 review 一遍。Codex 推送后把 `<base-sha>`、`<head-sha>` 换成合并用的 base 提交和推送的提交。
    - 两边的改动互相矛盾，只能留一个，留哪个都会改变用户要的功能或推翻用户定过的决定：`git merge --abort`，停下汇报是哪几处、各是什么意图、建议留哪个。
 2. review 这个 PR，不要往 PR 上发评论：
-   - Claude Code：用 Skill 工具调用 `code-review`，参数填 `<PR 号> --include-pre-existing`，不要带 `--comment`、`--include-nits`。它提到有小问题没列出来的，不用追问。
+   - Claude Code：用 Skill 工具调用 `code-review`，参数填 `<remote>/<baseRefName>...HEAD --include-pre-existing`，不要带 `--comment`、`--include-nits`。不要填 PR 号：那样它会用 `gh pr diff` 从 GitHub 取 diff，看两遍就取两遍，而第 1 小步同步后本地已经有完整的 diff。它提到有小问题没列出来的，不用追问。
    - Codex：开一个新的只读审查子代理，给它审查目录、任务、前几轮的修复、接受的风险、没修的小问题和报过的旧问题，让它检查 `git diff <base-sha>...HEAD` 及相关的上下文、测试，PR 之外的旧问题单独标出，小问题和风格不用报。没有子代理时在审查目录跑 `codex review --base <base-sha>`。两者都不可用，就由当前会话审查，并明确告诉用户。审查失败不算通过。
 3. 先给每条发现分级，再修。只在某种特定情况下才出错的发现（修法通常是补一条预检、跳过条件或例外说明），按下面取第一个成立的；项目自己定了这类取舍标准的（AGENTS.md、CLAUDE.md、`.claude/rules/` 等），分级以项目的为准，修不修仍按下文：
    - git、GitHub 或所用的工具、应用本来就会拒绝并报错：「接受的风险」，不修，失败时照实汇报就行
@@ -189,7 +189,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 - `initiation: "user_asked"`、`context: "fresh"`、`use_worktree: true`、`wake_when_done: true`；`permission_mode` 不填（继承当前会话）
 - `source_branch`：PR 的 `headRefName`（本地有这个分支时才填，没有就不填）
 - `title`：`PR #<number> 第 k 轮 code review`
-- `prompt`：照录上面「每轮做什么」的 7 个小步，只留 Claude Code 的做法；第 7 小步里要对照的提交写明在 background 里。PR 号、`<pr-url>`、`<remote>`、`headRefName`、`baseRefName` 都填成实际值，prompt 里不留任何尖括号占位符
+- `prompt`：照录上面「每轮做什么」的 7 个小步，只留 Claude Code 的做法；第 7 小步里要对照的提交写明在 background 里。`<pr-url>`、`<remote>`、`headRefName`、`baseRefName` 都填成实际值，prompt 里不留任何尖括号占位符
 - `background`：说明这是 `/devflow:pr-review-loop` 流程的第 k 轮 review（最多五轮，用户可以加轮，按每轮结果可能提前结束），PR 是做什么的（一两句话；PR 模式按 PR 的标题和描述概括），前几轮各修了什么、推送的提交 SHA，第 4 步的中途修改（子会话或当前会话就地改的）改了什么、为什么改、推送的提交 SHA 也写上，并注明是中途修改（第 1 轮写「无」）。前几轮解决冲突的合并提交 SHA 和取舍也写上；这一轮是为解决冲突加开的，写明这一点。前几轮标成接受的风险、小问题的发现和理由，报过的 PR 之外的旧问题和值不值得修的判断也写上，注明同样的情况不用再报，除非能说明那次分级不对。至少 80 个字符。
 
 开完把它记进子会话名单，告诉用户第 k 轮已开，结束这一轮等它回报。
