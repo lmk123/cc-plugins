@@ -1,5 +1,0 @@
-interface:
-  display_name: "交给新会话审查 PR"
-  short_description: "把当前改动或 PR 交给新的顶层会话，用 pr-review-loop 审查、修复并合并，没有 PR 先开"
-policy:
-  allow_implicit_invocation: false
