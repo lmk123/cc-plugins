@@ -20,7 +20,7 @@
 - `move-to-worktree` 默认建的分支和目录：Claude Code 是 `claude/<名字>` 和 `.claude/worktrees/<名字>`，Codex 是 `codex/<名字>` 和 `.worktrees/codex/<名字>`。
 - `prune-claude` 在两端都默认清理 `claude` 前缀，清理 Codex 的分支要在参数里写 `codex`。
 - `recap` 和 `prune-claude` 只看得到当前客户端的会话。没有会话工具时会说明缺少的来源。
-- `pr-review-loop` 在 Claude Code 里需要桌面应用，做任务和每轮审查都开新的子会话。Codex 由当前会话在独立工作树里做任务和修复，每轮审查用新的审查子代理或 `codex review`，都不可用时由当前会话审查并说明。修旧问题的独立会话、接手已做完任务的会话，Claude Code 是先开子会话再提到顶层，Codex 是用 `create_thread` 新建；开不成的给出可以直接用的命令。
+- `pr-review-loop` 在 Claude Code 里需要桌面应用，做任务和每轮审查都开新的子会话。Codex 由当前会话在独立工作树里做任务和修复，每轮审查用新的审查子代理或 `codex review`，都不可用时由当前会话审查并说明。修旧问题的独立会话、接手已做完任务的会话，Claude Code 是先开子会话再提到顶层，Codex 是用 `create_thread` 新建。Claude Code 里开修旧问题的会话或归档子会话被自动模式拦下时，流程照常走完，最后给一个按钮问你，你同意后再做一次；还是开不成的给出可以直接用的命令。
 
 ## Skills
 
