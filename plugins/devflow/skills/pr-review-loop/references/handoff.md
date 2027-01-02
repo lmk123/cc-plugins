@@ -115,7 +115,7 @@ PR_BODY_EOF
 
 **Codex**：用 `create_thread` 新建会话，参数按工具说明填，背景接在 prompt 后面。它建出来就是独立的，不用提到顶层。
 
-没有这些工具（比如在终端里运行），或者开会话被拒绝：不重试，不改用 `own_initiative` 卡片（用户点卡片启动的会话提不到顶层），也不在当前会话里跑 review。告诉用户原因，给出在桌面应用里新开会话后可以直接用的命令 `/devflow:pr-review-loop <pr-url>`（Codex 是 `$devflow:pr-review-loop <pr-url>`）。背景里有定过的决定或用户的限制的，一并列出来，请用户在那个会话里先发这些，再发命令。
+没有这些工具（比如在终端里运行），或者开会话被拒绝：不重试，不改用 `own_initiative` 卡片（用户点卡片启动的会话提不到顶层），也不在当前会话里跑 review。告诉用户原因，给出在桌面应用里新开会话后可以直接用的命令 `/devflow:pr-review-loop <pr-url>`（Codex 是 `$devflow:pr-review-loop <pr-url>`）。背景里有定过的决定或用户的限制的，一并列出来，请用户在那个会话里先发这些，再发命令。被自动模式拦下的，另外照 `SKILL.md` 第 4 步「被拦下的操作」末尾提醒用户加允许规则。
 
 ## 6. 切回 base，汇报
 

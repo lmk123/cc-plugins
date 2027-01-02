@@ -22,7 +22,7 @@
 - `recap` 和 `prune-claude` 只看得到当前客户端的会话。没有会话工具时会说明缺少的来源。
 - `pr-review-loop` 在 Claude Code 里需要桌面应用，做任务和每轮审查都开新的子会话。Codex 由当前会话在独立工作树里做任务和修复，每轮审查用新的审查子代理或 `codex review`，都不可用时由当前会话审查并说明。修旧问题的独立会话、接手已做完任务的会话，Claude Code 是先开子会话再提到顶层，Codex 是用 `create_thread` 新建。Claude Code 里开会话或归档子会话被自动模式拦下时，会给一个按钮问你，你同意后再做一次：任务会话、review 会话开不成，流程走不下去，当场就问；开修旧问题的会话和归档等流程走完再一起问，旧问题的会话还是开不成的给出可以直接用的命令。
 
-`pr-review-loop` 只能在调用它的那一轮里免确认开会话，之后各轮开 review 会话、归档子会话仍可能被自动模式拦下。想一直放行，在 `~/.claude/settings.json` 里加（已有 `permissions.allow` 的，把这两条并进去）：
+`pr-review-loop` 只能在调用它的那一轮里免确认开会话，之后各轮开 review 会话、归档子会话仍可能被自动模式拦下。被拦过的，流程会提醒你加允许规则。想一直放行，在下面任一级设置里加（已有 `permissions.allow` 的，把这两条并进去）：只在这个仓库、只对自己生效的加在主 checkout 的 `.claude/settings.local.json`；对仓库所有人生效的加在 `.claude/settings.json` 并提交；自己的所有项目都生效的加在 `~/.claude/settings.json`。
 
 ```json
 {
@@ -35,7 +35,7 @@
 }
 ```
 
-代价是在所有项目、所有会话里，自动模式都不再检查这两个工具。
+代价是在那一级的范围里，自动模式不再检查这两个工具。
 
 ## Skills
 
