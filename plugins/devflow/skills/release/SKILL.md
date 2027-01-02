@@ -179,7 +179,7 @@ git rev-list --count <base>..production
 git merge --ff-only <base>
 ```
 
-对齐之后，先把计划里排在推送之前的上线要求做完，做法见第 6 步。没做完就停下，不合并、不建 PR：这时 `production` 还没动过，下次发布会重新读到这些 PR。
+对齐之后，先把计划里排在推送之前的上线要求做完，做法见第 6 步。此时工作区里还是旧代码，要用到这次带上线的代码的（新迁移、新脚本），先在这个工作区 `git switch --detach <target>` 再跑，否则可能什么都没执行却显示成功；跑完（失败也一样）`git switch production` 切回来。没做完就停下，不合并、不建 PR：这时 `production` 还没动过，下次发布会重新读到这些 PR。
 
 然后按第 2 步看到的以往方式合并（计划里写的是哪种就用哪种），合并的对象一律是 `<target>`，不是 `<remote>/main`：
 
