@@ -1,6 +1,6 @@
 ---
 name: push-base
-description: 把当前改动（含未提交的）直接推到远程的 base 分支（默认是远程默认分支，通常是 main），不开 PR
+description: 把当前改动（含未提交的）直接推到远程的 base 分支（默认是远程默认分支，通常是 main），不开 PR；在别的分支上调用时推那个分支的提交，推完切回 base 分支
 argument-hint: "[可选：base 分支名（默认取远程默认分支）、提交说明等补充要求]"
 disable-model-invocation: true
 allowed-tools:
@@ -22,7 +22,7 @@ allowed-tools:
 
 不开 PR，把当前改动提交并推到远程的 base 分支。base 分支一般是 `main`，也可能是 `dev` 之类，下文的 `<base>` 都指实际用的分支名。
 
-用户在 `<base>` 上主动调用本技能就是同意提交和推送，正常情况下这两步都不用再问。
+用户主动调用本技能就是同意提交和推送，正常情况下这两步都不用再问。当前在别的分支上时也一样：这个分支上远程 `<base>` 没有的提交连同未提交的改动，都推到远程 `<base>`，推完切到 `<base>` 并更新它，不用先问。
 
 调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）。里面写了分支名就以它为 `<base>`；写了提交说明或别的要求，照着做。
 
@@ -38,7 +38,7 @@ git remote -v
 - `git branch --show-current` 输出为空（detached HEAD）：告诉用户，停下。
 - 远程 `<remote>` 用 `origin`；没有 `origin` 就问用户推到哪个。
 - 定 `<base>`：参数里写了就用它；没写就跑 `git ls-remote --symref <remote> HEAD`，取输出第一行 `ref: refs/heads/<name>` 里的 `<name>`。取不到就问用户。
-- **当前分支不等于 `<base>`**：告诉用户当前在哪个分支、`<base>` 是什么，直接停下。不切分支、不提交、不推送，也不给出其他做法让用户选。
+- 当前分支不等于 `<base>` 的，记作 `<branch>`，照常往下做：第 2–4 步都在 `<branch>` 上进行，推送成功后第 5 步再切到 `<base>`。不先切过去，是因为 `<base>` 可能正被别的 worktree 检出，而推送用不着切分支。
 
 然后取远程 `<base>` 的最新提交：
 
@@ -74,7 +74,7 @@ git diff --cached
 git log --oneline <remote-base>..HEAD
 ```
 
-没有输出：告诉用户本地 `<base>` 没有远程没有的提交，没有要推的，停下。
+没有输出：告诉用户当前分支的提交远程 `<base>` 都已经有了，没有要推的，停下。
 
 再看能不能直接快进：`git merge-base --is-ancestor <remote-base> HEAD`。
 
@@ -102,8 +102,24 @@ git push <remote> HEAD:refs/heads/<base>
 - **non-fast-forward**（`(non-fast-forward)` 或 `(fetch first)`）：第 1 步 fetch 之后远程又有了新提交。重跑第 1 步末尾的 `git fetch` 和 `git rev-parse FETCH_HEAD` 更新 `<remote-base>`，回到第 3 步再来一次。第二次还被拒：把报错告诉用户，停下。
 - 其他报错（受保护分支要求走 PR、没有权限、网络等）：原样告诉用户，停下。
 
-## 5. 汇报
+## 5. 切到 base 分支并更新（当前在 `<branch>` 上时）
 
-用两三句话告诉用户：提交了哪些改动（有提交的话，给出提交信息）、有没有 rebase 到远程的新提交上、推了几个提交到 `<remote>/<base>`（推送输出里 `<old>..<new>` 的短 sha）。
+本来就在 `<base>` 上的跳过这一步。
 
-第 2 步建了提交、之后在第 3、4 步停下的，还要告诉用户这个提交已经留在本地 `<base>` 上、没有推送；停在 rebase 冲突上的，说明解决冲突并 `git rebase --continue` 后它才会回到 `<base>` 上。
+先用 `git rev-parse HEAD` 记下刚推上去的提交 `<pushed>`，再：
+
+```bash
+git switch --no-overwrite-ignore <base>
+git merge --ff-only --no-overwrite-ignore <pushed>
+```
+
+- `<base>` 正被别的 worktree 检出，`git switch` 会拒绝并给出那个目录 `<path>`：当前目录留在 `<branch>` 上，改用 `git -C <path> merge --ff-only --no-overwrite-ignore <pushed>` 更新它。
+- 其他原因切不过去（比如没提交的改动会被覆盖），或者不能快进（本地 `<base>` 有没推送的提交）：推送已经成功，不 stash、不 reset、不强行切换，把原因写进汇报。
+
+`<branch>` 保留，不删。这几条命令没放进免确认列表，执行时会弹权限确认，这是有意的。
+
+## 6. 汇报
+
+用两三句话告诉用户：提交了哪些改动（有提交的话，给出提交信息）、有没有 rebase 到远程的新提交上、推了几个提交到 `<remote>/<base>`（推送输出里 `<old>..<new>` 的短 sha）。在 `<branch>` 上调用的，再说明现在在哪个分支、本地 `<base>` 更新了没有；rebase 过而 `<branch>` 之前推送过的，说明它和自己的远程分支已经不一致，它的 PR（有的话）不会自动标记为已合并。
+
+第 2 步建了提交、之后在第 3、4 步停下的，还要告诉用户这个提交已经留在当前分支上、没有推送；停在 rebase 冲突上的，说明解决冲突并 `git rebase --continue` 后它才会回到当前分支上。
