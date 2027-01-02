@@ -1,6 +1,6 @@
 {
   "name": "devflow",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "开发流程技能合集，仅在用户主动调用时执行，支持 Claude Code 和 Codex",
   "author": {
     "name": "lmk123",
