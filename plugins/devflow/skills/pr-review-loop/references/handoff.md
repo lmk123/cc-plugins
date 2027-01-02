@@ -119,7 +119,7 @@ PR_BODY_EOF
 
 ## 6. 切回 base，汇报
 
-新会话开成后，当前会话在主 checkout 里的，切回 base 分支：新会话在自己的目录里干活，合并后不会来切这里。下面几条都成立才 `git switch --no-overwrite-ignore <baseRefName>`：
+新会话开成后，当前会话在主 checkout 里的，先切回 base 分支，不用一直停在 PR 分支上等新会话合并（本地的 PR 分支由新会话合并后删，这里不删）。下面几条都成立才 `git switch --no-overwrite-ignore <baseRefName>`：
 
 - `git rev-parse --path-format=absolute --git-dir --git-common-dir` 输出的两行相同（在主 checkout 里，不是 linked worktree）
 - 当前分支就是 `<headRefName>`
@@ -133,6 +133,6 @@ git 拒绝切换就跳过，不加 `--force`，不 stash。
 - PR 链接，是新开的还是原来就有的，这次提交、推送了什么
 - 新会话的链接（Claude Code 用 `[标题](#<会话 id>)`），review 在那里进行，绑定 PR 等权限确认也要去那里点；收敛后会自动合并（用户说过不合并的照实写）
 - 留在工作区没提交的改动，逐个列出
-- 主 checkout 切回了 `<baseRefName>`（本地的 `<headRefName>` 还留着），或者没切的原因
+- 主 checkout 切回了 `<baseRefName>`（本地的 `<headRefName>` 还留着，新会话合并后清理），或者没切的原因
 
 提醒用户：之后要改这个 PR，去新会话里说。当前会话不再往这个 PR 的分支推送，免得和 review 抢着改。

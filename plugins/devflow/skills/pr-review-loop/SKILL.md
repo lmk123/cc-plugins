@@ -29,7 +29,7 @@ allowed-tools:
 
 本文件的绝对路径记作 `<skill-path>`：`${CLAUDE_PLUGIN_ROOT}/skills/pr-review-loop/SKILL.md`（变量没被替换成实际路径时，取你读本文件用的绝对路径）。第 0 步交接要用。
 
-用户调用本技能、要求走这个流程，或者当前会话就是本流程为修旧问题开出的独立会话、任务做完后交接开出的会话（见第 0 步），都算授权（都不是、只是助手自己觉得合适就调用的，不算：停下，什么都不做，也不向用户提议跑它）：按计划做任务、开 PR（参数是已有的 PR 时没有这两项）、任务已经做完时提交推送这次的改动并开新会话接手、把 PR 绑定到当前会话、一轮一轮做 code review 并推送修复、把 base 合进 PR 分支解决冲突、需要时换改法（最多五轮 review），收敛后合并 PR 并清理，包括删 PR 的远程分支；review 发现值得修的旧问题，当场另开独立会话，照同样的流程修。**这些都自己决定、直接执行，不再逐项问用户**；要等用户的只有任务的计划、第 4 步「停下找用户」列出的情况，以及各步里写明要告诉用户、问用户的地方。用户另外说过的限制优先。
+用户调用本技能、要求走这个流程，或者当前会话就是本流程为修旧问题开出的独立会话、任务做完后交接开出的会话（见第 0 步），都算授权（都不是、只是助手自己觉得合适就调用的，不算：停下，什么都不做，也不向用户提议跑它）：按计划做任务、开 PR（参数是已有的 PR 时没有这两项）、任务已经做完时提交推送这次的改动并开新会话接手、把 PR 绑定到当前会话、一轮一轮做 code review 并推送修复、把 base 合进 PR 分支解决冲突、需要时换改法（最多五轮 review），收敛后合并 PR 并清理，包括删 PR 的远程分支和本地分支；review 发现值得修的旧问题，当场另开独立会话，照同样的流程修。**这些都自己决定、直接执行，不再逐项问用户**；要等用户的只有任务的计划、第 4 步「停下找用户」列出的情况，以及各步里写明要告诉用户、问用户的地方。用户另外说过的限制优先。
 
 **传递清单**：流程里开出的会话看不到用户的话，当前会话从头维护这份清单，有变化就更新，每次开 review 子会话、独立会话都在背景里带上整份。当前会话自己是修旧问题的独立会话，或者是交接开出的会话时，从背景里带来的那份开始。两项，空的写「无」：
 
@@ -371,7 +371,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 3. 处理 worktree：
    - Codex：只处理本流程手动新建、已不再使用的（任务的 worktree 和审查目录）。HEAD 在 `<reviewed-oid>` 里（`git merge-base --is-ancestor`）、`git -C "<路径>" status --porcelain --ignored --untracked-files=normal` 没有输出，才从原 checkout 执行 `git worktree remove "<路径>"`。有改动、有被忽略的文件或仍有会话在用的，保留并列进汇报。不强删，不动桌面应用管理的目录。
    - Claude Code：残留的 worktree 由应用管理，不手动删：删了找不回来，也可能删掉应用已经分给别的会话的目录，**不要**用 `git worktree remove`。用 `git worktree list --porcelain` 看归档成功的会话的 worktree 还在不在：还在原分支上的，或者 `git -C <path> status --short` 有输出的，把路径和输出列进汇报，请用户先在应用里确认没有会话在用它，再自己处理；已经是 `detached`、又没有改动的，不用管：多半进了应用的复用池，也可能是子会话同步时自己切的。
-4. 删本地分支：只处理本流程新建的，Claude Code 是归档成功的会话的分支，Codex 是任务的 `codex/<任务名>`、并且它的 worktree 已经移除。接手已有 PR 时用户本地原有的 PR 分支不删。`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <reviewed-oid>` 成立（提交都已在 PR 里），或者换成和 `refs/remotes/<remote>/<baseRefName>` 比成立（review 子会话从 base 开出来、用 detached HEAD 同步的，分支还停在 base 上），才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；都不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
+4. 删本地分支：只处理本流程新建的，Claude Code 是归档成功的会话的分支，Codex 是任务的 `codex/<任务名>`、并且它的 worktree 已经移除。接手已有 PR 时本地原有的 `<headRefName>` 留到第 7 小步删。`git rev-parse --verify --quiet refs/heads/<分支>` 没有输出的已经不在，跳过。`git merge-base --is-ancestor <分支> <reviewed-oid>` 成立（提交都已在 PR 里），或者换成和 `refs/remotes/<remote>/<baseRefName>` 比成立（review 子会话从 base 开出来、用 detached HEAD 同步的，分支还停在 base 上），才 `git branch -D <分支>`（squash / rebase 合并后 `-d` 会拒绝，所以用 `-D`）；都不成立的说明有没进 PR 的提交，列给用户，问过再删。分支还被某个 worktree 检出时 git 会拒绝删：跳过，列给用户，写明检出它的路径，请用户等那个 worktree 不再用它后自己删。
 5. 删远程分支：两种模式一样，不单独问（传递清单里用户说过不删的除外）。下面任一条成立，或者查它的命令报错、查不清，就跳过这一小步，在汇报里写明原因：
    1. `git ls-remote --heads <remote> refs/heads/<headRefName>` 没有输出：仓库开了合并后自动删分支，已经删了。
    2. `gh pr list --repo <owner>/<repo> --base <headRefName> --state all --json number` 有结果（`<owner>/<repo>` 取 PR `url` 里的）：它当过别的 PR 的 base（叠起来的 PR，或 `develop` 这类集成分支），删掉后 GitHub 会改掉或者关掉那些 PR。
@@ -384,16 +384,17 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
    - 没有：`git fetch <remote> refs/heads/<baseRefName>:refs/heads/<baseRefName>` 直接更新分支引用。
 
    不能快进时 git 会拒绝；被拒、报错都只是跳过，不换别的办法绕过去，在汇报里写明原因，以及用户自己怎么处理（在检出它的目录里 `git pull --ff-only <remote> refs/heads/<baseRefName>`）。这一小步不 stash、不 reset、不切分支，不用 `--force`、`+` 开头的 refspec 或 `--update-head-ok`。快进成功的，用 `git rev-parse --short refs/heads/<baseRefName>` 取实际结果写进汇报。
-7. 主 checkout 切回 base 分支：PR 分支是直接在主 checkout 里新开的（没用 worktree）时，合并后它还停在这个已经没用的分支上。下面几条都成立才 `git switch --no-overwrite-ignore <baseRefName>`，第 6 小步没能快进也照样切：
-   - 当前会话在主 checkout 里（Codex 在用户调用时所在的原 checkout 里查，不在审查目录里查）：`git rev-parse --path-format=absolute --git-dir --git-common-dir` 输出的两行相同。在 linked worktree 里的不切
-   - `git rev-parse --abbrev-ref HEAD` 输出的就是 `<headRefName>`。停在别的分支上的不切
-   - 本地有 `refs/heads/<baseRefName>`
-   - `git status --porcelain --untracked-files=no` 没有输出。有没提交的改动时不切，免得把改动带到 base 分支上
+7. 主 checkout 切回 base 分支，删本地的 `<headRefName>`：合并后这个分支已经没用了，直接做，不问用户，也不留给用户自己做（传递清单里用户说过不删分支的只切不删）；主 checkout 里跑着开发服务也照做。主 checkout 是 `git worktree list --porcelain` 列出的第一项，路径记作 `<main-path>`，当前会话在 linked worktree 里时同样处理它。
+   - 先切：下面几条都成立才 `git -C "<main-path>" switch --no-overwrite-ignore <baseRefName>`，第 6 小步没能快进也照样切：
+     - `git -C "<main-path>" rev-parse --abbrev-ref HEAD` 输出的就是 `<headRefName>`。停在别的分支上的不切
+     - 本地有 `refs/heads/<baseRefName>`
+     - `git -C "<main-path>" status --porcelain --untracked-files=no` 没有输出。有没提交的改动时不切，免得把改动带到 base 分支上
 
-   git 拒绝切换（比如 base 分支正被别的 worktree 检出、未跟踪的文件会被覆盖）就跳过，不加 `--force`、`--ignore-other-worktrees`，不 stash。切走后本地的 `<headRefName>` 留着不删；`git log --oneline <reviewed-oid>..refs/heads/<headRefName>` 有输出的，说明上面有没进 PR 的提交（比如流程中途在当前会话里提交的小改动），列进汇报。
+     git 拒绝切换（比如 base 分支正被别的 worktree 检出、未跟踪的文件会被覆盖）就跳过，不加 `--force`、`--ignore-other-worktrees`，不 stash。
+   - 再删（主 checkout 原本就没停在 `<headRefName>` 上的也删）：`git rev-parse --verify --quiet refs/heads/<headRefName>` 没有输出的已经不在，跳过；第 5 小步因为它当过别的 PR 的 base 而保留远程分支的，本地也保留。`git merge-base --is-ancestor refs/heads/<headRefName> <reviewed-oid>` 成立才 `git branch -D <headRefName>`；不成立的说明上面有没进 PR 的提交（比如流程中途在当前会话里提交的小改动），不删，用 `git log --oneline <reviewed-oid>..refs/heads/<headRefName>` 列进汇报。还被某个 worktree 检出时 git 会拒绝删：跳过，在汇报里写明检出它的路径。
 
-只清理这个流程里产生的东西，外加这个 PR 的远程分支：不动当前会话自己的 worktree 和分支（base 分支检出在这里时同样按第 6 小步快进，主 checkout 停在 PR 分支上时按第 7 小步切回 base 分支），不动 PR 模式下用户本地原有的 PR 分支（它不是本流程建的），不动主 checkout 里未提交的改动。
+只清理这个流程里产生的东西，外加这个 PR 的远程分支和本地分支：不动当前会话自己的 worktree 和分支（base 分支检出在这里时同样按第 6 小步快进，主 checkout 停在 PR 分支上时按第 7 小步切回 base 分支），不动主 checkout 里未提交的改动。
 
-`gh pr merge`、`git branch -D`、`git push … --delete`、`git switch` 和 `git -C …` 有意不放进免确认列表，执行时会弹权限确认。命令只能用上面写出的形式：合并不加 `--admin`，本地只删第 4 小步允许的分支，远程只用第 5 小步带 lease 的那条命令删 `<headRefName>`。
+`gh pr merge`、`git branch -D`、`git push … --delete`、`git switch` 和 `git -C …` 有意不放进免确认列表，执行时会弹权限确认。命令只能用上面写出的形式：合并不加 `--admin`，本地只删第 4、7 小步允许的分支，远程只用第 5 小步带 lease 的那条命令删 `<headRefName>`。
 
-最后给用户第 4 步的总结，再用两三句话汇报合并和清理：PR 已用哪种方式合并、归档了哪些会话或移除了哪些 worktree、删了哪些本地分支 / 远程分支（没删的写明原因）、本地 `<baseRefName>` 快进到了哪个提交（短 SHA；它被检出时写出检出它的目录，那里的文件跟着更新了）或为什么跳过、主 checkout 从 `<headRefName>` 切回了 `<baseRefName>`（本地 `<headRefName>` 还留着，上面有没进 PR 的提交就列出来）或停在 `<headRefName>` 上却没切的原因，以及哪些没清理成功、为什么。另外逐个列出：第 3 小步保留或列给用户的 worktree（路径、`status` 的输出）；第 4 小步跳过、还在的分支和原因；删掉的远程分支附上恢复命令 `git push <remote> <reviewed-oid>:refs/heads/<headRefName>`（填成实际值），删错了可以照它推回去，被 GitHub 一起关掉的 PR 推回后可以在 PR 页面 Reopen；本地已经没有这个提交时（squash / rebase 合并后被 gc 清掉，或换了个 clone），先 `git fetch <remote> refs/pull/<number>/head`。
+最后给用户第 4 步的总结，再用两三句话汇报合并和清理：PR 已用哪种方式合并、归档了哪些会话或移除了哪些 worktree、删了哪些本地分支 / 远程分支（没删的写明原因）、本地 `<baseRefName>` 快进到了哪个提交（短 SHA；它被检出时写出检出它的目录，那里的文件跟着更新了）或为什么跳过、主 checkout 从 `<headRefName>` 切回了 `<baseRefName>` 或停在 `<headRefName>` 上却没切的原因、本地 `<headRefName>` 没删的原因（上面有没进 PR 的提交就列出来），以及哪些没清理成功、为什么。另外逐个列出：第 3 小步保留或列给用户的 worktree（路径、`status` 的输出）；第 4 小步跳过、还在的分支和原因；删掉的远程分支附上恢复命令 `git push <remote> <reviewed-oid>:refs/heads/<headRefName>`（填成实际值），删错了可以照它推回去，被 GitHub 一起关掉的 PR 推回后可以在 PR 页面 Reopen；本地已经没有这个提交时（squash / rebase 合并后被 gc 清掉，或换了个 clone），先 `git fetch <remote> refs/pull/<number>/head`。
