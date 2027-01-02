@@ -98,6 +98,18 @@ git diff <base>...<target> -- <需要细看的文件>
 - **只改了测试、文档、注释**：一般不用发，但如果 CI 的 `paths` 会因此触发部署，照实写出来。
 - **CI / 部署配置本身的改动**：单独列出，它会影响这次发布怎么跑。
 
+再逐个读这次带上线的 PR 的说明和评论，找作者写的**上线要求**。有些步骤从 diff 里看不出来，比如部署后去后台审核一条数据、先改某个平台的配置、跑一次性脚本、等定时任务跑完再核对：
+
+```bash
+git rev-list <base>..<target>
+gh pr list --state merged --limit 100 --json number,title,url,mergedAt,mergeCommit
+gh pr view <PR 号> --json title,body,comments
+```
+
+`mergeCommit.oid` 在 `git rev-list` 结果里的就是这次带上线的 PR；列出的 PR 里最早的 `mergedAt` 仍晚于上次发布的，把 `--limit` 调大再查。以往用 squash / rebase 发布的，提交列表不可信，改取上次发布之后合并的 PR。没走 PR 直接提交的，看 `git log` 里的提交信息正文。每个 PR 都要读，不能只看标题，也不能因为 diff 里没有迁移、新配置就跳过；读不到的（比如 `gh` 没登录），在计划里写明哪些没读。
+
+每条上线要求记下：做什么、在哪个 app 部署之前还是之后、由你做还是要用户做、怎样算完成。要求里提到的对象（一条待审数据、一个配置项）能只读查到的，现在就查它的状态：已经做过的不再列；和 PR 里写的不一样的，把差别写进计划的「注意」让用户决定。
+
 ## 4. 定顺序，交出计划
 
 顺序看 diff 里的真实依赖，不按目录名排：
@@ -106,6 +118,7 @@ git diff <base>...<target> -- <需要细看的文件>
 - **接口变更**：新增字段、新增接口时先发提供方再发调用方；删除或改名时先发调用方（让它不再依赖旧接口）再发提供方。真正不兼容、两边谁先谁后都会出问题的，明确告诉用户。
 - **要发到包仓库的 package**（npm 等）先于通过版本号引用它的 app。
 - **新的环境变量、密钥、第三方配置**（diff 里新出现的 `process.env.X`、`import.meta.env.X`、配置项）要在部署前配好，列出来提醒用户。
+- **PR 里写的上线要求**按它要求的先后排进顺序，和部署一样各占一步，不要只在「注意」里提一句。
 - 彼此无关的 app 写明可以同时发。
 
 如果推送 `production` 会让好几个 app 的部署同时自动触发，而它们之间又有先后要求，要在计划里指出「推送后会同时触发，无法控制先后」，给出可行的办法（比如等某个工作流跑完再手动触发另一个），让用户选。
@@ -120,6 +133,10 @@ git diff <base>...<target> -- <需要细看的文件>
 2. **web** — 原因；方式：`deploy-web.yml` 需手动触发，等 api 部署完成后再触发
    （可以和 1 同时发的写在同一条里）
 
+### PR 里写的上线要求
+- **web 部署后**：在后台开启新品类（#123 要求）；由我做 / 需要你做；完成标准：页面上能看到这个品类
+- （都没有就写「N 个 PR 都读过，没有额外要求」）
+
 ### 有改动但不用发布
 - **admin** — 只改了测试
 
@@ -129,7 +146,7 @@ git diff <base>...<target> -- <需要细看的文件>
 ### 你确认后我会做
 1. 本地 production 先对齐 <remote>/production
 2. 用 <沿用以往的方式> 把 <target 的短 sha> 合进 production，推送
-3. 按上面的顺序部署并盯着结果
+3. 按上面的顺序部署、完成 PR 里的上线要求，并盯着结果
 4. 核对本地 production 和 <remote>/production 一致
 ```
 
@@ -193,6 +210,7 @@ git push <remote> production
 - **推送后自动部署的**：用 `gh run list --branch production --commit <合并后的 sha>` 找到对应的工作流运行。刚推送完 GitHub 可能还没建好运行，列表为空不代表没有自动部署：隔十几秒再查，最多等两三分钟（放到后台等，不要阻塞前台）。一直查不到就告诉用户，**不要**因此改成手动触发，免得同一个 app 部署两次。找到后 `gh run watch <id> --exit-status` 等它结束；时间可能很长，放到后台跑，结束了再看结果。平台自带的部署（Vercel 等）在 GitHub Actions 里看不到，用 `gh api repos/{owner}/{repo}/commits/<sha>/check-runs` 和 `gh api repos/{owner}/{repo}/commits/<sha>/status` 看它的状态（`{owner}/{repo}` 原样写，gh 会自己替换；这两条会请求权限，见第 5 步）；看不到就告诉用户去平台上确认。
 - **需要手动触发工作流的**：`--ref production` 跑的是触发那一刻的分支最新提交，所以触发前先 `git fetch <remote>`，确认 `git rev-parse <remote>/production` 仍是合并后的 sha；变了就告诉用户 `production` 上多了哪些提交，停下。确认后 `gh workflow run <workflow> --ref production [-f 参数]`。新的运行同样要过一会儿才查得到：用 `gh run list --workflow <workflow> --branch production --event workflow_dispatch --commit <合并后的 sha> --json databaseId,headSha,createdAt,url` 找触发之后新出现的那次，查不到就像上面一样隔一会儿再查，不要重复触发。触发之后同时冒出不止一次（别人也在触发），分不清哪次是自己的，就把这几次都列给用户，不要随便认一个。找到后像上面一样等它结束。
 - **在本地跑命令的**：在检出 `production` 的那个工作区里，照项目说明跑（需要先装依赖、构建的照做）。
+- **PR 里写的上线要求**：排到它时再做，只做计划里列出、用户确认过的。动手前再查一次要操作的对象，和计划里写的不一样就告诉用户，等他决定。做完按完成标准核对；要等定时任务之类才看得到结果的，放到后台等，等不到就在汇报里写明还差什么、什么时候能看到。需要用户做的，轮到时告诉用户具体怎么做，后面依赖它的步骤等他做完再继续。
 
 任何一步失败：停下，把失败的 app、日志里的关键报错（`gh run view <id> --log-failed`）告诉用户，后面的 app 不再继续发。不要自己回滚、重跑或改代码修复，让用户决定。
 
@@ -215,6 +233,6 @@ git rev-parse production <remote>/production
 
 ## 8. 汇报
 
-几句话说清：合进 `production` 的是 `main` 的哪个提交（`<target>`）、用了什么方式；每个 app 的发布结果（成功 / 失败 / 跳过，带上工作流运行的链接）；本地 `production` 和远程已一致（给出 sha）；还需要用户自己跟进的事（比如把 `production` 独有的热修合回 `main`、去平台上确认部署、删掉发布用的临时分支）。
+几句话说清：合进 `production` 的是 `main` 的哪个提交（`<target>`）、用了什么方式；每个 app 的发布结果（成功 / 失败 / 跳过，带上工作流运行的链接）；PR 里的每条上线要求做完没有；本地 `production` 和远程已一致（给出 sha）；还需要用户自己跟进的事（比如把 `production` 独有的热修合回 `main`、去平台上确认部署、删掉发布用的临时分支）。
 
 这次发布方式如果有一部分是问用户才知道的（第 2 步标了「不确定」的），提醒用户把它写进项目的发布文档或项目规则（如 `CLAUDE.md` 只导入 `AGENTS.md`，就写到后者），下次就不用再问。
