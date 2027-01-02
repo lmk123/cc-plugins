@@ -40,7 +40,7 @@ git remote -v
 
 1. 参数里指定的 PR
 2. 这次对话里开的，或者一直在改的 PR
-3. 当前分支的 open PR：`gh pr list --head <当前分支> --state open --json number,url`
+3. 当前分支的 open PR：`gh pr list --head <当前分支> --state open --json number,url`。当前就在 base 分支上（怎么定见第 2 步）或 detached HEAD 时跳过这条：`--head` 只按分支名匹配，会把别人 fork 的 `main` 发来的、或者 `main` 发往 `production` 的 PR 当成这次的，接着把改动直接推到 `main`；分支名为空时会列出全部 open PR
 
 同一条里有几个、看不出用户指哪个的，问用户。找到后取它的信息，完整链接记作 `<pr-url>`，之后的 `gh pr` 命令都用它指定 PR：
 
