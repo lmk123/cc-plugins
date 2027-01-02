@@ -353,7 +353,7 @@ PR 的完整链接记作 `<pr-url>`（`get_status` 或 `gh pr list` 的结果里
 | 级别 | 文件 | 生效范围 |
 | --- | --- | --- |
 | 本地级 | 主 checkout 根目录的 `.claude/settings.local.json` | 自己在这个仓库的所有会话，包括各个 worktree 里的；不要加在 worktree 自己的目录里 |
-| 项目级 | 仓库里的 `.claude/settings.json` | 这个仓库的所有人。要提交并进 base 分支，新开的 worktree 里才有 |
+| 项目级 | 主 checkout 根目录的 `.claude/settings.json` | 这个仓库的所有人。桌面应用的 worktree 会话读的也是主 checkout 这份，加上后自己的会话就生效，不要加在 worktree 自己的目录里；提交并进 base 分支，别人才有 |
 | 用户级 | `~/.claude/settings.json` | 自己在所有项目的会话 |
 
 ### 中途修改
