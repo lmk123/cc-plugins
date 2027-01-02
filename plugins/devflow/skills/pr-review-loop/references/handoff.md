@@ -30,6 +30,8 @@ gh pr view <PR> --json number,url,state,title,body,headRefName,baseRefName,autoM
 
 参数里指定的 PR 不是 `OPEN`：告诉用户，停下。对话里的 PR 已经合并或关闭：不算找到，接着往下找。
 
+已经从当前会话交接出去的，或者本流程正在当前会话里跑着的另一件事的 PR，第 2、3 条都不算找到：第 0 步已经判断这次的改动不是它的，当成它会把改动推进正在 review 的 PR，或者给它再开一个会话。
+
 都没找到就是还没有 PR，第 2、3 步会开一个。远程 `<remote>` 取 URL 指向 PR 所在仓库（还没有 PR 时是要开 PR 的仓库）的那个，通常是 `origin`。
 
 ## 2. 提交改动
@@ -38,7 +40,7 @@ gh pr view <PR> --json number,url,state,title,body,headRefName,baseRefName,autoM
 
 **还没有 PR**：先定 base，记作 `<base>`，按项目约定选，没约定用仓库的默认分支（`gh repo view --json defaultBranchRef`）。工作区没有改动，`git fetch <remote> refs/heads/<base>` 后 `git log --oneline FETCH_HEAD..HEAD` 也没有输出，说明没有要交接的改动：告诉用户，停下，不建分支。
 
-当前就在 `<base>` 上，或者 `git branch --show-current` 没有输出（detached HEAD），先从当前提交新建分支再提交：`git switch -c <前缀><名字>`，名字按改动起，用简短的英文 kebab-case；`<前缀>` 在 Claude Code 里是 `claude/`，在 Codex 里是 `codex/`，项目另有约定的照项目的。在别的分支上就沿用它。
+当前就在 `<base>` 上，或者 `git branch --show-current` 没有输出（detached HEAD），或者停在第 1 步排除掉的那个 PR 的分支上，先从当前提交新建分支再提交：`git switch -c <前缀><名字>`，名字按改动起，用简短的英文 kebab-case；`<前缀>` 在 Claude Code 里是 `claude/`，在 Codex 里是 `codex/`，项目另有约定的照项目的。在别的分支上就沿用它。
 
 然后看没提交的改动：
 
