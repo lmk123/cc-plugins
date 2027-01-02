@@ -119,7 +119,7 @@ PR_BODY_EOF
 新会话看不到这次聊天，要用的都写进去，占位符填成实际值：
 
 - 标题：`PR #<number> review：<概括>`，60 字以内
-- prompt：用户在另一个会话里调用了 `/devflow:handoff-pr`，要求对 `<pr-url>` 走完 `pr-review-loop` 的整个流程，包括收敛后自动合并清理。调用 `devflow:pr-review-loop` skill（Claude Code 用 Skill 工具，Codex 用 `$devflow:pr-review-loop`），参数只填 `<pr-url>`：多写别的字，它会当成新任务。
+- prompt：用户在另一个会话里调用了 `/devflow:handoff-pr`，要求对 `<pr-url>` 走完 `pr-review-loop` 的整个流程，包括收敛后自动合并清理。读 `${CLAUDE_PLUGIN_ROOT}/skills/pr-review-loop/SKILL.md`（变量没被替换成实际路径时，用本 `SKILL.md` 所在目录向上两级的绝对路径代替），从头到尾读全，一次读不全就分段读完，再照它走完整流程，调用参数只有 `<pr-url>`。这个 skill 只能由用户手动调用，所以直接读文件，不用 Skill 工具或 `$devflow:pr-review-loop`。（写的时候，调用参数里不要加别的字，新会话会当成新任务。）
 - 背景（至少 80 个字符，太短会被拒绝）：
   - 这个 PR 做什么、为什么做
   - 聊天里定过的决定和约束、否掉的方案和理由，写具体内容，不要只写聊过什么话题；没有就写「无」。review 时不要推翻这些决定
