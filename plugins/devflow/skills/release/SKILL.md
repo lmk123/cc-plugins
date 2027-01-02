@@ -59,7 +59,7 @@ git branch -vv
 然后检查：
 
 - 本地 `main` 有没推送的提交：告诉用户这些提交不在这次发布范围内（列出来），不用停。
-- 本地有 `production` 分支（`git rev-parse --verify --quiet refs/heads/production`），并且有远程没有的提交（`git rev-list --count <base>..production` 大于 0；不要只看 `git branch -vv`，本地分支没设 upstream 时它看不出来）：列出这些提交，告诉用户执行时要在本地 `production` 上合并，它们挡着就没法发，请用户先自己处理（推上去或挪到别的分支），处理完再发起发布。停下。如果这些提交正是上次发布推送被拒时留下的合并（提交信息、内容都对得上），告诉用户可以直接丢掉它们：`production` 没在任何 worktree 里检出时用 `git branch -f production <base>`，检出了就在那个工作区里 `git reset --keep <base>`。只是落后于远程没关系，执行时会先对齐。
+- 本地有 `production` 分支（`git rev-parse --verify --quiet refs/heads/production`），并且有远程没有的提交（`git rev-list --count <base>..production` 大于 0；不要只看 `git branch -vv`，本地分支没设 upstream 时它看不出来）：列出这些提交，告诉用户执行时要在本地 `production` 上合并，它们挡着就没法发，请用户先自己处理（推上去或挪到别的分支），处理完再发起发布。停下。如果这些提交正是上次发布没推上去留下的合并（提交信息、内容都对得上），告诉用户可以直接丢掉它们：`production` 没在任何 worktree 里检出时用 `git branch -f production <base>`，检出了就在那个工作区里 `git reset --keep <base>`。只是落后于远程没关系，执行时会先对齐。
 - `production` 有、`main` 没有的提交（`git log --oneline <target>..<base>`，通常是线上热修）：记下来放进计划的「注意」里，合并会保留它们，但 `main` 还缺这些改动。
 - `<base>` 已经包含 `<target>`（`git rev-list --count <base>..<target>` 为 0）：告诉用户没有要发布的东西，停下。（以往用 squash / rebase 发布的项目这个判断不准，见第 2 步。）
 
@@ -231,8 +231,8 @@ git rev-parse production <remote>/production
 
 - 合并有冲突、还在合并中：保持原样（不 `--abort`、不切分支），明确告诉用户哪个工作区正停在 `production` 的合并中，原来的分支是 `<原分支>`，解决或放弃合并后可以切回去。
 - 其他情况（对齐前发现本地多出提交、推送被拒、PR 合不了、部署失败等）：之前 `git switch` 过的，确认工作区干净后切回 `<原分支>`；然后照第 7 步核对本地 `production` 和 `<remote>/production`，把结果一起告诉用户。
-- 改动已经进了远程 `production`、还有上线要求没做完：逐条列给用户，说明下次发布的计划不会再包含它们（那些 PR 已经在 `production` 里，不会再读），要他记着补做。
-- 推送被拒时，本地 `production` 上还留着这次没推上去的合并（第 5 步已确认对齐前没有别的本地提交，所以 `<base>..production` 里只有这次合进来的东西）。它不撤掉，下次发布在第 1 步就会被挡住。告诉用户这一点，问要不要撤掉；同意了才做：`production` 还检出在某个工作区里就在那里 `git reset --keep <base>`，已经没有任何工作区检出它就 `git branch -f production <base>`。撤完再照第 7 步核对一次（本地会落后于远程，下次发布时会先对齐）。
+- 还有上线要求没做完：逐条列给用户。改动已经进了远程 `production`，或者发布 PR 还开着、之后可能被合并的，说明合并后下次发布的计划不会再包含它们（那些 PR 已经在 `production` 里，不会再读），要他记着补做。
+- 本地合并了但没推上去（推送被拒，或者排在推送前的上线要求没做完）时，本地 `production` 上还留着这次没推上去的合并（第 5 步已确认对齐前没有别的本地提交，所以 `<base>..production` 里只有这次合进来的东西）。它不撤掉，下次发布在第 1 步就会被挡住。告诉用户这一点，问要不要撤掉；同意了才做：`production` 还检出在某个工作区里就在那里 `git reset --keep <base>`，已经没有任何工作区检出它就 `git branch -f production <base>`。撤完再照第 7 步核对一次（本地会落后于远程，下次发布时会先对齐）。
 
 ## 8. 汇报
 
