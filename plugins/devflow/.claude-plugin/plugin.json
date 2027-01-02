@@ -1,7 +1,7 @@
 {
   "name": "devflow",
-  "version": "0.38.0",
-  "description": "开发流程技能合集，除 pr-review-loop 外仅在用户主动调用时执行，支持 Claude Code 和 Codex",
+  "version": "0.39.0",
+  "description": "开发流程技能合集，仅在用户主动调用时执行，支持 Claude Code 和 Codex",
   "author": {
     "name": "lmk123",
     "url": "https://github.com/lmk123"

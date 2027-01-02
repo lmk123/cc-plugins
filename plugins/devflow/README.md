@@ -1,6 +1,6 @@
 # devflow
 
-开发流程技能合集，支持 Claude Code 和 Codex。除 `pr-review-loop` 外仅在用户主动调用时执行；`pr-review-loop` 在你要求把任务或 PR 一路做到 review 收敛并合并时，助手也会自己调用，它开出来修旧问题的独立会话、`handoff-pr` 开出来的会话同样靠这个。
+开发流程技能合集，仅在用户主动调用时执行，支持 Claude Code 和 Codex。`pr-review-loop` 开出来修旧问题的独立会话、`handoff-pr` 开出来的会话，会直接读 `pr-review-loop` 的 `SKILL.md` 照着执行，不用你再调用。
 
 ## 安装
 
@@ -62,4 +62,4 @@ policy:
   allow_implicit_invocation: false
 ```
 
-两处开关分别控制 Claude Code 和 Codex 的自动调用，都要保留（目前只有 `pr-review-loop` 有意放开）。接受参数的，正文里写一句「调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）」。流程只写一套，两端的命令、工具、路径不同时就地标出来。加完更新上面的表格，并把 `plugin.json` 和根目录 `marketplace.json` 里的版本号一起升级。
+两处开关分别控制 Claude Code 和 Codex 的自动调用，都要保留。接受参数的，正文里写一句「调用参数：`$ARGUMENTS`（可以为空；没被替换成实际内容时，取用户调用时附带的文字）」。流程只写一套，两端的命令、工具、路径不同时就地标出来。加完更新上面的表格，并把 `plugin.json` 和根目录 `marketplace.json` 里的版本号一起升级。
